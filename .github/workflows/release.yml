@@ -18,12 +18,12 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run lint
       - run: npm test
-      - name: Publish
+      - name: Stage package for approval
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
           if [[ "$TAG" == *-* ]]; then
-            npm publish --tag beta
+            npm stage publish --ignore-scripts --tag beta
           else
-            npm publish
+            npm stage publish --ignore-scripts
           fi
