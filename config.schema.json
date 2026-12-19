@@ -1,0 +1,72 @@
+{
+  "pluginAlias": "TuyaAuto",
+  "pluginType": "platform",
+  "singular": true,
+  "headerDisplay": "Tuya devices are detected automatically from the device schema. No overrides needed.",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "title": "Name",
+        "type": "string",
+        "default": "Tuya Auto",
+        "required": true
+      },
+      "accessId": {
+        "title": "Access ID",
+        "type": "string",
+        "required": true
+      },
+      "accessKey": {
+        "title": "Access Secret",
+        "type": "string",
+        "required": true,
+        "x-schema-form": { "type": "password" }
+      },
+      "endpoint": {
+        "title": "Data center",
+        "type": "string",
+        "default": "https://openapi.tuyaeu.com",
+        "oneOf": [
+          { "title": "Central Europe", "enum": ["https://openapi.tuyaeu.com"] },
+          { "title": "Western Europe", "enum": ["https://openapi-weu.iotbing.com"] },
+          { "title": "Western America", "enum": ["https://openapi.tuyaus.com"] },
+          { "title": "Eastern America", "enum": ["https://openapi-ueaz.tuyaus.com"] },
+          { "title": "China", "enum": ["https://openapi.tuyacn.com"] },
+          { "title": "India", "enum": ["https://openapi.tuyain.com"] }
+        ]
+      },
+      "countryCode": {
+        "title": "Country code",
+        "type": "integer",
+        "default": 49,
+        "required": true
+      },
+      "username": {
+        "title": "App account",
+        "type": "string",
+        "required": true
+      },
+      "password": {
+        "title": "App password",
+        "type": "string",
+        "required": true,
+        "x-schema-form": { "type": "password" }
+      },
+      "appSchema": {
+        "title": "App",
+        "type": "string",
+        "default": "smartlife",
+        "oneOf": [
+          { "title": "Smart Life", "enum": ["smartlife"] },
+          { "title": "Tuya Smart", "enum": ["tuyaSmart"] }
+        ]
+      },
+      "debug": {
+        "title": "Debug logging",
+        "type": "boolean",
+        "default": false
+      }
+    }
+  }
+}
