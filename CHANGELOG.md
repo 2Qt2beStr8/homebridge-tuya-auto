@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.1.0-beta.8
+
+- Debug logging no longer shows user, home and device IDs in request paths. They are replaced by `***`.
+
 ## 0.1.0-beta.7
 
 - Outlets now expose power (Watts), voltage (Volts), current (Amperes) and total consumption as Eve characteristics. They are visible in Eve and Controller for Home. The Apple Home app does not display them.

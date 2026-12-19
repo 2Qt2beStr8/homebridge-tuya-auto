@@ -111,8 +111,11 @@ function parseEndpoint(raw: string): URL {
   return url;
 }
 
-function safePath(path: string): string {
-  return path.startsWith(`${TOKEN_PATH}/`) ? `${TOKEN_PATH}/***` : path;
+export function safePath(path: string): string {
+  if (path.startsWith(`${TOKEN_PATH}/`)) {
+    return `${TOKEN_PATH}/***`;
+  }
+  return path.replace(/\/(users|homes|devices)\/[^/?]+/g, '/$1/***');
 }
 
 const sleep = (ms: number): Promise<void> => new Promise<void>(resolve => setTimeout(resolve, ms));
