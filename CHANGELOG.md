@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.1.0-beta.5
+
+- Single devices: an entry whose name matches no device in your Tuya account now causes a warning in the log. A warning is also logged when Matter is chosen for a device that is not an outlet. Before, such entries were ignored silently.
+- The name matching moved into its own module and is covered by tests.
+- README: the Single devices setting and the Matter options are documented.
+
 ## 1.1.0-beta.4
 
 - Matter outlets: a power, voltage or current value that Tuya has not reported yet is now shown as unknown instead of 0. Before, Home could show 0 W although no value was known.

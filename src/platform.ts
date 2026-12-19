@@ -8,6 +8,8 @@ import type {
   Service,
 } from 'homebridge';
 import { DeviceAccessory } from './accessories/device-accessory.js';
+import { checkSettings, wantsMatter } from './device-settings.js';
+import type { DeviceSetting } from './device-settings.js';
 import { classify, summarize } from './engine/classify.js';
 import type { DeviceKind } from './engine/classify.js';
 import { MatterBridge } from './matter.js';
@@ -24,11 +26,6 @@ import type { TuyaDevice } from './tuya/types.js';
 const DEFAULT_ENDPOINT = 'https://openapi.tuyaeu.com';
 const REFRESH_INTERVAL_MS = 120_000;
 const EXPOSED_KINDS: DeviceKind[] = ['outlet', 'switch', 'light', 'cover', 'climate-sensor', 'sensor'];
-
-export interface DeviceSetting {
-  name?: string;
-  shownThrough?: 'homekit' | 'matter';
-}
 
 export interface TuyaAutoConfig extends PlatformConfig {
   accessId?: string;
@@ -47,10 +44,6 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function normalize(name: string): string {
-  return name.trim().toLowerCase();
-}
-
 export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   public readonly Service: typeof Service;
   public readonly Characteristic: typeof Characteristic;
@@ -63,6 +56,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private mqtt: TuyaMqtt | undefined;
   private refreshing = false;
   private synced = false;
+  private settingsChecked = false;
 
   constructor(
     public readonly log: Logging,
@@ -107,17 +101,23 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     return Boolean(accessId && accessKey && username && password);
   }
 
-  private wantsMatter(device: TuyaDevice): boolean {
-    const name = normalize(device.name);
-    const entry = this.config.devices?.find(item => typeof item.name === 'string' && normalize(item.name) === name);
-    if (entry?.shownThrough) {
-      return entry.shownThrough === 'matter';
-    }
-    return this.config.matter === true;
-  }
-
   private anyMatterSetting(): boolean {
     return this.config.matter === true || (this.config.devices ?? []).some(item => item.shownThrough === 'matter');
+  }
+
+  private checkDeviceSettings(devices: TuyaDevice[]): void {
+    if (this.settingsChecked || devices.length === 0) {
+      return;
+    }
+    this.settingsChecked = true;
+    const info = devices.map(device => ({ name: device.name, isOutlet: classify(device).kind === 'outlet' }));
+    for (const problem of checkSettings(this.config.devices, info)) {
+      if (problem.reason === 'unknown') {
+        this.log.warn('Single devices: no device named "%s" in your Tuya account. The entry is ignored.', problem.name);
+      } else {
+        this.log.warn('Single devices: "%s" is not an outlet. Only outlets can be shown through Matter, so the entry is ignored.', problem.name);
+      }
+    }
   }
 
   private createLog(): Log {
@@ -162,6 +162,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
 
     const { devices, homeIds } = await fetchDevices(cloud, log);
     this.log.info('Found %d device(s). %d cached accessories.', devices.length, this.cached.size);
+    this.checkDeviceSettings(devices);
     this.sync(cloud, log, devices);
 
     this.timer = setInterval(() => {
@@ -227,7 +228,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         log.debug('%s: not handled yet: %s', device.name, result.unhandled.join(', '));
       }
 
-      if (result.kind === 'outlet' && this.wantsMatter(device)) {
+      if (result.kind === 'outlet' && wantsMatter(this.config.devices, this.config.matter === true, device.name)) {
         const outlet = this.matter.create(cloud, log, device, result);
         if (outlet) {
           this.states.set(device.id, { online: device.online, status: device.status });

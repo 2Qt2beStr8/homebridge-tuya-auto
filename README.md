@@ -26,7 +26,7 @@ Early test versions were published as `homebridge-tuya-auto` without the scope. 
 
 | Device type | HomeKit service | Notes |
 | --- | --- | --- |
-| Outlets and plugs | Outlet | Power, voltage and current are exposed as Eve characteristics. The Apple Home app does not show them. With the optional `matter` setting they are exposed over Matter instead, see below. |
+| Outlets and plugs | Outlet | Power, voltage and current are exposed as Eve characteristics. The Apple Home app does not show them. With the optional Matter settings they are exposed over Matter instead, see below. |
 | Switches | Switch | Multi-gang switches become one service per gang. |
 | Lights | Lightbulb | On/off, brightness, colour temperature, colour. Untested. |
 | Curtains and blinds | Window covering | Position control or open/close. Untested. |
@@ -37,16 +37,29 @@ Devices that are not supported yet are listed in the log with their type. Please
 
 ## Matter for outlets (optional, experimental)
 
-Matter is off by default and has to be turned on explicitly with the `matter` setting. Without it the plugin works only over HomeKit, exactly as before.
+Matter is off by default and has to be turned on explicitly. Without it the plugin works only over HomeKit, exactly as before.
 
-The HomeKit protocol has no energy values, so the Apple Home app cannot show them for HomeKit accessories. Matter has them. With the `matter` setting turned on, outlets are exposed as Matter outlets with power, voltage and current. The Apple Home app shows them with iOS 27 and later. Other Matter apps may differ.
+The HomeKit protocol has no energy values, so the Apple Home app cannot show them for HomeKit accessories. Matter has them. Outlets that are shown through Matter appear with power, voltage and current. The Apple Home app shows them with iOS 27 and later. Other Matter apps may differ.
+
+You can switch all outlets with the setting `matter`, or choose single outlets under Single devices (`devices`). Each entry has the name of the device exactly as in the Tuya app (upper and lower case do not matter) and `shownThrough`, either `homekit` or `matter`. An entry overrides the general `matter` setting for that outlet, so you can try Matter with one outlet first. If an entry matches no device, or Matter is chosen for a device that is not an outlet, the log shows a warning. Renaming a device in the Tuya app means you have to change the entry too.
+
+```json
+{
+  "platform": "TuyaAuto",
+  "matter": false,
+  "devices": [
+    { "name": "Ventilator", "shownThrough": "matter" }
+  ]
+}
+```
 
 - Requirements: Homebridge 2 with Matter enabled for the bridge, and a Home app that supports energy values. Use a Child Bridge and pair its Matter code in the Home app.
-- Outlets appear as new accessories. Rooms and automations have to be set up again. The old HomeKit outlets are removed, so nothing appears twice.
+- Outlets appear as new accessories. Rooms and automations have to be set up again. The old HomeKit outlets are removed, so nothing appears twice. A device is shown through either HomeKit or Matter, not both.
 - If Matter is not available, a warning is logged and outlets stay in HomeKit.
 - Only outlets are affected. Everything else stays in HomeKit.
+- Tuya reports power, voltage and current only from time to time. Values that Tuya has not reported yet are shown as unknown.
 - The energy counter is not exposed, because the Tuya `add_ele` value is an increment and not a total.
-- This feature is new and has had little testing. Please report problems in an issue. Turn the setting off to go back to HomeKit.
+- This feature is new and has had little testing. Please report problems in an issue. Remove the entry or turn the setting off to go back to HomeKit.
 
 ## Requirements
 
@@ -76,7 +89,8 @@ If the log shows "Live updates unavailable", check the API subscriptions of your
 | `username` | App account (email or phone number) |
 | `password` | App account password |
 | `appSchema` | `smartlife` (default) or `tuyaSmart` |
-| `matter` | Optional and experimental. Expose outlets over Matter with power, voltage and current. Default `false` (off) |
+| `matter` | Optional and experimental. Expose all outlets over Matter with power, voltage and current. Default `false` (off) |
+| `devices` | Optional. List of single devices with `name` (as in the Tuya app) and `shownThrough` (`homekit` or `matter`). Overrides `matter` for that outlet |
 | `debug` | Show debug messages in the normal log, including detected data points and power, voltage and current of outlets |
 
 Credentials are never written to the log.
@@ -95,6 +109,7 @@ When you [report an issue](https://github.com/2Qt2beStr8/homebridge-tuya-auto/is
 
 - The Tuya cloud API has monthly request limits on free projects.
 - Battery-powered sensors report only when their value changes.
+- Many Tuya outlets report power, voltage and current only from time to time, so a value in the Home app can lag behind the real load.
 - The Apple Home app rounds temperatures to 0.5 degrees Celsius.
 - Curtain position uses the Tuya convention that 0 means open. Some motors are reversed.
 - The Tuya counter `add_ele` reports small increments instead of a lifetime total, so the plugin does not expose it as total consumption.
