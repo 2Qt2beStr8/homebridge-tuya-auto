@@ -30,7 +30,7 @@ jobs:
           MODE: ${{ inputs.mode }}
         run: |
           if [ "$MODE" = "publish" ]; then
-            npm publish --ignore-scripts --tag beta
+            npm publish --ignore-scripts --tag latest
           else
-            npm stage publish --ignore-scripts --tag beta
+            npm stage publish --ignore-scripts --tag latest
           fi
