@@ -25,6 +25,11 @@ const DEFAULT_ENDPOINT = 'https://openapi.tuyaeu.com';
 const REFRESH_INTERVAL_MS = 120_000;
 const EXPOSED_KINDS: DeviceKind[] = ['outlet', 'switch', 'light', 'cover', 'climate-sensor', 'sensor'];
 
+export interface DeviceSetting {
+  name?: string;
+  shownThrough?: 'homekit' | 'matter';
+}
+
 export interface TuyaAutoConfig extends PlatformConfig {
   accessId?: string;
   accessKey?: string;
@@ -34,11 +39,16 @@ export interface TuyaAutoConfig extends PlatformConfig {
   password?: string;
   appSchema?: 'smartlife' | 'tuyaSmart';
   matter?: boolean;
+  devices?: DeviceSetting[];
   debug?: boolean;
 }
 
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function normalize(name: string): string {
+  return name.trim().toLowerCase();
 }
 
 export class TuyaAutoPlatform implements DynamicPlatformPlugin {
@@ -62,7 +72,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     this.Service = api.hap.Service;
     this.Characteristic = api.hap.Characteristic;
     const matterApi = (api as unknown as { matter?: MatterApi }).matter;
-    this.matter = new MatterBridge(matterApi, config.matter === true, seed => api.hap.uuid.generate(seed));
+    this.matter = new MatterBridge(matterApi, true, seed => api.hap.uuid.generate(seed));
 
     if (!this.isConfigured()) {
       this.log.warn('Not configured. Please enter Access ID, Access Secret, app account and password in the plugin settings.');
@@ -97,6 +107,19 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     return Boolean(accessId && accessKey && username && password);
   }
 
+  private wantsMatter(device: TuyaDevice): boolean {
+    const name = normalize(device.name);
+    const entry = this.config.devices?.find(item => typeof item.name === 'string' && normalize(item.name) === name);
+    if (entry?.shownThrough) {
+      return entry.shownThrough === 'matter';
+    }
+    return this.config.matter === true;
+  }
+
+  private anyMatterSetting(): boolean {
+    return this.config.matter === true || (this.config.devices ?? []).some(item => item.shownThrough === 'matter');
+  }
+
   private createLog(): Log {
     const debug = this.config.debug === true;
     return {
@@ -120,7 +143,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     }
 
     const log = this.createLog();
-    if (this.config.matter === true && !this.matter.available) {
+    if (this.anyMatterSetting() && !this.matter.available) {
       this.log.warn('Matter is not available. Use Homebridge 2 and enable Matter for this bridge. Outlets stay in HomeKit.');
     }
     const cloud = new TuyaApi({ endpoint: this.config.endpoint ?? DEFAULT_ENDPOINT, accessId, accessKey }, log);
@@ -204,7 +227,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         log.debug('%s: not handled yet: %s', device.name, result.unhandled.join(', '));
       }
 
-      if (result.kind === 'outlet') {
+      if (result.kind === 'outlet' && this.wantsMatter(device)) {
         const outlet = this.matter.create(cloud, log, device, result);
         if (outlet) {
           this.states.set(device.id, { online: device.online, status: device.status });

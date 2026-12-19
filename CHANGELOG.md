@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.1.0-beta.3
+
+- You can now choose per outlet whether it is shown through HomeKit or Matter. In the plugin settings, add the outlet under Single devices with its name from the Tuya app and pick Matter. An entry there overrides the general `matter` setting for that outlet. This way you can try Matter with one outlet first.
+- The general `matter` setting still switches all outlets and is still off by default.
+
 ## 1.1.0-beta.2
 
 - New optional setting `matter` (experimental). When it is on and Homebridge 2 has Matter enabled for the bridge, outlets are exposed over Matter instead of HomeKit, with power, voltage and current as Matter electrical measurements. The Apple Home app with iOS 27 can show them. Switching on and off works from Apple Home, and changes made in the Tuya app are shown there too.

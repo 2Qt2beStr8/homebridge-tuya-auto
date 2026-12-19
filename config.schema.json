@@ -57,10 +57,34 @@
         ]
       },
       "matter": {
-        "title": "Outlets over Matter (experimental)",
+        "title": "All outlets over Matter (experimental)",
         "type": "boolean",
         "default": false,
-        "description": "Needs Homebridge 2 with Matter enabled for this bridge. Outlets then appear as new Matter accessories with power, voltage and current instead of as HomeKit outlets. Rooms and automations of these outlets have to be set up again."
+        "description": "Needs Homebridge 2 with Matter enabled for this bridge. Outlets then appear as new Matter accessories with power, voltage and current instead of as HomeKit outlets. Rooms and automations of these outlets have to be set up again. Leave this off and use the device list below to try one outlet first."
+      },
+      "devices": {
+        "title": "Single devices (optional)",
+        "type": "array",
+        "description": "Choose how a single outlet is shown. An entry here overrides the setting above for that outlet.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "title": "Device name (exactly as in the Tuya app)",
+              "type": "string"
+            },
+            "shownThrough": {
+              "title": "Shown through",
+              "type": "string",
+              "default": "matter",
+              "oneOf": [
+                { "title": "HomeKit", "enum": ["homekit"] },
+                { "title": "Matter (outlets only, experimental)", "enum": ["matter"] }
+              ]
+            }
+          },
+          "required": ["name", "shownThrough"]
+        }
       },
       "debug": {
         "title": "Debug logging",
