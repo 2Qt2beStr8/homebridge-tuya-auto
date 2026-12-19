@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.1.0-beta.4
+
+- Matter outlets: a power, voltage or current value that Tuya has not reported yet is now shown as unknown instead of 0. Before, Home could show 0 W although no value was known.
+- Matter outlets are now included in the debug log with power, voltage and current at startup and on every update. If Tuya sends no values, the log says so.
+
 ## 1.1.0-beta.3
 
 - You can now choose per outlet whether it is shown through HomeKit or Matter. In the plugin settings, add the outlet under Single devices with its name from the Tuya app and pick Matter. An entry there overrides the general `matter` setting for that outlet. This way you can try Matter with one outlet first.

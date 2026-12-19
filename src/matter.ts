@@ -82,27 +82,52 @@ export class MatterOutlet {
     return this.toggles.length > 1 ? `${this.device.name} ${index + 1}` : this.device.name;
   }
 
-  private measurements(): Attributes {
+  /** Matter attributes in milli-units. Unknown values are null at registration (feature stays enabled) and left out of updates. */
+  private measurements(initial: boolean): Attributes {
     const result: Attributes = {};
+    const entries: [string, Scaled | undefined][] = [
+      ['activePower', this.find('power')],
+      ['voltage', this.find('voltage')],
+      ['activeCurrent', this.find('current')],
+    ];
+    for (const [attribute, scaled] of entries) {
+      if (!scaled) {
+        continue;
+      }
+      const value = this.number(scaled);
+      if (value !== undefined) {
+        result[attribute] = milli(value);
+      } else if (initial) {
+        result[attribute] = null;
+      }
+    }
+    return result;
+  }
+
+  private logMeasurements(): void {
     const power = this.find('power');
     const voltage = this.find('voltage');
     const current = this.find('current');
-    if (power) {
-      result['activePower'] = milli(this.number(power) ?? 0);
+    const watts = power ? this.number(power) : undefined;
+    const volts = voltage ? this.number(voltage) : undefined;
+    const amperes = current ? this.number(current) : undefined;
+    const parts: string[] = [];
+    if (watts !== undefined) {
+      parts.push(`${watts.toFixed(1)} W`);
     }
-    if (voltage) {
-      result['voltage'] = milli(this.number(voltage) ?? 0);
+    if (volts !== undefined) {
+      parts.push(`${volts.toFixed(1)} V`);
     }
-    if (current) {
-      result['activeCurrent'] = milli(this.number(current) ?? 0);
+    if (amperes !== undefined) {
+      parts.push(`${amperes.toFixed(3)} A`);
     }
-    return result;
+    this.log.debug('%s (Matter): %s', this.device.name, parts.length > 0 ? parts.join(', ') : 'no measurement values from Tuya yet');
   }
 
   accessories(): object[] {
     return this.toggles.map((toggle, index) => {
       const clusters: Record<string, Attributes> = { onOff: { onOff: this.flag(toggle.code) ?? false } };
-      const measurements = index === 0 ? this.measurements() : {};
+      const measurements = index === 0 ? this.measurements(true) : {};
       if (Object.keys(measurements).length > 0) {
         clusters['electricalPowerMeasurement'] = measurements;
       }
@@ -153,6 +178,7 @@ export class MatterOutlet {
   }
 
   async publish(): Promise<void> {
+    this.logMeasurements();
     if (!this.online) {
       return;
     }
@@ -161,7 +187,7 @@ export class MatterOutlet {
       if (state !== undefined) {
         await this.push(this.uuidOf(toggle.code), 'onOff', { onOff: state });
       }
-      const measurements = index === 0 ? this.measurements() : {};
+      const measurements = index === 0 ? this.measurements(false) : {};
       if (Object.keys(measurements).length > 0) {
         await this.push(this.uuidOf(toggle.code), 'electricalPowerMeasurement', measurements);
       }
