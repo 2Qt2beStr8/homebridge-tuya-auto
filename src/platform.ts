@@ -154,6 +154,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     if (added.length > 0) {
       this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, added);
     }
+    this.log.info('%d accessory(ies) active, %d newly added.', this.handlers.size, added.length);
 
     const stale = [...this.cached.values()].filter(accessory => !seen.has(accessory.UUID));
     if (stale.length > 0) {

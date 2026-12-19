@@ -1,7 +1,7 @@
 {
   "name": "homebridge-tuya-auto",
   "displayName": "Tuya Auto",
-  "version": "0.1.0-beta.3",
+  "version": "0.1.0-beta.4",
   "description": "Homebridge plugin for Tuya devices with automatic detection from the device schema. No manual overrides needed.",
   "license": "MIT",
   "author": "2Qt2beStr8",
