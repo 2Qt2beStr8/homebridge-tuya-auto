@@ -1,5 +1,7 @@
 import { convert } from './engine/classify.js';
 import type { Capability, Classification } from './engine/classify.js';
+import { effectiveReading, isSwitchedOff } from './readings.js';
+import type { ReadingKind } from './readings.js';
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
 import type { Log, TuyaApi } from './tuya/api.js';
 import { sendCommands } from './tuya/devices.js';
@@ -78,6 +80,14 @@ export class MatterOutlet {
     return typeof value === 'number' ? convert(value, scaled.divisor) : undefined;
   }
 
+  private reading(kind: ReadingKind, scaled: Scaled | undefined): number | undefined {
+    if (!scaled) {
+      return undefined;
+    }
+    const off = isSwitchedOff(this.toggles.map(toggle => this.flag(toggle.code)));
+    return effectiveReading(kind, this.number(scaled), off);
+  }
+
   private label(index: number): string {
     return this.toggles.length > 1 ? `${this.device.name} ${index + 1}` : this.device.name;
   }
@@ -85,16 +95,16 @@ export class MatterOutlet {
   /** Matter attributes in milli-units. Unknown values are null at registration (feature stays enabled) and left out of updates. */
   private measurements(initial: boolean): Attributes {
     const result: Attributes = {};
-    const entries: [string, Scaled | undefined][] = [
-      ['activePower', this.find('power')],
-      ['voltage', this.find('voltage')],
-      ['activeCurrent', this.find('current')],
+    const entries: [string, ReadingKind, Scaled | undefined][] = [
+      ['activePower', 'power', this.find('power')],
+      ['voltage', 'voltage', this.find('voltage')],
+      ['activeCurrent', 'current', this.find('current')],
     ];
-    for (const [attribute, scaled] of entries) {
+    for (const [attribute, kind, scaled] of entries) {
       if (!scaled) {
         continue;
       }
-      const value = this.number(scaled);
+      const value = this.reading(kind, scaled);
       if (value !== undefined) {
         result[attribute] = milli(value);
       } else if (initial) {
@@ -105,12 +115,9 @@ export class MatterOutlet {
   }
 
   private logMeasurements(): void {
-    const power = this.find('power');
-    const voltage = this.find('voltage');
-    const current = this.find('current');
-    const watts = power ? this.number(power) : undefined;
-    const volts = voltage ? this.number(voltage) : undefined;
-    const amperes = current ? this.number(current) : undefined;
+    const watts = this.reading('power', this.find('power'));
+    const volts = this.reading('voltage', this.find('voltage'));
+    const amperes = this.reading('current', this.find('current'));
     const parts: string[] = [];
     if (watts !== undefined) {
       parts.push(`${watts.toFixed(1)} W`);
@@ -167,6 +174,7 @@ export class MatterOutlet {
     }
     this.values.set(code, value);
     this.log.info('%s: turned %s (Matter)', this.label(index), value ? 'on' : 'off');
+    await this.publishMeasurements();
   }
 
   private async push(uuid: string, cluster: string, attributes: Attributes): Promise<void> {
@@ -175,6 +183,18 @@ export class MatterOutlet {
     } catch (error) {
       this.log.debug('%s: Matter update failed: %s', this.device.name, describe(error));
     }
+  }
+
+  private async publishMeasurements(): Promise<void> {
+    const first = this.toggles[0];
+    if (!first || !this.online) {
+      return;
+    }
+    const measurements = this.measurements(false);
+    if (Object.keys(measurements).length > 0) {
+      await this.push(this.uuidOf(first.code), 'electricalPowerMeasurement', measurements);
+    }
+    this.logMeasurements();
   }
 
   async publish(): Promise<void> {
