@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.0.3
+
+- Plugin settings: required fields are now declared with the standard JSON Schema `required` array instead of `required: true` on each field. The settings page behaves the same.
+
 ## 1.0.2
 
 - README: added an installation section and notes for switching from the old unscoped package `homebridge-tuya-auto`, including how to remove leftover cached accessories.

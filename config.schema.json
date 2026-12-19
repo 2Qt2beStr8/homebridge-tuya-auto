@@ -9,18 +9,15 @@
       "name": {
         "title": "Name",
         "type": "string",
-        "default": "Tuya Auto",
-        "required": true
+        "default": "Tuya Auto"
       },
       "accessId": {
         "title": "Access ID",
-        "type": "string",
-        "required": true
+        "type": "string"
       },
       "accessKey": {
         "title": "Access Secret",
         "type": "string",
-        "required": true,
         "x-schema-form": { "type": "password" }
       },
       "endpoint": {
@@ -39,18 +36,15 @@
       "countryCode": {
         "title": "Country code",
         "type": "integer",
-        "default": 49,
-        "required": true
+        "default": 49
       },
       "username": {
         "title": "App account",
-        "type": "string",
-        "required": true
+        "type": "string"
       },
       "password": {
         "title": "App password",
         "type": "string",
-        "required": true,
         "x-schema-form": { "type": "password" }
       },
       "appSchema": {
@@ -67,6 +61,7 @@
         "type": "boolean",
         "default": false
       }
-    }
+    },
+    "required": ["name", "accessId", "accessKey", "countryCode", "username", "password"]
   }
 }
