@@ -2,7 +2,7 @@
 
 A Homebridge plugin for Tuya and Smart Life devices. It reads the device schema from the Tuya Cloud and sets up HomeKit accessories automatically. You do not need to configure individual devices or data points.
 
-> This plugin is in beta. Outlets, switches and temperature/humidity sensors are tested on real devices. Lights, curtains and the alarm sensors are built from the Tuya documentation and are not yet tested. Please report problems in the [issue tracker](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues).
+Outlets, switches and temperature/humidity sensors are tested on real devices. Lights, curtains and the alarm sensors are built from the Tuya documentation and have not been tested on real devices yet. If something does not work, please [open an issue](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues).
 
 ## Supported devices
 
@@ -15,7 +15,7 @@ A Homebridge plugin for Tuya and Smart Life devices. It reads the device schema 
 | Temperature and humidity sensors | Temperature and humidity sensor | Battery level or state is exposed as a battery service. |
 | Door/window contact, motion, water leak, smoke sensors | Matching HomeKit sensor | Untested. |
 
-Devices that are not supported yet are listed in the log with their detected capabilities. Please open an issue and include the log line.
+Devices that are not supported yet are listed in the log with their type. Please open an issue and include the log lines of the device.
 
 ## Requirements
 
@@ -43,7 +43,7 @@ A separate [Child Bridge](https://github.com/homebridge/homebridge/wiki/Child-Br
 | `username` | App account (email or phone number) |
 | `password` | App account password |
 | `appSchema` | `smartlife` (default) or `tuyaSmart` |
-| `debug` | Show debug messages in the normal log, including power, voltage and current of outlets |
+| `debug` | Show debug messages in the normal log, including detected data points and power, voltage and current of outlets |
 
 Credentials are never written to the log.
 
@@ -54,6 +54,17 @@ The plugin connects to the Tuya message service (MQTT) so that changes made in t
 ## Using only one Tuya plugin
 
 Two Homebridge plugins that sign in to the same Tuya cloud project and app account can invalidate each other's access token. Disable other Tuya plugins or use a separate cloud project.
+
+## Reporting problems
+
+Please open an [issue](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues) and include:
+
+- the plugin version and your Homebridge and Node.js versions,
+- the device name and type from the startup log,
+- the log lines with `debug` enabled (the plugin masks user, home and device IDs, but please check before posting),
+- a description of what you expected and what happened.
+
+Never post your Access Secret, password or local keys.
 
 ## Known limitations
 

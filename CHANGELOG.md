@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.0.0
+
+First stable release.
+
+- Automatic detection of Tuya devices from the cloud device schema. No manual overrides are needed.
+- Outlets with power, voltage and current as Eve characteristics, switches, temperature and humidity sensors with battery status.
+- Lights, curtains and blinds, and door/window contact, motion, water leak and smoke sensors. These are built from the Tuya documentation and have not been tested on real devices yet. If one of them does not work, please open an issue with the log lines of the device.
+- Live updates through the Tuya message service (MQTT), with polling every two minutes as a fallback.
+- Commands from HomeKit and changes made outside HomeKit are written to the log.
+- Automatic sign-in again when Tuya rejects the access token.
+- Debug log with power, voltage, current and the energy counter of outlets. User, home and device IDs are masked.
+
 ## 0.1.0-beta.11
 
 - The startup log is shorter: each device is listed with its name and type only. The detected data points are shown with `debug` enabled.
@@ -23,18 +35,16 @@ All notable changes to this project are documented in this file.
 ## 0.1.0-beta.7
 
 - Outlets now expose power (Watts), voltage (Volts) and current (Amperes) as Eve characteristics. They are visible in Eve and Controller for Home. The Apple Home app does not display them.
-- New device types, detected automatically from the Tuya schema: lights (on/off, brightness, colour temperature, colour), curtains and blinds (position or open/close), door/window contact sensors, motion sensors, water leak sensors and smoke sensors.
-- Lights and the new sensors have been built from the Tuya data point documentation and are not yet tested on real devices. Please report problems.
+- New device types, detected automatically from the Tuya schema: lights, curtains and blinds, door/window contact, motion, water leak and smoke sensors.
 - Added a README with setup instructions.
 
 ## 0.1.0-beta.6
 
-- Live updates through the Tuya MQTT message service: changes made in the Smart Life app or on the device now appear in HomeKit and in the Homebridge log within seconds. Polling every two minutes stays active as a fallback.
-- If live updates are not available for your cloud project, a warning is logged and the plugin keeps polling.
+- Live updates through the Tuya MQTT message service. Polling every two minutes stays active as a fallback.
 
 ## 0.1.0-beta.5
 
-- Switch changes are now logged: "turned on/off (HomeKit)" for commands from HomeKit and "changed outside HomeKit" for changes made in the Smart Life app or on the device.
+- Switch changes are logged, both from HomeKit and from outside HomeKit.
 - A warning is logged when a command is sent to an offline device.
 
 ## 0.1.0-beta.4
@@ -48,4 +58,4 @@ All notable changes to this project are documented in this file.
 
 ## 0.1.0-beta.1 - 0.1.0-beta.2
 
-- Initial beta: outlets (with power, voltage, current), switches and temperature/humidity sensors with battery status, detected automatically from the Tuya device schema.
+- Initial beta: outlets, switches and temperature/humidity sensors with battery status.
