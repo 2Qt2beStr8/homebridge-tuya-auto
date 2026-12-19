@@ -28,6 +28,21 @@ export interface RawSpec {
   functions?: RawSpecEntry[];
 }
 
+export interface DeviceState {
+  online: boolean;
+  status: DeviceStatus[];
+}
+
+export interface DeviceList {
+  homeIds: string[];
+  devices: TuyaDevice[];
+}
+
+export interface Command {
+  code: string;
+  value: string | number | boolean;
+}
+
 export class TuyaCloudError extends Error {
   constructor(
     message: string,
@@ -75,26 +90,38 @@ export function buildSchema(spec: RawSpec): SchemaEntry[] {
   return [...entries.values()].sort((a, b) => a.code.localeCompare(b.code));
 }
 
-export async function fetchDevices(api: TuyaApi, log: Log): Promise<TuyaDevice[]> {
+async function listHomeIds(api: TuyaApi): Promise<string[]> {
   const homes = await api.get<RawHome[]>(`/v1.0/users/${encodeURIComponent(api.uid)}/homes`);
   if (!homes.success) {
     throw new TuyaCloudError(`Fetching homes failed: ${homes.msg}`, homes.code);
   }
+  return (homes.result ?? []).map(home => String(home.home_id));
+}
 
+async function listHomeDevices(api: TuyaApi, homeId: string): Promise<RawDevice[]> {
+  const list = await api.get<RawDevice[]>(`/v1.0/homes/${encodeURIComponent(homeId)}/devices`);
+  if (!list.success) {
+    throw new TuyaCloudError(`Fetching devices of home ${homeId} failed: ${list.msg}`, list.code);
+  }
+  return list.result ?? [];
+}
+
+async function fetchStatusOf(api: TuyaApi, deviceId: string): Promise<DeviceStatus[]> {
+  const res = await api.get<DeviceStatus[]>(`/v1.0/devices/${encodeURIComponent(deviceId)}/status`);
+  return res.success ? res.result : [];
+}
+
+export async function fetchDevices(api: TuyaApi, log: Log): Promise<DeviceList> {
+  const homeIds = await listHomeIds(api);
   const devices: TuyaDevice[] = [];
-  for (const home of homes.result ?? []) {
-    const homeId = String(home.home_id);
+  for (const homeId of homeIds) {
     log.debug('Fetching devices of home %s', homeId);
-    const list = await api.get<RawDevice[]>(`/v1.0/homes/${encodeURIComponent(homeId)}/devices`);
-    if (!list.success) {
-      log.warn('Fetching devices of home %s failed (code %s): %s', homeId, list.code, list.msg);
-      continue;
-    }
-    for (const raw of list.result ?? []) {
+    for (const raw of await listHomeDevices(api, homeId)) {
       const spec = await api.get<RawSpec>(`/v1.0/devices/${encodeURIComponent(raw.id)}/specifications`);
       if (!spec.success) {
         log.warn('Fetching the schema of %s failed (code %s): %s', raw.name, spec.code, spec.msg);
       }
+      const status = raw.status && raw.status.length > 0 ? raw.status : await fetchStatusOf(api, raw.id);
       devices.push({
         id: raw.id,
         name: raw.name,
@@ -104,9 +131,26 @@ export async function fetchDevices(api: TuyaApi, log: Log): Promise<TuyaDevice[]
         productName: raw.product_name,
         ownerId: raw.owner_id,
         schema: spec.success ? buildSchema(spec.result) : [],
-        status: raw.status ?? [],
+        status,
       });
     }
   }
-  return devices;
+  return { homeIds, devices };
+}
+
+export async function fetchStatuses(api: TuyaApi, homeIds: string[]): Promise<Map<string, DeviceState>> {
+  const states = new Map<string, DeviceState>();
+  for (const homeId of homeIds) {
+    for (const raw of await listHomeDevices(api, homeId)) {
+      states.set(raw.id, { online: raw.online, status: raw.status ?? [] });
+    }
+  }
+  return states;
+}
+
+export async function sendCommands(api: TuyaApi, deviceId: string, commands: Command[]): Promise<void> {
+  const res = await api.post<boolean>(`/v1.0/devices/${encodeURIComponent(deviceId)}/commands`, { commands });
+  if (!res.success) {
+    throw new TuyaCloudError(`Command failed: ${res.msg}`, res.code);
+  }
 }

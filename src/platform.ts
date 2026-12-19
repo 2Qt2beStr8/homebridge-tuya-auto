@@ -7,12 +7,18 @@ import type {
   PlatformConfig,
   Service,
 } from 'homebridge';
+import { DeviceAccessory } from './accessories/device-accessory.js';
 import { classify, summarize } from './engine/classify.js';
+import type { DeviceKind } from './engine/classify.js';
+import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
 import { LOGIN_HINTS, TuyaApi } from './tuya/api.js';
 import type { Log } from './tuya/api.js';
-import { fetchDevices } from './tuya/devices.js';
+import { fetchDevices, fetchStatuses } from './tuya/devices.js';
+import type { TuyaDevice } from './tuya/types.js';
 
 const DEFAULT_ENDPOINT = 'https://openapi.tuyaeu.com';
+const REFRESH_INTERVAL_MS = 120_000;
+const EXPOSED_KINDS: DeviceKind[] = ['outlet', 'switch', 'climate-sensor'];
 
 export interface TuyaAutoConfig extends PlatformConfig {
   accessId?: string;
@@ -29,6 +35,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   public readonly Service: typeof Service;
   public readonly Characteristic: typeof Characteristic;
   private readonly cached = new Map<string, PlatformAccessory>();
+  private readonly handlers = new Map<string, DeviceAccessory>();
+  private timer: NodeJS.Timeout | undefined;
+  private refreshing = false;
 
   constructor(
     public readonly log: Logging,
@@ -50,6 +59,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     });
 
     this.api.on('shutdown', () => {
+      if (this.timer) {
+        clearInterval(this.timer);
+      }
       this.log.debug('Shutting down.');
     });
   }
@@ -100,15 +112,71 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     }
     this.log.info('Logged in to Tuya Cloud.');
 
-    const devices = await fetchDevices(cloud, log);
+    const { devices, homeIds } = await fetchDevices(cloud, log);
     this.log.info('Found %d device(s). %d cached accessories.', devices.length, this.cached.size);
+    this.sync(cloud, log, devices);
+
+    this.timer = setInterval(() => {
+      this.refresh(cloud, homeIds).catch((error: unknown) => {
+        log.warn('Status update failed: %s', error instanceof Error ? error.message : String(error));
+      });
+    }, REFRESH_INTERVAL_MS);
+    this.timer.unref();
+  }
+
+  private sync(cloud: TuyaApi, log: Log, devices: TuyaDevice[]): void {
+    const seen = new Set<string>();
+    const added: PlatformAccessory[] = [];
 
     for (const device of devices) {
+      const uuid = this.api.hap.uuid.generate(device.id);
+      seen.add(uuid);
       const result = classify(device);
       this.log.info('%s: %s [%s]', device.name, result.kind, summarize(result));
       if (result.unhandled.length > 0) {
         log.debug('%s: not handled yet: %s', device.name, result.unhandled.join(', '));
       }
+      if (!EXPOSED_KINDS.includes(result.kind)) {
+        this.log.warn('%s: %s devices are not available in HomeKit yet.', device.name, result.kind);
+        continue;
+      }
+
+      let accessory = this.cached.get(uuid);
+      if (!accessory) {
+        accessory = new this.api.platformAccessory(device.name, uuid);
+        this.cached.set(uuid, accessory);
+        added.push(accessory);
+      }
+      accessory.context['deviceId'] = device.id;
+      this.handlers.set(device.id, new DeviceAccessory(this.api, cloud, log, accessory, device, result));
+    }
+
+    if (added.length > 0) {
+      this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, added);
+    }
+
+    const stale = [...this.cached.values()].filter(accessory => !seen.has(accessory.UUID));
+    if (stale.length > 0) {
+      this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, stale);
+      for (const accessory of stale) {
+        this.cached.delete(accessory.UUID);
+      }
+      this.log.info('Removed %d accessory(ies) that no longer exist in the Tuya account.', stale.length);
+    }
+  }
+
+  private async refresh(cloud: TuyaApi, homeIds: string[]): Promise<void> {
+    if (this.refreshing) {
+      return;
+    }
+    this.refreshing = true;
+    try {
+      const states = await fetchStatuses(cloud, homeIds);
+      for (const [id, state] of states) {
+        this.handlers.get(id)?.update(state);
+      }
+    } finally {
+      this.refreshing = false;
     }
   }
 }
