@@ -2,9 +2,14 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.1.0-beta.10
+
+- The Tuya counter `add_ele` is no longer exposed as total consumption. On real devices it reports small increments, not a lifetime total, so the Eve value was misleading. Watts, Volts and Amperes are unchanged.
+- The debug log shows the raw `add_ele` value with its data point name.
+
 ## 0.1.0-beta.9
 
-- With `debug` enabled, the log now shows power, voltage, current and total consumption of outlets at startup and on every update, for example "Backup NAS: 41.2 W, 230.1 V, 0.180 A, 12.345 kWh".
+- With `debug` enabled, the log now shows power, voltage, current and the energy counter of outlets at startup and on every update.
 - The home ID is no longer shown in the debug log.
 
 ## 0.1.0-beta.8
@@ -13,7 +18,7 @@ All notable changes to this project are documented in this file.
 
 ## 0.1.0-beta.7
 
-- Outlets now expose power (Watts), voltage (Volts), current (Amperes) and total consumption as Eve characteristics. They are visible in Eve and Controller for Home. The Apple Home app does not display them.
+- Outlets now expose power (Watts), voltage (Volts) and current (Amperes) as Eve characteristics. They are visible in Eve and Controller for Home. The Apple Home app does not display them.
 - New device types, detected automatically from the Tuya schema: lights (on/off, brightness, colour temperature, colour), curtains and blinds (position or open/close), door/window contact sensors, motion sensors, water leak sensors and smoke sensors.
 - Lights and the new sensors have been built from the Tuya data point documentation and are not yet tested on real devices. Please report problems.
 - Added a README with setup instructions.

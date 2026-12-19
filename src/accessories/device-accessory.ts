@@ -27,7 +27,6 @@ const EVE = {
   volts: 'E863F10A-079E-48FF-8F27-9C2605A29F52',
   amperes: 'E863F126-079E-48FF-8F27-9C2605A29F52',
   watts: 'E863F10D-079E-48FF-8F27-9C2605A29F52',
-  kilowattHours: 'E863F10C-079E-48FF-8F27-9C2605A29F52',
 } as const;
 
 export class DeviceAccessory {
@@ -97,8 +96,8 @@ export class DeviceAccessory {
     if (amperes !== undefined) {
       parts.push(`${amperes.toFixed(3)} A`);
     }
-    if (kilowattHours !== undefined) {
-      parts.push(`${kilowattHours.toFixed(3)} kWh`);
+    if (kilowattHours !== undefined && energy) {
+      parts.push(`${energy.code} ${kilowattHours.toFixed(3)} kWh`);
     }
     if (parts.length > 0) {
       this.log.debug('%s: %s', this.name, parts.join(', '));
@@ -272,7 +271,6 @@ export class DeviceAccessory {
     const power = this.find('power');
     const voltage = this.find('voltage');
     const current = this.find('current');
-    const energy = this.find('energy');
     if (power) {
       this.bind(this.custom(service, 'Watts', EVE.watts), () => this.number(power.code, power.divisor));
     }
@@ -281,9 +279,6 @@ export class DeviceAccessory {
     }
     if (current) {
       this.bind(this.custom(service, 'Amperes', EVE.amperes), () => this.number(current.code, current.divisor));
-    }
-    if (energy) {
-      this.bind(this.custom(service, 'Total Consumption', EVE.kilowattHours), () => this.number(energy.code, energy.divisor));
     }
   }
 

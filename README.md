@@ -8,7 +8,7 @@ A Homebridge plugin for Tuya and Smart Life devices. It reads the device schema 
 
 | Device type | HomeKit service | Notes |
 | --- | --- | --- |
-| Outlets and plugs | Outlet | Power, voltage, current and total consumption are exposed as Eve characteristics. The Apple Home app does not show them. |
+| Outlets and plugs | Outlet | Power, voltage and current are exposed as Eve characteristics. The Apple Home app does not show them. |
 | Switches | Switch | Multi-gang switches become one service per gang. |
 | Lights | Lightbulb | On/off, brightness, colour temperature, colour. Untested. |
 | Curtains and blinds | Window covering | Position control or open/close. Untested. |
@@ -43,7 +43,7 @@ A separate [Child Bridge](https://github.com/homebridge/homebridge/wiki/Child-Br
 | `username` | App account (email or phone number) |
 | `password` | App account password |
 | `appSchema` | `smartlife` (default) or `tuyaSmart` |
-| `debug` | Show debug messages in the normal log |
+| `debug` | Show debug messages in the normal log, including power, voltage and current of outlets |
 
 Credentials are never written to the log.
 
@@ -59,8 +59,9 @@ Two Homebridge plugins that sign in to the same Tuya cloud project and app accou
 
 - The Tuya cloud API has monthly request limits on free projects.
 - Battery-powered sensors report only when their value changes.
+- The Apple Home app rounds temperatures to 0.5 degrees Celsius.
 - Curtain position uses the Tuya convention that 0 means open. Some motors are reversed.
-- The meaning of the Tuya counter `add_ele` differs between devices.
+- The Tuya counter `add_ele` reports small increments instead of a lifetime total, so the plugin does not expose it as total consumption.
 
 ## License
 
