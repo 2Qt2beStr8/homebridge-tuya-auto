@@ -1,0 +1,39 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem. Please fill in all fields so it can be reproduced.
+
+        **Please remove personal data before you post anything:** local keys, Access Secret, passwords, tokens, user IDs, IP addresses and coordinates.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened
+      description: Describe what you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: device
+    attributes:
+      label: Affected device
+      description: Device type shown in the startup log, for example `outlet` or `light`, and the Tuya product name if you know it.
+    validations:
+      required: false
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Relevant lines from the Homebridge log with Debug logging enabled in the plugin settings.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Plugin, Homebridge and Node.js versions
+      placeholder: Plugin 1.0.1, Homebridge 2.5.1, Node.js 24
+    validations:
+      required: true
