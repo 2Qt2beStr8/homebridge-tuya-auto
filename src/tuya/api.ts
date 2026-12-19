@@ -44,6 +44,7 @@ interface TokenResult {
 
 const ALLOWED_HOST = /(^|\.)tuya(eu|us|cn|in)\.com$/;
 const TOKEN_PATH = '/v1.0/token';
+const TOKEN_ERROR_CODES = new Set([1010, 1011]);
 
 export const LOGIN_HINTS: Record<number, string> = {
   1004: 'Check the data center, Access ID and Access Secret.',
@@ -63,6 +64,10 @@ export function md5Hex(value: string): string {
 
 export function isMd5Hex(value: string): boolean {
   return /^[a-f0-9]{32}$/i.test(value);
+}
+
+export function isTokenError(response: ApiFail): boolean {
+  return TOKEN_ERROR_CODES.has(response.code) || /token (is )?(invalid|expired)/i.test(response.msg);
 }
 
 export function buildQuery(query: Query | undefined, encode: boolean): string {
@@ -120,6 +125,7 @@ export class TuyaApi {
   private userId = '';
   private credentials: Credentials | undefined;
   private refreshing: Promise<void> | undefined;
+  private relogging: Promise<boolean> | undefined;
 
   constructor(
     private readonly options: TuyaApiOptions,
@@ -189,6 +195,22 @@ export class TuyaApi {
     }
   }
 
+  private relogin(): Promise<boolean> {
+    this.relogging ??= (async (): Promise<boolean> => {
+      if (!this.credentials) {
+        return false;
+      }
+      const again = await this.login(this.credentials);
+      if (!again.success) {
+        this.log.error('Login failed (code %s): %s', again.code, again.msg);
+      }
+      return again.success;
+    })().finally(() => {
+      this.relogging = undefined;
+    });
+    return this.relogging;
+  }
+
   private async request<T>(method: Method, path: string, query?: Query, body?: unknown): Promise<ApiResponse<T>> {
     if (this.accessToken && !path.startsWith(TOKEN_PATH) && Date.now() >= this.expiresAt - 60_000) {
       this.refreshing ??= this.refresh().finally(() => {
@@ -196,7 +218,14 @@ export class TuyaApi {
       });
       await this.refreshing;
     }
-    return this.send<T>(method, path, query, body);
+    const response = await this.send<T>(method, path, query, body);
+    if (!response.success && !path.startsWith(TOKEN_PATH) && isTokenError(response)) {
+      this.log.warn('Tuya rejected the access token (code %s). Logging in again.', response.code);
+      if (await this.relogin()) {
+        return this.send<T>(method, path, query, body);
+      }
+    }
+    return response;
   }
 
   private async send<T>(method: Method, path: string, query?: Query, body?: unknown): Promise<ApiResponse<T>> {
