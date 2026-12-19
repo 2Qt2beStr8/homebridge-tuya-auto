@@ -7,6 +7,12 @@ import type {
   PlatformConfig,
   Service,
 } from 'homebridge';
+import { classify, summarize } from './engine/classify.js';
+import { LOGIN_HINTS, TuyaApi } from './tuya/api.js';
+import type { Log } from './tuya/api.js';
+import { fetchDevices } from './tuya/devices.js';
+
+const DEFAULT_ENDPOINT = 'https://openapi.tuyaeu.com';
 
 export interface TuyaAutoConfig extends PlatformConfig {
   accessId?: string;
@@ -57,7 +63,52 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     return Boolean(accessId && accessKey && username && password);
   }
 
+  private createLog(): Log {
+    const debug = this.config.debug === true;
+    return {
+      info: (message, ...parameters) => this.log.info(message, ...parameters),
+      warn: (message, ...parameters) => this.log.warn(message, ...parameters),
+      error: (message, ...parameters) => this.log.error(message, ...parameters),
+      debug: (message, ...parameters) => {
+        if (debug) {
+          this.log.info(`[debug] ${message}`, ...parameters);
+        } else {
+          this.log.debug(message, ...parameters);
+        }
+      },
+    };
+  }
+
   private async start(): Promise<void> {
-    this.log.info('Tuya Auto started with %d cached accessories.', this.cached.size);
+    const { accessId, accessKey, username, password } = this.config;
+    if (!accessId || !accessKey || !username || !password) {
+      return;
+    }
+
+    const log = this.createLog();
+    const cloud = new TuyaApi({ endpoint: this.config.endpoint ?? DEFAULT_ENDPOINT, accessId, accessKey }, log);
+
+    const login = await cloud.login({
+      countryCode: this.config.countryCode ?? 49,
+      username,
+      password,
+      appSchema: this.config.appSchema ?? 'smartlife',
+    });
+    if (!login.success) {
+      this.log.error('Login to Tuya Cloud failed (code %s): %s', login.code, LOGIN_HINTS[login.code] ?? login.msg);
+      return;
+    }
+    this.log.info('Logged in to Tuya Cloud.');
+
+    const devices = await fetchDevices(cloud, log);
+    this.log.info('Found %d device(s). %d cached accessories.', devices.length, this.cached.size);
+
+    for (const device of devices) {
+      const result = classify(device);
+      this.log.info('%s: %s [%s]', device.name, result.kind, summarize(result));
+      if (result.unhandled.length > 0) {
+        log.debug('%s: not handled yet: %s', device.name, result.unhandled.join(', '));
+      }
+    }
   }
 }

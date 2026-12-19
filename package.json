@@ -20,7 +20,7 @@
     "node": "^22.0.0 || ^24.0.0 || ^26.0.0",
     "homebridge": "^1.8.0 || ^2.0.0"
   },
-  "files": ["dist", "config.schema.json", "LICENSE", "README.md"],
+  "files": ["dist", "!dist/**/*.test.js", "config.schema.json", "LICENSE", "NOTICE", "README.md"],
   "publishConfig": {
     "access": "public"
   },
