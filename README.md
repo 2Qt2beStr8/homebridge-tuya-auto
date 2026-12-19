@@ -35,7 +35,9 @@ Early test versions were published as `homebridge-tuya-auto` without the scope. 
 
 Devices that are not supported yet are listed in the log with their type. Please open an issue and include the log lines of the device.
 
-## Matter for outlets (experimental)
+## Matter for outlets (optional, experimental)
+
+Matter is off by default and has to be turned on explicitly with the `matter` setting. Without it the plugin works only over HomeKit, exactly as before.
 
 The HomeKit protocol has no energy values, so the Apple Home app cannot show them for HomeKit accessories. Matter has them. With the `matter` setting turned on, outlets are exposed as Matter outlets with power, voltage and current. The Apple Home app shows them with iOS 27 and later. Other Matter apps may differ.
 
@@ -74,7 +76,7 @@ If the log shows "Live updates unavailable", check the API subscriptions of your
 | `username` | App account (email or phone number) |
 | `password` | App account password |
 | `appSchema` | `smartlife` (default) or `tuyaSmart` |
-| `matter` | Experimental. Expose outlets over Matter with power, voltage and current. Default `false` |
+| `matter` | Optional and experimental. Expose outlets over Matter with power, voltage and current. Default `false` (off) |
 | `debug` | Show debug messages in the normal log, including detected data points and power, voltage and current of outlets |
 
 Credentials are never written to the log.
@@ -99,8 +101,9 @@ When you [report an issue](https://github.com/2Qt2beStr8/homebridge-tuya-auto/is
 
 ## Disclaimer
 
-- This is an independent community project. It is not affiliated with, authorized, maintained, sponsored or endorsed by Tuya Inc. (Tuya Smart Inc.), Apple Inc. or the Homebridge project.
-- Tuya and Smart Life are trademarks of their respective owners. Apple, HomeKit and Home are trademarks of Apple Inc. Homebridge is a project of its respective community. All names are used only to describe compatibility. No logos or artwork of these companies are used.
+- This is an independent community project. It is not affiliated with, authorized, maintained, sponsored or endorsed by Tuya Inc. (Tuya Smart Inc.), Apple Inc., the Connectivity Standards Alliance or the Homebridge project.
+- Tuya and Smart Life are trademarks of their respective owners. Apple, HomeKit and Home are trademarks of Apple Inc. Matter is a trademark of the Connectivity Standards Alliance. Homebridge is a project of its respective community. All names are used only to describe compatibility. No logos or artwork of these companies are used.
+- The optional Matter support is experimental. This plugin is not a certified Matter product and has not been tested or certified by the Connectivity Standards Alliance. It relies on the Matter implementation of Homebridge.
 - You need your own Tuya IoT Platform account. Its terms of use apply to your use of the Tuya cloud.
 - The software is provided "as is", without warranty of any kind, and you use it at your own risk. See the LICENSE for details.
 
