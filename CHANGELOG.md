@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.1.0-beta.1
+
+- Devices that you add to or remove from your Tuya account are picked up while Homebridge is running. A restart is no longer needed. The plugin notices the change during its regular status update and reads the device list again only then, so no extra Tuya requests are used normally.
+- When Tuya returns an empty device list, the plugin keeps all existing accessories and logs a warning. Before, all accessories could be removed in that case, together with their rooms and automations in the Home app.
+- Beta versions are now published under the npm tag `beta`, so they are not installed as the default version.
+
 ## 1.0.3
 
 - Plugin settings: required fields are now declared with the standard JSON Schema `required` array instead of `required: true` on each field. The settings page behaves the same.

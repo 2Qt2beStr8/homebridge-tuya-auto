@@ -40,9 +40,11 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private readonly cached = new Map<string, PlatformAccessory>();
   private readonly handlers = new Map<string, DeviceAccessory>();
   private readonly states = new Map<string, DeviceState>();
+  private known = new Set<string>();
   private timer: NodeJS.Timeout | undefined;
   private mqtt: TuyaMqtt | undefined;
   private refreshing = false;
+  private synced = false;
 
   constructor(
     public readonly log: Logging,
@@ -123,7 +125,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     this.sync(cloud, log, devices);
 
     this.timer = setInterval(() => {
-      this.refresh(cloud, homeIds).catch((error: unknown) => {
+      this.refresh(cloud, log, homeIds).catch((error: unknown) => {
         log.warn('Status update failed: %s', error instanceof Error ? error.message : String(error));
       });
     }, REFRESH_INTERVAL_MS);
@@ -153,10 +155,19 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private sync(cloud: TuyaApi, log: Log, devices: TuyaDevice[]): void {
     const seen = new Set<string>();
     const added: PlatformAccessory[] = [];
+    const first = !this.synced;
+    this.synced = true;
+
+    if (devices.length > 0) {
+      this.known = new Set(devices.map(device => device.id));
+    }
 
     for (const device of devices) {
       const uuid = this.api.hap.uuid.generate(device.id);
       seen.add(uuid);
+      if (this.handlers.has(device.id)) {
+        continue;
+      }
       const result = classify(device);
       this.log.info('%s: %s', device.name, result.kind);
       log.debug('%s: capabilities: %s', device.name, summarize(result));
@@ -182,25 +193,46 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     if (added.length > 0) {
       this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, added);
     }
-    this.log.info('%d accessory(ies) active, %d newly added.', this.handlers.size, added.length);
+    if (first || added.length > 0) {
+      this.log.info('%d accessory(ies) active, %d newly added.', this.handlers.size, added.length);
+    }
+
+    if (devices.length === 0) {
+      if (this.cached.size > 0) {
+        this.log.warn('Tuya returned no devices. Keeping %d cached accessory(ies) unchanged.', this.cached.size);
+      }
+      return;
+    }
 
     const stale = [...this.cached.values()].filter(accessory => !seen.has(accessory.UUID));
     if (stale.length > 0) {
       this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, stale);
       for (const accessory of stale) {
         this.cached.delete(accessory.UUID);
+        const deviceId = accessory.context['deviceId'];
+        if (typeof deviceId === 'string') {
+          this.handlers.delete(deviceId);
+          this.states.delete(deviceId);
+        }
       }
       this.log.info('Removed %d accessory(ies) that no longer exist in the Tuya account.', stale.length);
     }
   }
 
-  private async refresh(cloud: TuyaApi, homeIds: string[]): Promise<void> {
+  private async refresh(cloud: TuyaApi, log: Log, homeIds: string[]): Promise<void> {
     if (this.refreshing) {
       return;
     }
     this.refreshing = true;
     try {
       const states = await fetchStatuses(cloud, homeIds);
+      const added = [...states.keys()].some(id => !this.known.has(id));
+      const removed = states.size > 0 && [...this.known].some(id => !states.has(id));
+      if (added || removed) {
+        log.debug('The device list changed. Reading the devices again.');
+        const { devices } = await fetchDevices(cloud, log);
+        this.sync(cloud, log, devices);
+      }
       for (const [id, state] of states) {
         const handler = this.handlers.get(id);
         if (handler) {
