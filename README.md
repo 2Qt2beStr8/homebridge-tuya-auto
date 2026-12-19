@@ -1,8 +1,15 @@
-# Homebridge Tuya Auto
+# homebridge-tuya-auto
 
-A Homebridge plugin for Tuya and Smart Life devices. It reads the device schema from the Tuya Cloud and sets up HomeKit accessories automatically. You do not need to configure individual devices or data points.
+[Homebridge](https://homebridge.io) dynamic platform plugin for smart devices that work with the Tuya cloud (for example in the Smart Life or Tuya Smart app). The plugin reads the device schema from the cloud and works out by itself what each device can do, so no per-device overrides are needed.
 
-Outlets, switches and temperature/humidity sensors are tested on real devices. Lights, curtains and the alarm sensors are built from the Tuya documentation and have not been tested on real devices yet. If something does not work, please [open an issue](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues).
+Outlets, switches and temperature/humidity sensors are tested on real devices. Lights, curtains and the alarm sensors are built from the Tuya documentation and have not been tested on real devices yet. If something does not work, please [open an issue](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new/choose).
+
+## How it works
+
+- Devices are detected by their DP codes and schema, not by the Tuya category. For example `temp_current` and `va_temperature` are both recognised as a temperature sensor.
+- Value scaling (for example tenths of a degree) is read from the device schema, so no `onGet` snippets are needed.
+- Codes the plugin does not know yet are listed once in the log with `debug` enabled, so support for new devices can be added quickly.
+- Live updates arrive through the Tuya message service (MQTT). The plugin also polls every two minutes as a fallback.
 
 ## Supported devices
 
@@ -19,18 +26,20 @@ Devices that are not supported yet are listed in the log with their type. Please
 
 ## Requirements
 
-- Homebridge 1.8 or newer (Homebridge 2 is supported)
 - Node.js 22, 24 or 26
-- A Tuya cloud project and a Tuya Smart or Smart Life app account
+- Homebridge 1.8 or 2.x
+- A free account on the [Tuya IoT Platform](https://iot.tuya.com) with a cloud project of type Smart Home, linked to your Smart Life or Tuya Smart app account
 
 ## Setup
 
-1. Create a cloud project on the [Tuya IoT Platform](https://iot.tuya.com) and choose the data center that matches your app account region.
-2. In the project, subscribe to the API services **Authorization Token Management**, **Device Status Notification**, **IoT Core** and **Smart Home Basic Service**. Live updates also need the **Message Service**.
-3. Link your Smart Life or Tuya Smart app account to the project (Devices, Link Tuya App Account).
-4. Install the plugin in Homebridge and enter the Access ID, Access Secret, app account, password and data center in the plugin settings.
+1. On the Tuya IoT Platform create a cloud project and choose the data center where your app account is located.
+2. Link your app account to the project (Devices, Link App Account).
+3. Subscribe the project to the APIs Authorization Token Management, Device Status Notification and IoT Core. The IoT Core trial subscription has to be renewed from time to time.
+4. Install this plugin in the Homebridge UI and enter Access ID, Access Secret, country code, app account, password and app type in the plugin settings.
 
-A separate [Child Bridge](https://github.com/homebridge/homebridge/wiki/Child-Bridges) is recommended.
+Use your app account, not your Tuya IoT Platform developer login. Instead of the password you can also enter its MD5 hash. A separate [Child Bridge](https://github.com/homebridge/homebridge/wiki/Child-Bridges) is recommended.
+
+If the log shows "Live updates unavailable", check the API subscriptions of your cloud project. The plugin keeps working with polling in that case.
 
 ## Configuration
 
@@ -47,24 +56,15 @@ A separate [Child Bridge](https://github.com/homebridge/homebridge/wiki/Child-Br
 
 Credentials are never written to the log.
 
-## Live updates
-
-The plugin connects to the Tuya message service (MQTT) so that changes made in the Smart Life app show up in HomeKit within seconds. It also polls every two minutes as a fallback. If the message service is not available for your project, the log shows a warning and the plugin keeps polling.
-
 ## Using only one Tuya plugin
 
 Two Homebridge plugins that sign in to the same Tuya cloud project and app account can invalidate each other's access token. Disable other Tuya plugins or use a separate cloud project.
 
-## Reporting problems
+## Troubleshooting
 
-Please open an [issue](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues) and include:
+Turn on `Debug logging` in the plugin settings and restart Homebridge. The log then shows the detected data points of every device and the measured values of outlets. User, home and device IDs are masked.
 
-- the plugin version and your Homebridge and Node.js versions,
-- the device name and type from the startup log,
-- the log lines with `debug` enabled (the plugin masks user, home and device IDs, but please check before posting),
-- a description of what you expected and what happened.
-
-Never post your Access Secret, password or local keys.
+When you [report an issue](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new/choose), remove sensitive data from logs and device lists first: local keys, user IDs, IP addresses, coordinates, tokens and passwords. Never post your Access Secret or password.
 
 ## Known limitations
 
@@ -74,6 +74,13 @@ Never post your Access Secret, password or local keys.
 - Curtain position uses the Tuya convention that 0 means open. Some motors are reversed.
 - The Tuya counter `add_ele` reports small increments instead of a lifetime total, so the plugin does not expose it as total consumption.
 
+## Disclaimer
+
+- This is an independent community project. It is not affiliated with, authorized, maintained, sponsored or endorsed by Tuya Inc. (Tuya Smart Inc.), Apple Inc. or the Homebridge project.
+- Tuya and Smart Life are trademarks of their respective owners. Apple, HomeKit and Home are trademarks of Apple Inc. Homebridge is a project of its respective community. All names are used only to describe compatibility. No logos or artwork of these companies are used.
+- You need your own Tuya IoT Platform account. Its terms of use apply to your use of the Tuya cloud.
+- The software is provided "as is", without warranty of any kind, and you use it at your own risk. See the LICENSE for details.
+
 ## License
 
-MIT
+MIT, see [LICENSE](./LICENSE). Third-party notices are listed in [NOTICE](./NOTICE).
