@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.1.0-beta.2
+
+- New optional setting `matter` (experimental). When it is on and Homebridge 2 has Matter enabled for the bridge, outlets are exposed over Matter instead of HomeKit, with power, voltage and current as Matter electrical measurements. The Apple Home app with iOS 27 can show them. Switching on and off works from Apple Home, and changes made in the Tuya app are shown there too.
+- The setting is off by default. Without it nothing changes and outlets stay in HomeKit with the Eve characteristics. If Matter is not available, the plugin logs a warning and keeps outlets in HomeKit.
+- Outlets exposed over Matter are new accessories in the Home app, so rooms and automations have to be set up again. The old HomeKit outlets are removed automatically. Switching the setting off again removes the Matter outlets.
+- Switches, lights, curtains and sensors stay in HomeKit.
+- The energy counter is not exposed over Matter, because the Tuya `add_ele` value is an increment and not a total.
+
 ## 1.1.0-beta.1
 
 - Devices that you add to or remove from your Tuya account are picked up while Homebridge is running. A restart is no longer needed. The plugin notices the change during its regular status update and reads the device list again only then, so no extra Tuya requests are used normally.

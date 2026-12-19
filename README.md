@@ -20,12 +20,13 @@ Early test versions were published as `homebridge-tuya-auto` without the scope. 
 - Value scaling (for example tenths of a degree) is read from the device schema, so no `onGet` snippets are needed.
 - Codes the plugin does not know yet are listed once in the log with `debug` enabled, so support for new devices can be added quickly.
 - Live updates arrive through the Tuya message service (MQTT). The plugin also polls every two minutes as a fallback.
+- Devices that you add to or remove from your Tuya account are picked up without a restart. If Tuya returns an empty device list, existing accessories are kept.
 
 ## Supported devices
 
 | Device type | HomeKit service | Notes |
 | --- | --- | --- |
-| Outlets and plugs | Outlet | Power, voltage and current are exposed as Eve characteristics. The Apple Home app does not show them. |
+| Outlets and plugs | Outlet | Power, voltage and current are exposed as Eve characteristics. The Apple Home app does not show them. With the optional `matter` setting they are exposed over Matter instead, see below. |
 | Switches | Switch | Multi-gang switches become one service per gang. |
 | Lights | Lightbulb | On/off, brightness, colour temperature, colour. Untested. |
 | Curtains and blinds | Window covering | Position control or open/close. Untested. |
@@ -33,6 +34,17 @@ Early test versions were published as `homebridge-tuya-auto` without the scope. 
 | Door/window contact, motion, water leak, smoke sensors | Matching HomeKit sensor | Untested. |
 
 Devices that are not supported yet are listed in the log with their type. Please open an issue and include the log lines of the device.
+
+## Matter for outlets (experimental)
+
+The HomeKit protocol has no energy values, so the Apple Home app cannot show them for HomeKit accessories. Matter has them. With the `matter` setting turned on, outlets are exposed as Matter outlets with power, voltage and current. The Apple Home app shows them with iOS 27 and later. Other Matter apps may differ.
+
+- Requirements: Homebridge 2 with Matter enabled for the bridge, and a Home app that supports energy values. Use a Child Bridge and pair its Matter code in the Home app.
+- Outlets appear as new accessories. Rooms and automations have to be set up again. The old HomeKit outlets are removed, so nothing appears twice.
+- If Matter is not available, a warning is logged and outlets stay in HomeKit.
+- Only outlets are affected. Everything else stays in HomeKit.
+- The energy counter is not exposed, because the Tuya `add_ele` value is an increment and not a total.
+- This feature is new and has had little testing. Please report problems in an issue. Turn the setting off to go back to HomeKit.
 
 ## Requirements
 
@@ -62,6 +74,7 @@ If the log shows "Live updates unavailable", check the API subscriptions of your
 | `username` | App account (email or phone number) |
 | `password` | App account password |
 | `appSchema` | `smartlife` (default) or `tuyaSmart` |
+| `matter` | Experimental. Expose outlets over Matter with power, voltage and current. Default `false` |
 | `debug` | Show debug messages in the normal log, including detected data points and power, voltage and current of outlets |
 
 Credentials are never written to the log.
