@@ -20,11 +20,4 @@ jobs:
       - run: npm run lint
       - run: npm test
       - name: Stage package for approval
-        env:
-          TAG: ${{ github.event.release.tag_name }}
-        run: |
-          if [[ "$TAG" == *-* ]]; then
-            npm stage publish --ignore-scripts --tag beta
-          else
-            npm stage publish --ignore-scripts
-          fi
+        run: npm stage publish --ignore-scripts --tag latest
