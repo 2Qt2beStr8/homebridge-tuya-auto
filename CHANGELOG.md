@@ -4,7 +4,10 @@ All notable changes to this project are documented in this file.
 
 ## 1.0.1
 
-- The plugin settings page and the npm description now link to the issue tracker.
+- The package is now published as `@2qt2bestr8/homebridge-tuya-auto`. The unscoped name `homebridge-tuya-auto` is no longer used. To switch, install the new package and remove the old one. The platform name `TuyaAuto` in the Homebridge configuration is unchanged.
+- The plugin settings page and the npm description link to the issue tracker.
+- Added a bug report form for issues.
+- README: restored the disclaimer and trademark notice.
 
 ## 1.0.0
 
