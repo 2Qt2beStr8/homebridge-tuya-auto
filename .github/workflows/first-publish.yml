@@ -1,0 +1,36 @@
+name: First publish
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: How to submit the package to npm
+        type: choice
+        options: [stage, publish]
+        default: stage
+permissions:
+  contents: read
+jobs:
+  first-publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: npm install -g npm@latest
+      - run: npm install --no-audit --no-fund --fetch-retries=5 --fetch-retry-mintimeout=2000
+      - run: npm run lint
+      - run: npm test
+      - name: Submit package
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          if [ "$MODE" = "publish" ]; then
+            npm publish --ignore-scripts --access public --tag latest
+          else
+            npm stage publish --ignore-scripts --access public --tag latest
+          fi
