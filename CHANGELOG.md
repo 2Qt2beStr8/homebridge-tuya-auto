@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.1.0-beta.7
+
+- Outlets now expose power (Watts), voltage (Volts), current (Amperes) and total consumption as Eve characteristics. They are visible in Eve and Controller for Home. The Apple Home app does not display them.
+- New device types, detected automatically from the Tuya schema: lights (on/off, brightness, colour temperature, colour), curtains and blinds (position or open/close), door/window contact sensors, motion sensors, water leak sensors and smoke sensors.
+- Lights and the new sensors have been built from the Tuya data point documentation and are not yet tested on real devices. Please report problems.
+- Added a README with setup instructions.
+
 ## 0.1.0-beta.6
 
 - Live updates through the Tuya MQTT message service: changes made in the Smart Life app or on the device now appear in HomeKit and in the Homebridge log within seconds. Polling every two minutes stays active as a fallback.

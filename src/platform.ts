@@ -21,7 +21,7 @@ import type { TuyaDevice } from './tuya/types.js';
 
 const DEFAULT_ENDPOINT = 'https://openapi.tuyaeu.com';
 const REFRESH_INTERVAL_MS = 120_000;
-const EXPOSED_KINDS: DeviceKind[] = ['outlet', 'switch', 'climate-sensor'];
+const EXPOSED_KINDS: DeviceKind[] = ['outlet', 'switch', 'light', 'cover', 'climate-sensor', 'sensor'];
 
 export interface TuyaAutoConfig extends PlatformConfig {
   accessId?: string;

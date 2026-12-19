@@ -19,6 +19,8 @@ export interface LightColor {
   max: number;
 }
 
+export type AlarmKind = 'contact' | 'motion' | 'leak' | 'smoke';
+
 export type Capability =
   | { kind: 'switch'; code: string }
   | {
@@ -38,9 +40,12 @@ export type Capability =
   | { kind: 'voltage'; code: string; divisor: number }
   | { kind: 'current'; code: string; divisor: number }
   | { kind: 'energy'; code: string; divisor: number }
-  | { kind: 'fault'; code: string };
+  | { kind: 'fault'; code: string }
+  | { kind: AlarmKind; code: string; activeValues: (string | number | boolean)[] };
 
-export type DeviceKind = 'light' | 'cover' | 'outlet' | 'switch' | 'climate-sensor' | 'unsupported';
+export type AlarmCapability = Extract<Capability, { kind: AlarmKind }>;
+
+export type DeviceKind = 'light' | 'cover' | 'outlet' | 'switch' | 'climate-sensor' | 'sensor' | 'unsupported';
 
 export interface Classification {
   kind: DeviceKind;
@@ -66,6 +71,13 @@ const VOLTAGE_CODES = ['cur_voltage'];
 const CURRENT_CODES = ['cur_current'];
 const ENERGY_CODES = ['add_ele'];
 const FAULT_CODES = ['fault'];
+const ALARM_SENSORS: { kind: AlarmKind; codes: string[] }[] = [
+  { kind: 'contact', codes: ['doorcontact_state'] },
+  { kind: 'motion', codes: ['pir', 'presence_state'] },
+  { kind: 'leak', codes: ['watersensor_state'] },
+  { kind: 'smoke', codes: ['smoke_sensor_status', 'smoke_sensor_state'] },
+];
+const INACTIVE_VALUE = /^(none|normal|0|clear|safe|close|closed|off)$/i;
 const OUTLET_CATEGORIES = ['cz', 'pc'];
 const IGNORED_CODES = /^(countdown(_\d+)?|temp_unit_convert)$/;
 
@@ -106,6 +118,13 @@ function enumValues(entry: SchemaEntry): string[] {
   return Array.isArray(range) ? range.filter((value): value is string => typeof value === 'string') : [];
 }
 
+function activeValuesOf(entry: SchemaEntry): (string | number | boolean)[] {
+  if (entry.type === 'Boolean') {
+    return [true];
+  }
+  return enumValues(entry).filter(value => !INACTIVE_VALUE.test(value));
+}
+
 function rangeOf(entry: SchemaEntry, fallbackMin: number, fallbackMax: number): Range {
   const divisor = 10 ** scaleOf(entry);
   return {
@@ -131,6 +150,10 @@ function coverCommand(entry: SchemaEntry | undefined): CoverCommand | undefined 
 
 export function convert(raw: number, divisor: number): number {
   return raw / divisor;
+}
+
+export function isAlarm(capability: Capability): capability is AlarmCapability {
+  return ALARM_SENSORS.some(sensor => sensor.kind === capability.kind);
 }
 
 export function classify(device: TuyaDevice): Classification {
@@ -235,6 +258,13 @@ export function classify(device: TuyaDevice): Classification {
     add({ kind: 'fault', code: fault.code });
   }
 
+  for (const sensor of ALARM_SENSORS) {
+    const entry = find(schema, sensor.codes, ['Boolean', 'Enum']);
+    if (entry) {
+      add({ kind: sensor.kind, code: entry.code, activeValues: activeValuesOf(entry) });
+    }
+  }
+
   const has = (kind: Capability['kind']): boolean => capabilities.some(c => c.kind === kind);
   let kind: DeviceKind = 'unsupported';
   if (has('light')) {
@@ -246,6 +276,8 @@ export function classify(device: TuyaDevice): Classification {
     kind = metered || OUTLET_CATEGORIES.includes(device.category) ? 'outlet' : 'switch';
   } else if (has('temperature') || has('humidity')) {
     kind = 'climate-sensor';
+  } else if (capabilities.some(isAlarm)) {
+    kind = 'sensor';
   }
 
   const unhandled = schema
