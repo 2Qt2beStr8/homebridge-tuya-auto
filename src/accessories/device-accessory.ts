@@ -64,6 +64,7 @@ export class DeviceAccessory {
     this.setupTemperature();
     this.setupHumidity();
     this.setupBattery();
+    this.logMeasurements();
   }
 
   update(state: DeviceState): void {
@@ -71,8 +72,36 @@ export class DeviceAccessory {
     this.online = state.online;
     this.apply(state.status);
     this.logSwitchChanges(previous);
+    this.logMeasurements();
     for (const push of this.updaters) {
       push();
+    }
+  }
+
+  private logMeasurements(): void {
+    const power = this.find('power');
+    const voltage = this.find('voltage');
+    const current = this.find('current');
+    const energy = this.find('energy');
+    const parts: string[] = [];
+    const watts = power ? this.number(power.code, power.divisor) : undefined;
+    const volts = voltage ? this.number(voltage.code, voltage.divisor) : undefined;
+    const amperes = current ? this.number(current.code, current.divisor) : undefined;
+    const kilowattHours = energy ? this.number(energy.code, energy.divisor) : undefined;
+    if (watts !== undefined) {
+      parts.push(`${watts.toFixed(1)} W`);
+    }
+    if (volts !== undefined) {
+      parts.push(`${volts.toFixed(1)} V`);
+    }
+    if (amperes !== undefined) {
+      parts.push(`${amperes.toFixed(3)} A`);
+    }
+    if (kilowattHours !== undefined) {
+      parts.push(`${kilowattHours.toFixed(3)} kWh`);
+    }
+    if (parts.length > 0) {
+      this.log.debug('%s: %s', this.name, parts.join(', '));
     }
   }
 

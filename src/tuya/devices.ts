@@ -115,7 +115,7 @@ export async function fetchDevices(api: TuyaApi, log: Log): Promise<DeviceList> 
   const homeIds = await listHomeIds(api);
   const devices: TuyaDevice[] = [];
   for (const homeId of homeIds) {
-    log.debug('Fetching devices of home %s', homeId);
+    log.debug('Fetching devices of a home');
     for (const raw of await listHomeDevices(api, homeId)) {
       const spec = await api.get<RawSpec>(`/v1.0/devices/${encodeURIComponent(raw.id)}/specifications`);
       if (!spec.success) {

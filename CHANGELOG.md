@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.1.0-beta.9
+
+- With `debug` enabled, the log now shows power, voltage, current and total consumption of outlets at startup and on every update, for example "Backup NAS: 41.2 W, 230.1 V, 0.180 A, 12.345 kWh".
+- The home ID is no longer shown in the debug log.
+
 ## 0.1.0-beta.8
 
 - Debug logging no longer shows user, home and device IDs in request paths. They are replaced by `***`.
