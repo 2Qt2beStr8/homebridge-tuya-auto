@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.1.0-beta.6
+
+- Matter outlets: while an outlet is switched off, power and current are now shown as 0. Before, the last value stayed in the Home app after switching off, because Tuya does not send a final 0. Voltage is still shown as reported. Switching from Home updates the values at once.
+- The rule is covered by tests.
+
 ## 1.1.0-beta.5
 
 - Single devices: an entry whose name matches no device in your Tuya account now causes a warning in the log. A warning is also logged when Matter is chosen for a device that is not an outlet. Before, such entries were ignored silently.
