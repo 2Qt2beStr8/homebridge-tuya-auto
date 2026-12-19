@@ -44,11 +44,38 @@ export class DeviceAccessory {
   }
 
   update(state: DeviceState): void {
+    const previous = this.switchStates();
     this.online = state.online;
     this.apply(state.status);
+    this.logSwitchChanges(previous);
     for (const push of this.updaters) {
       push();
     }
+  }
+
+  private switchStates(): Map<string, boolean | undefined> {
+    const result = new Map<string, boolean | undefined>();
+    for (const capability of this.classification.capabilities) {
+      if (capability.kind === 'switch') {
+        result.set(capability.code, this.flag(capability.code));
+      }
+    }
+    return result;
+  }
+
+  private logSwitchChanges(previous: Map<string, boolean | undefined>): void {
+    for (const [code, before] of previous) {
+      const after = this.flag(code);
+      if (before !== undefined && after !== undefined && before !== after) {
+        this.log.info('%s: turned %s (changed outside HomeKit)', this.label(code), after ? 'on' : 'off');
+      }
+    }
+  }
+
+  private label(code: string): string {
+    const switches = this.classification.capabilities.filter(c => c.kind === 'switch');
+    const index = switches.findIndex(c => c.code === code);
+    return switches.length > 1 && index >= 0 ? `${this.name} ${index + 1}` : this.name;
   }
 
   private apply(status: DeviceStatus[]): void {
@@ -101,6 +128,7 @@ export class DeviceAccessory {
 
   private async command(code: string, value: Value): Promise<void> {
     if (!this.online) {
+      this.log.warn('%s: cannot send %s, device is offline.', this.name, code);
       throw this.failure();
     }
     try {
@@ -110,6 +138,11 @@ export class DeviceAccessory {
       throw this.failure();
     }
     this.values.set(code, value);
+    if (typeof value === 'boolean') {
+      this.log.info('%s: turned %s (HomeKit)', this.label(code), value ? 'on' : 'off');
+    } else {
+      this.log.info('%s: set %s to %s (HomeKit)', this.name, code, String(value));
+    }
   }
 
   private setupInformation(device: TuyaDevice): void {
