@@ -2,7 +2,7 @@
   "pluginAlias": "TuyaAuto",
   "pluginType": "platform",
   "singular": true,
-  "headerDisplay": "Tuya devices are detected automatically from the device schema. No overrides needed.",
+  "headerDisplay": "Tuya devices are detected automatically from the device schema. No overrides needed.\n\nSomething does not work? Please [open an issue](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues) and include the log lines of the device. Never post your Access Secret, password or local keys.",
   "schema": {
     "type": "object",
     "properties": {

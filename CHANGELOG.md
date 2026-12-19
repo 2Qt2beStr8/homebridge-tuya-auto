@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.0.1
+
+- The plugin settings page and the npm description now link to the issue tracker.
+
 ## 1.0.0
 
 First stable release.
