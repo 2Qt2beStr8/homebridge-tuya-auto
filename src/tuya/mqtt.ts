@@ -1,0 +1,242 @@
+import { createDecipheriv, randomUUID } from 'node:crypto';
+import { connect } from 'mqtt';
+import type { MqttClient } from 'mqtt';
+import type { Log, TuyaApi } from './api.js';
+import type { DeviceStatus } from './types.js';
+
+interface AccessConfig {
+  url: string;
+  client_id: string;
+  username: string;
+  password: string;
+  source_topic?: { device?: string };
+  expire_time?: number;
+}
+
+export interface MqttUpdate {
+  deviceId: string;
+  online?: boolean;
+  status?: DeviceStatus[];
+}
+
+const ACCESS_CONFIG_PATH = '/v1.0/iot-03/open-hub/access-config';
+const MIN_RENEW_MS = 300_000;
+const DEFAULT_RENEW_MS = 3_600_000;
+const RETRY_MS = 300_000;
+const GCM_TAG_LENGTH = 16;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function decryptGcm(raw: Buffer, key: Buffer, t: number): string | undefined {
+  if (raw.length < 4 + GCM_TAG_LENGTH) {
+    return undefined;
+  }
+  const ivLength = raw.readUInt32BE(0);
+  if (ivLength < 8 || ivLength > 32 || raw.length < 4 + ivLength + GCM_TAG_LENGTH) {
+    return undefined;
+  }
+  const iv = raw.subarray(4, 4 + ivLength);
+  const body = raw.subarray(4 + ivLength, raw.length - GCM_TAG_LENGTH);
+  const tag = raw.subarray(raw.length - GCM_TAG_LENGTH);
+  const timestamp = Buffer.alloc(6);
+  timestamp.writeUIntBE(t, 0, 6);
+  const aadCandidates: (Buffer | undefined)[] = [undefined, Buffer.from(String(t)), timestamp];
+  for (const aad of aadCandidates) {
+    try {
+      const decipher = createDecipheriv('aes-128-gcm', key, iv);
+      decipher.setAuthTag(tag);
+      if (aad) {
+        decipher.setAAD(aad);
+      }
+      return Buffer.concat([decipher.update(body), decipher.final()]).toString('utf8');
+    } catch {
+      continue;
+    }
+  }
+  return undefined;
+}
+
+function decryptEcb(raw: Buffer, key: Buffer): string | undefined {
+  try {
+    const decipher = createDecipheriv('aes-128-ecb', key, null);
+    return Buffer.concat([decipher.update(raw), decipher.final()]).toString('utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+export function decryptPayload(data: string, password: string, t: number): string | undefined {
+  const key = Buffer.from(password.slice(8, 24), 'utf8');
+  if (key.length !== 16) {
+    return undefined;
+  }
+  const raw = Buffer.from(data, 'base64');
+  return decryptGcm(raw, key, t) ?? decryptEcb(raw, key);
+}
+
+function parseStatus(value: unknown): DeviceStatus[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const result: DeviceStatus[] = [];
+  for (const item of value as unknown[]) {
+    if (!isRecord(item) || typeof item['code'] !== 'string') {
+      continue;
+    }
+    const entry = item['value'];
+    if (typeof entry === 'string' || typeof entry === 'number' || typeof entry === 'boolean') {
+      result.push({ code: item['code'], value: entry });
+    }
+  }
+  return result;
+}
+
+export function parseMessage(raw: string, password: string): MqttUpdate | undefined {
+  let outer: unknown;
+  try {
+    outer = JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+  if (!isRecord(outer) || typeof outer['data'] !== 'string') {
+    return undefined;
+  }
+  const protocol = outer['protocol'];
+  const t = typeof outer['t'] === 'number' ? outer['t'] : 0;
+  const plain = decryptPayload(outer['data'], password, t);
+  if (plain === undefined) {
+    return undefined;
+  }
+  let inner: unknown;
+  try {
+    inner = JSON.parse(plain);
+  } catch {
+    return undefined;
+  }
+  if (!isRecord(inner)) {
+    return undefined;
+  }
+  const deviceId = inner['devId'];
+  if (typeof deviceId !== 'string') {
+    return undefined;
+  }
+  if (protocol === 4) {
+    const status = parseStatus(inner['status']);
+    return status.length > 0 ? { deviceId, status } : undefined;
+  }
+  if (protocol === 20 && (inner['bizCode'] === 'online' || inner['bizCode'] === 'offline')) {
+    return { deviceId, online: inner['bizCode'] === 'online' };
+  }
+  return undefined;
+}
+
+export class TuyaMqtt {
+  private client: MqttClient | undefined;
+  private renewTimer: NodeJS.Timeout | undefined;
+  private stopped = false;
+  private announced = false;
+
+  constructor(
+    private readonly cloud: TuyaApi,
+    private readonly log: Log,
+    private readonly onUpdate: (update: MqttUpdate) => void,
+  ) {}
+
+  async start(): Promise<void> {
+    this.stopped = false;
+    this.closeClient();
+    const res = await this.cloud.post<AccessConfig>(ACCESS_CONFIG_PATH, {
+      uid: this.cloud.uid,
+      link_id: `ha-${randomUUID().slice(0, 8)}`,
+      link_type: 'mqtt',
+      topics: 'device',
+      msg_encrypted_version: '2.0',
+    });
+    if (!res.success) {
+      this.log.warn('Live updates unavailable (code %s: %s). Falling back to polling.', res.code, res.msg);
+      this.schedule(RETRY_MS);
+      return;
+    }
+    const config = res.result;
+    const topic = config.source_topic?.device;
+    const url = config.url.replace(/^ssl:/, 'mqtts:');
+    if (!topic || !url.startsWith('mqtts://')) {
+      this.log.warn('Live updates unavailable: unexpected MQTT configuration from Tuya.');
+      this.schedule(RETRY_MS);
+      return;
+    }
+    this.open(config, url, topic);
+    const ttl = typeof config.expire_time === 'number' ? (config.expire_time - 120) * 1000 : DEFAULT_RENEW_MS;
+    this.schedule(Math.max(MIN_RENEW_MS, ttl));
+  }
+
+  stop(): void {
+    this.stopped = true;
+    if (this.renewTimer) {
+      clearTimeout(this.renewTimer);
+    }
+    this.closeClient();
+  }
+
+  private schedule(delayMs: number): void {
+    if (this.renewTimer) {
+      clearTimeout(this.renewTimer);
+    }
+    this.renewTimer = setTimeout(() => {
+      if (this.stopped) {
+        return;
+      }
+      this.start().catch((error: unknown) => {
+        this.log.warn('Live updates: renewal failed: %s', error instanceof Error ? error.message : String(error));
+        this.schedule(RETRY_MS);
+      });
+    }, delayMs);
+    this.renewTimer.unref();
+  }
+
+  private closeClient(): void {
+    this.client?.end(true);
+    this.client = undefined;
+  }
+
+  private open(config: AccessConfig, url: string, topic: string): void {
+    const client = connect(url, {
+      clientId: config.client_id,
+      username: config.username,
+      password: config.password,
+      keepalive: 60,
+      reconnectPeriod: 10_000,
+    });
+    this.client = client;
+    client.on('connect', () => {
+      client.subscribe(topic, error => {
+        if (error) {
+          this.log.warn('Live updates: subscribe failed: %s', error.message);
+          return;
+        }
+        if (!this.announced) {
+          this.log.info('Live updates connected (MQTT).');
+          this.announced = true;
+        } else {
+          this.log.debug('Live updates reconnected.');
+        }
+      });
+    });
+    client.on('message', (_topic, payload) => {
+      const update = parseMessage(payload.toString('utf8'), config.password);
+      if (update) {
+        this.onUpdate(update);
+      } else {
+        this.log.debug('Live updates: ignored a message.');
+      }
+    });
+    client.on('error', error => {
+      this.log.debug('Live updates: %s', error.message);
+    });
+    client.on('close', () => {
+      this.log.debug('Live updates: connection closed.');
+    });
+  }
+}

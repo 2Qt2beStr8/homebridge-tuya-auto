@@ -14,6 +14,9 @@ import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
 import { LOGIN_HINTS, TuyaApi } from './tuya/api.js';
 import type { Log } from './tuya/api.js';
 import { fetchDevices, fetchStatuses } from './tuya/devices.js';
+import type { DeviceState } from './tuya/devices.js';
+import { TuyaMqtt } from './tuya/mqtt.js';
+import type { MqttUpdate } from './tuya/mqtt.js';
 import type { TuyaDevice } from './tuya/types.js';
 
 const DEFAULT_ENDPOINT = 'https://openapi.tuyaeu.com';
@@ -36,7 +39,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   public readonly Characteristic: typeof Characteristic;
   private readonly cached = new Map<string, PlatformAccessory>();
   private readonly handlers = new Map<string, DeviceAccessory>();
+  private readonly states = new Map<string, DeviceState>();
   private timer: NodeJS.Timeout | undefined;
+  private mqtt: TuyaMqtt | undefined;
   private refreshing = false;
 
   constructor(
@@ -62,6 +67,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       if (this.timer) {
         clearInterval(this.timer);
       }
+      this.mqtt?.stop();
       this.log.debug('Shutting down.');
     });
   }
@@ -122,6 +128,26 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       });
     }, REFRESH_INTERVAL_MS);
     this.timer.unref();
+
+    this.mqtt = new TuyaMqtt(cloud, log, update => this.applyLiveUpdate(update));
+    this.mqtt.start().catch((error: unknown) => {
+      log.warn('Live updates unavailable: %s', error instanceof Error ? error.message : String(error));
+    });
+  }
+
+  private applyLiveUpdate(update: MqttUpdate): void {
+    const handler = this.handlers.get(update.deviceId);
+    const previous = this.states.get(update.deviceId);
+    if (!handler || !previous) {
+      return;
+    }
+    const merged = new Map(previous.status.map(item => [item.code, item]));
+    for (const item of update.status ?? []) {
+      merged.set(item.code, item);
+    }
+    const state: DeviceState = { online: update.online ?? previous.online, status: [...merged.values()] };
+    this.states.set(update.deviceId, state);
+    handler.update(state);
   }
 
   private sync(cloud: TuyaApi, log: Log, devices: TuyaDevice[]): void {
@@ -148,6 +174,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         added.push(accessory);
       }
       accessory.context['deviceId'] = device.id;
+      this.states.set(device.id, { online: device.online, status: device.status });
       this.handlers.set(device.id, new DeviceAccessory(this.api, cloud, log, accessory, device, result));
     }
 
@@ -174,7 +201,11 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     try {
       const states = await fetchStatuses(cloud, homeIds);
       for (const [id, state] of states) {
-        this.handlers.get(id)?.update(state);
+        const handler = this.handlers.get(id);
+        if (handler) {
+          this.states.set(id, state);
+          handler.update(state);
+        }
       }
     } finally {
       this.refreshing = false;

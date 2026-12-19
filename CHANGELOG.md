@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.1.0-beta.6
+
+- Live updates through the Tuya MQTT message service: changes made in the Smart Life app or on the device now appear in HomeKit and in the Homebridge log within seconds. Polling every two minutes stays active as a fallback.
+- If live updates are not available for your cloud project, a warning is logged and the plugin keeps polling.
+
 ## 0.1.0-beta.5
 
 - Switch changes are now logged: "turned on/off (HomeKit)" for commands from HomeKit and "changed outside HomeKit" for changes made in the Smart Life app or on the device.
