@@ -57,6 +57,22 @@ const sensorFridge = (): TuyaDevice => device('fridge-sensor', 'tdq', [
   int('temp_current', 'ro', 1, -200, 600, 'C'),
 ]);
 
+const colorLight = (): TuyaDevice => device('color-light', 'dj', [
+  entry('switch_led', 'Boolean', 'rw'),
+  entry('work_mode', 'Enum', 'rw', { range: ['white', 'colour', 'scene', 'music'] }),
+  int('bright_value_v2', 'rw', 0, 10, 1000),
+  int('temp_value_v2', 'rw', 0, 0, 1000),
+  entry('colour_data_v2', 'Json', 'rw'),
+  int('countdown', 'rw', 0, 0, 86400, 's'),
+]);
+
+const curtain = (): TuyaDevice => device('curtain', 'cl', [
+  entry('control', 'Enum', 'rw', { range: ['open', 'stop', 'close'] }),
+  int('percent_control', 'rw', 0, 0, 100, '%'),
+  int('percent_state', 'ro', 0, 0, 100, '%'),
+  entry('fault', 'Bitmap', 'ro', { label: [] }),
+]);
+
 test('smart socket with energy metering is an outlet', () => {
   const result = classify(socket());
   assert.equal(result.kind, 'outlet');
@@ -106,6 +122,79 @@ test('unknown device is unsupported and reports its codes', () => {
 test('read-only switch does not make an outlet', () => {
   const result = classify(device('ro-switch', 'cz', [entry('switch_1', 'Boolean', 'ro')]));
   assert.equal(result.kind, 'unsupported');
+});
+
+test('colour light is detected with all its controls', () => {
+  const result = classify(colorLight());
+  assert.equal(result.kind, 'light');
+  assert.deepEqual(result.unhandled, []);
+  const light = pick(result, 'light');
+  assert.equal(light?.code, 'switch_led');
+  assert.equal(light?.brightness?.code, 'bright_value_v2');
+  assert.equal(light?.brightness?.min, 10);
+  assert.equal(light?.brightness?.max, 1000);
+  assert.equal(light?.colorTemp?.code, 'temp_value_v2');
+  assert.equal(light?.color?.code, 'colour_data_v2');
+  assert.equal(light?.color?.max, 1000);
+  assert.equal(light?.workMode, 'work_mode');
+});
+
+test('simple dimmer has brightness only', () => {
+  const result = classify(device('dimmer', 'dj', [entry('switch_led', 'Boolean', 'rw'), int('bright_value', 'rw', 0, 10, 1000)]));
+  assert.equal(result.kind, 'light');
+  const light = pick(result, 'light');
+  assert.equal(light?.brightness?.code, 'bright_value');
+  assert.equal(light?.colorTemp, undefined);
+  assert.equal(light?.color, undefined);
+  assert.deepEqual(result.unhandled, []);
+});
+
+test('legacy colour data uses the 255 range', () => {
+  const result = classify(device('legacy-light', 'dj', [entry('switch_led', 'Boolean', 'rw'), entry('colour_data', 'Json', 'rw')]));
+  assert.equal(pick(result, 'light')?.color?.max, 255);
+});
+
+test('curtain with position control is a cover', () => {
+  const result = classify(curtain());
+  assert.equal(result.kind, 'cover');
+  assert.deepEqual(result.unhandled, []);
+  const cover = pick(result, 'cover');
+  assert.deepEqual(cover?.command, { code: 'control', open: 'open', close: 'close', stop: 'stop' });
+  assert.equal(cover?.target?.code, 'percent_control');
+  assert.equal(cover?.current?.code, 'percent_state');
+});
+
+test('cover with commands only has no position', () => {
+  const result = classify(device('simple-cover', 'cl', [entry('control', 'Enum', 'rw', { range: ['open', 'stop', 'close'] })]));
+  assert.equal(result.kind, 'cover');
+  const cover = pick(result, 'cover');
+  assert.equal(cover?.target, undefined);
+  assert.equal(cover?.current, undefined);
+});
+
+test('control enum without open and close is not a cover', () => {
+  const result = classify(device('other', 'zz', [entry('control', 'Enum', 'rw', { range: ['a', 'b'] })]));
+  assert.equal(result.kind, 'unsupported');
+  assert.deepEqual(result.unhandled, ['control']);
+});
+
+test('multi-gang switch yields one switch per gang in order', () => {
+  const result = classify(device('three-gang', 'kg', [
+    entry('switch_3', 'Boolean', 'rw'),
+    entry('switch_1', 'Boolean', 'rw'),
+    entry('switch_2', 'Boolean', 'rw'),
+    int('countdown_1', 'rw', 0, 0, 86400, 's'),
+    int('countdown_2', 'rw', 0, 0, 86400, 's'),
+    int('countdown_3', 'rw', 0, 0, 86400, 's'),
+  ]));
+  assert.equal(result.kind, 'switch');
+  assert.deepEqual(result.capabilities.filter(c => c.kind === 'switch').map(c => c.code), ['switch_1', 'switch_2', 'switch_3']);
+  assert.deepEqual(result.unhandled, []);
+});
+
+test('socket without metering is still an outlet', () => {
+  const result = classify(device('plain-socket', 'cz', [entry('switch_1', 'Boolean', 'rw')]));
+  assert.equal(result.kind, 'outlet');
 });
 
 test('values are converted with the divisor from the schema', () => {

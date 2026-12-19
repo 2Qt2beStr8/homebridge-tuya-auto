@@ -1,0 +1,43 @@
+name: Device not detected correctly
+description: A device is missing in HomeKit, or some of its functions are missing
+labels: [device-support]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping to improve device detection. The plugin detects devices automatically from their schema, so the schema codes are all that is needed.
+
+        **Please remove personal data before you post anything:** local keys, user IDs, IP addresses, coordinates, tokens, passwords and device names.
+  - type: textarea
+    id: codes
+    attributes:
+      label: Schema codes of the device
+      description: The device lines from the Homebridge log with Debug logging enabled, or the list of codes with their type, value range and scale from the Tuya IoT Platform.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: category
+    attributes:
+      label: Tuya category and product
+      description: For example category code and product name from the Tuya IoT Platform.
+    validations:
+      required: false
+  - type: textarea
+    id: actual
+    attributes:
+      label: What appears in HomeKit
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Plugin, Homebridge and Node.js versions
+    validations:
+      required: true
