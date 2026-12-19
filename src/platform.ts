@@ -10,6 +10,8 @@ import type {
 import { DeviceAccessory } from './accessories/device-accessory.js';
 import { classify, summarize } from './engine/classify.js';
 import type { DeviceKind } from './engine/classify.js';
+import { MatterBridge } from './matter.js';
+import type { MatterApi, MatterOutlet } from './matter.js';
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
 import { LOGIN_HINTS, TuyaApi } from './tuya/api.js';
 import type { Log } from './tuya/api.js';
@@ -31,7 +33,12 @@ export interface TuyaAutoConfig extends PlatformConfig {
   username?: string;
   password?: string;
   appSchema?: 'smartlife' | 'tuyaSmart';
+  matter?: boolean;
   debug?: boolean;
+}
+
+function describe(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 export class TuyaAutoPlatform implements DynamicPlatformPlugin {
@@ -40,6 +47,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private readonly cached = new Map<string, PlatformAccessory>();
   private readonly handlers = new Map<string, DeviceAccessory>();
   private readonly states = new Map<string, DeviceState>();
+  private readonly matter: MatterBridge;
   private known = new Set<string>();
   private timer: NodeJS.Timeout | undefined;
   private mqtt: TuyaMqtt | undefined;
@@ -53,6 +61,8 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   ) {
     this.Service = api.hap.Service;
     this.Characteristic = api.hap.Characteristic;
+    const matterApi = (api as unknown as { matter?: MatterApi }).matter;
+    this.matter = new MatterBridge(matterApi, config.matter === true, seed => api.hap.uuid.generate(seed));
 
     if (!this.isConfigured()) {
       this.log.warn('Not configured. Please enter Access ID, Access Secret, app account and password in the plugin settings.');
@@ -61,7 +71,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
 
     this.api.on('didFinishLaunching', () => {
       this.start().catch((error: unknown) => {
-        this.log.error('Startup failed: %s', error instanceof Error ? error.message : String(error));
+        this.log.error('Startup failed: %s', describe(error));
       });
     });
 
@@ -76,6 +86,10 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
 
   configureAccessory(accessory: PlatformAccessory): void {
     this.cached.set(accessory.UUID, accessory);
+  }
+
+  configureMatterAccessory(accessory: { UUID: string }): void {
+    this.matter.remember(accessory.UUID);
   }
 
   private isConfigured(): boolean {
@@ -106,6 +120,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     }
 
     const log = this.createLog();
+    if (this.config.matter === true && !this.matter.available) {
+      this.log.warn('Matter is not available. Use Homebridge 2 and enable Matter for this bridge. Outlets stay in HomeKit.');
+    }
     const cloud = new TuyaApi({ endpoint: this.config.endpoint ?? DEFAULT_ENDPOINT, accessId, accessKey }, log);
 
     const login = await cloud.login({
@@ -126,21 +143,22 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
 
     this.timer = setInterval(() => {
       this.refresh(cloud, log, homeIds).catch((error: unknown) => {
-        log.warn('Status update failed: %s', error instanceof Error ? error.message : String(error));
+        log.warn('Status update failed: %s', describe(error));
       });
     }, REFRESH_INTERVAL_MS);
     this.timer.unref();
 
     this.mqtt = new TuyaMqtt(cloud, log, update => this.applyLiveUpdate(update));
     this.mqtt.start().catch((error: unknown) => {
-      log.warn('Live updates unavailable: %s', error instanceof Error ? error.message : String(error));
+      log.warn('Live updates unavailable: %s', describe(error));
     });
   }
 
   private applyLiveUpdate(update: MqttUpdate): void {
     const handler = this.handlers.get(update.deviceId);
+    const outlet = this.matter.get(update.deviceId);
     const previous = this.states.get(update.deviceId);
-    if (!handler || !previous) {
+    if ((!handler && !outlet) || !previous) {
       return;
     }
     const merged = new Map(previous.status.map(item => [item.code, item]));
@@ -149,12 +167,20 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     }
     const state: DeviceState = { online: update.online ?? previous.online, status: [...merged.values()] };
     this.states.set(update.deviceId, state);
-    handler.update(state);
+    handler?.update(state);
+    this.pushMatter(outlet, state);
+  }
+
+  private pushMatter(outlet: MatterOutlet | undefined, state: DeviceState): void {
+    outlet?.update(state).catch((error: unknown) => {
+      this.log.debug('Matter update failed: %s', describe(error));
+    });
   }
 
   private sync(cloud: TuyaApi, log: Log, devices: TuyaDevice[]): void {
     const seen = new Set<string>();
     const added: PlatformAccessory[] = [];
+    const matterBatch: MatterOutlet[] = [];
     const first = !this.synced;
     this.synced = true;
 
@@ -164,8 +190,11 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
 
     for (const device of devices) {
       const uuid = this.api.hap.uuid.generate(device.id);
-      seen.add(uuid);
       if (this.handlers.has(device.id)) {
+        seen.add(uuid);
+        continue;
+      }
+      if (this.matter.has(device.id)) {
         continue;
       }
       const result = classify(device);
@@ -174,6 +203,17 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       if (result.unhandled.length > 0) {
         log.debug('%s: not handled yet: %s', device.name, result.unhandled.join(', '));
       }
+
+      if (result.kind === 'outlet') {
+        const outlet = this.matter.create(cloud, log, device, result);
+        if (outlet) {
+          this.states.set(device.id, { online: device.online, status: device.status });
+          matterBatch.push(outlet);
+          continue;
+        }
+      }
+
+      seen.add(uuid);
       if (!EXPOSED_KINDS.includes(result.kind)) {
         this.log.warn('%s: %s devices are not available in HomeKit yet.', device.name, result.kind);
         continue;
@@ -204,6 +244,17 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       return;
     }
 
+    this.matter
+      .sync(matterBatch, new Set(devices.map(device => device.id)), log)
+      .then(removed => {
+        for (const id of removed) {
+          this.states.delete(id);
+        }
+      })
+      .catch((error: unknown) => {
+        this.log.warn('Matter setup failed: %s', describe(error));
+      });
+
     const stale = [...this.cached.values()].filter(accessory => !seen.has(accessory.UUID));
     if (stale.length > 0) {
       this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, stale);
@@ -215,7 +266,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
           this.states.delete(deviceId);
         }
       }
-      this.log.info('Removed %d accessory(ies) that no longer exist in the Tuya account.', stale.length);
+      this.log.info('Removed %d accessory(ies) that no longer exist in the Tuya account or moved to Matter.', stale.length);
     }
   }
 
@@ -235,9 +286,11 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       }
       for (const [id, state] of states) {
         const handler = this.handlers.get(id);
-        if (handler) {
+        const outlet = this.matter.get(id);
+        if (handler || outlet) {
           this.states.set(id, state);
-          handler.update(state);
+          handler?.update(state);
+          this.pushMatter(outlet, state);
         }
       }
     } finally {

@@ -1,7 +1,7 @@
 {
   "name": "@2qt2bestr8/homebridge-tuya-auto",
   "displayName": "Tuya Auto",
-  "version": "1.1.0-beta.1",
+  "version": "1.1.0-beta.2",
   "description": "Homebridge plugin for Tuya devices with automatic detection from the device schema. No manual overrides needed. Issues: https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues",
   "license": "MIT",
   "author": "2Qt2beStr8",
@@ -15,7 +15,7 @@
     "url": "https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues"
   },
   "homepage": "https://github.com/2Qt2beStr8/homebridge-tuya-auto#readme",
-  "keywords": ["homebridge-plugin", "supports-hap", "tuya", "homekit"],
+  "keywords": ["homebridge-plugin", "supports-hap", "supports-matter", "tuya", "homekit", "matter"],
   "engines": {
     "node": "^22.0.0 || ^24.0.0 || ^26.0.0",
     "homebridge": "^1.8.0 || ^2.0.0"

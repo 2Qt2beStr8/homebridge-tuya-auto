@@ -56,6 +56,12 @@
           { "title": "Tuya Smart", "enum": ["tuyaSmart"] }
         ]
       },
+      "matter": {
+        "title": "Outlets over Matter (experimental)",
+        "type": "boolean",
+        "default": false,
+        "description": "Needs Homebridge 2 with Matter enabled for this bridge. Outlets then appear as new Matter accessories with power, voltage and current instead of as HomeKit outlets. Rooms and automations of these outlets have to be set up again."
+      },
       "debug": {
         "title": "Debug logging",
         "type": "boolean",
