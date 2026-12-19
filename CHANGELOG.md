@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.1.0-beta.11
+
+- The startup log is shorter: each device is listed with its name and type only. The detected data points are shown with `debug` enabled.
+
 ## 0.1.0-beta.10
 
 - The Tuya counter `add_ele` is no longer exposed as total consumption. On real devices it reports small increments, not a lifetime total, so the Eve value was misleading. Watts, Volts and Amperes are unchanged.

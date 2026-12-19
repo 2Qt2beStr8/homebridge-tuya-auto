@@ -158,7 +158,8 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       const uuid = this.api.hap.uuid.generate(device.id);
       seen.add(uuid);
       const result = classify(device);
-      this.log.info('%s: %s [%s]', device.name, result.kind, summarize(result));
+      this.log.info('%s: %s', device.name, result.kind);
+      log.debug('%s: capabilities: %s', device.name, summarize(result));
       if (result.unhandled.length > 0) {
         log.debug('%s: not handled yet: %s', device.name, result.unhandled.join(', '));
       }
