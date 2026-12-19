@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.0.2
+
+- README: added an installation section and notes for switching from the old unscoped package `homebridge-tuya-auto`, including how to remove leftover cached accessories.
+- No code changes.
+
 ## 1.0.1
 
 - The package is now published as `@2qt2bestr8/homebridge-tuya-auto`. The unscoped name `homebridge-tuya-auto` is no longer used. To switch, install the new package and remove the old one. The platform name `TuyaAuto` in the Homebridge configuration is unchanged.

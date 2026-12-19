@@ -4,6 +4,16 @@
 
 Outlets, switches and temperature/humidity sensors are tested on real devices. Lights, curtains and the alarm sensors are built from the Tuya documentation and have not been tested on real devices yet. If something does not work, please [open an issue](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new/choose).
 
+## Installation
+
+The npm package is `@2qt2bestr8/homebridge-tuya-auto`. In the Homebridge UI open Plugins, search for the full package name and install it. On the command line use `npm install -g @2qt2bestr8/homebridge-tuya-auto`.
+
+Early test versions were published as `homebridge-tuya-auto` without the scope. If you used one of them:
+
+1. Uninstall the old plugin and keep its configuration. The platform name `TuyaAuto` is unchanged.
+2. Install the new package and restart Homebridge.
+3. Accessories created by the old package are not taken over. They appear as new devices in the Home app, so rooms and automations have to be set up again. Remove leftover old accessories in the Homebridge UI settings with Remove Single Accessory.
+
 ## How it works
 
 - Devices are detected by their DP codes and schema, not by the Tuya category. For example `temp_current` and `va_temperature` are both recognised as a temperature sensor.
