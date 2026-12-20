@@ -25,6 +25,7 @@ Early test versions were published as `homebridge-tuya-auto` without the scope. 
 - Codes the plugin does not know yet are listed once in the log with `debug` enabled, so support for new devices can be added quickly.
 - Live updates arrive through the Tuya message service (MQTT). The plugin also polls every two minutes as a fallback.
 - Devices that you add to or remove from your Tuya account are picked up without a restart. If Tuya returns an empty device list, existing accessories are kept.
+- Devices that you rename in the Tuya app are renamed in Homebridge without a restart, for HomeKit accessories and for outlets shown through Matter. The plugin uses the Tuya name change message and the regular status update. Rooms and automations stay as they are.
 
 ## Supported devices
 
@@ -117,6 +118,7 @@ When you [report an issue](https://github.com/2Qt2beStr8/homebridge-tuya-auto/is
 - The Apple Home app rounds temperatures to 0.5 degrees Celsius.
 - Curtain position uses the Tuya convention that 0 means open. Some motors are reversed.
 - The Tuya counter `add_ele` reports small increments instead of a lifetime total, so the plugin does not expose it as total consumption.
+- When you rename a device in the Tuya app, Homebridge shows the new name, but the Apple Home app keeps the name it has stored. Rename the accessory in the Home app once.
 
 ## Disclaimer
 
