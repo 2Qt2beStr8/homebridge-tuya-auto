@@ -21,6 +21,8 @@ export interface MatterApi {
   registerPlatformAccessories(pluginIdentifier: string, platformName: string, accessories: object[]): Promise<void>;
   unregisterPlatformAccessories(pluginIdentifier: string, platformName: string, accessories: object[]): Promise<void>;
   updateAccessoryState(uuid: string, cluster: string, attributes: Attributes, partId?: string): Promise<void>;
+  /** Not available in every Homebridge version. */
+  updatePlatformAccessories?: (accessories: object[]) => Promise<void>;
 }
 
 // Matter electrical measurements use milli-units: mW, mV, mA.
@@ -34,6 +36,7 @@ export class MatterOutlet {
   private readonly values = new Map<string, Value>();
   private readonly toggles: Of<'switch'>[];
   private online: boolean;
+  private name: string;
 
   constructor(
     private readonly matter: MatterApi,
@@ -44,6 +47,7 @@ export class MatterOutlet {
     private readonly uuidFor: (seed: string) => string,
   ) {
     this.online = device.online;
+    this.name = device.name;
     this.apply(device.status);
     this.toggles = classification.capabilities.filter((c): c is Of<'switch'> => c.kind === 'switch');
   }
@@ -89,7 +93,7 @@ export class MatterOutlet {
   }
 
   private label(index: number): string {
-    return this.toggles.length > 1 ? `${this.device.name} ${index + 1}` : this.device.name;
+    return this.toggles.length > 1 ? `${this.name} ${index + 1}` : this.name;
   }
 
   /** Matter attributes in milli-units. Unknown values are null at registration (feature stays enabled) and left out of updates. */
@@ -128,7 +132,7 @@ export class MatterOutlet {
     if (amperes !== undefined) {
       parts.push(`${amperes.toFixed(3)} A`);
     }
-    this.log.debug('%s (Matter): %s', this.device.name, parts.length > 0 ? parts.join(', ') : 'no measurement values from Tuya yet');
+    this.log.debug('%s (Matter): %s', this.name, parts.length > 0 ? parts.join(', ') : 'no measurement values from Tuya yet');
   }
 
   accessories(): object[] {
@@ -161,6 +165,27 @@ export class MatterOutlet {
     });
   }
 
+  /** Applies a new device name from Tuya. Does nothing if the name is unchanged. */
+  async rename(name: string): Promise<void> {
+    if (name === this.name) {
+      return;
+    }
+    const previous = this.name;
+    this.name = name;
+    if (this.matter.updatePlatformAccessories === undefined) {
+      this.log.info('"%s" was renamed to "%s" in the Tuya app. The new name is used when Homebridge restarts.', previous, name);
+      return;
+    }
+    try {
+      await this.matter.updatePlatformAccessories(
+        this.toggles.map((toggle, index) => ({ UUID: this.uuidOf(toggle.code), displayName: this.label(index) })),
+      );
+      this.log.info('Renamed "%s" to "%s" (Matter). If the Home app still shows the old name, restart Homebridge.', previous, name);
+    } catch (error) {
+      this.log.warn('"%s" was renamed to "%s", but Matter did not accept the new name: %s. The new name is used when Homebridge restarts.', previous, name, describe(error));
+    }
+  }
+
   private async switchTo(code: string, value: boolean, index: number): Promise<void> {
     if (!this.online) {
       this.log.warn('%s: cannot switch, device is offline.', this.label(index));
@@ -181,7 +206,7 @@ export class MatterOutlet {
     try {
       await this.matter.updateAccessoryState(uuid, cluster, attributes);
     } catch (error) {
-      this.log.debug('%s: Matter update failed: %s', this.device.name, describe(error));
+      this.log.debug('%s: Matter update failed: %s', this.name, describe(error));
     }
   }
 

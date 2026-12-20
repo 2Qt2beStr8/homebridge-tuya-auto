@@ -31,6 +31,8 @@ export interface RawSpec {
 export interface DeviceState {
   online: boolean;
   status: DeviceStatus[];
+  /** Device name from the regular status update. Not set for live updates. */
+  name?: string;
 }
 
 export interface DeviceList {
@@ -142,7 +144,7 @@ export async function fetchStatuses(api: TuyaApi, homeIds: string[]): Promise<Ma
   const states = new Map<string, DeviceState>();
   for (const homeId of homeIds) {
     for (const raw of await listHomeDevices(api, homeId)) {
-      states.set(raw.id, { online: raw.online, status: raw.status ?? [] });
+      states.set(raw.id, { online: raw.online, status: raw.status ?? [], name: raw.name });
     }
   }
   return states;

@@ -209,11 +209,18 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       handler.rename(update.name);
       return;
     }
-    if (update.name !== undefined && this.matter.get(update.deviceId)) {
-      this.log.info('A Matter outlet was renamed to "%s" in the Tuya app. The new name is used when Homebridge restarts.', update.name);
+    const outlet = this.matter.get(update.deviceId);
+    if (update.name !== undefined && outlet) {
+      this.renameOutlet(outlet, update.name);
       return;
     }
     this.reloadDevices();
+  }
+
+  private renameOutlet(outlet: MatterOutlet, name: string): void {
+    outlet.rename(name).catch((error: unknown) => {
+      this.log.warn('Could not rename a Matter outlet: %s', describe(error));
+    });
   }
 
   private reloadDevices(): void {
@@ -260,7 +267,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         existing.rename(device.name);
         continue;
       }
-      if (this.matter.has(device.id)) {
+      const knownOutlet = this.matter.get(device.id);
+      if (knownOutlet) {
+        this.renameOutlet(knownOutlet, device.name);
         continue;
       }
       const result = classify(device);
@@ -357,6 +366,12 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         const outlet = this.matter.get(id);
         if (handler || outlet) {
           this.states.set(id, state);
+          if (state.name !== undefined) {
+            handler?.rename(state.name);
+            if (outlet) {
+              this.renameOutlet(outlet, state.name);
+            }
+          }
           handler?.update(state);
           this.pushMatter(outlet, state);
         }
