@@ -8,8 +8,8 @@ import type {
   Service,
 } from 'homebridge';
 import { DeviceAccessory } from './accessories/device-accessory.js';
-import { checkSettings, wantsMatter } from './device-settings.js';
-import type { DeviceSetting } from './device-settings.js';
+import { checkSettings, placeOutlets } from './device-settings.js';
+import type { DeviceSetting, Placement } from './device-settings.js';
 import { classify, summarize } from './engine/classify.js';
 import type { DeviceKind } from './engine/classify.js';
 import { MatterBridge } from './matter.js';
@@ -50,6 +50,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private readonly cached = new Map<string, PlatformAccessory>();
   private readonly handlers = new Map<string, DeviceAccessory>();
   private readonly states = new Map<string, DeviceState>();
+  private readonly carriedOver = new Set<string>();
   private readonly matter: MatterBridge;
   private known = new Set<string>();
   private timer: NodeJS.Timeout | undefined;
@@ -115,11 +116,34 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     const info = devices.map(device => ({ name: device.name, isOutlet: classify(device).kind === 'outlet' }));
     for (const problem of checkSettings(this.config.devices, info)) {
       if (problem.reason === 'unknown') {
-        this.log.warn('Single devices: no device named "%s" in your Tuya account. The entry is ignored.', problem.name);
+        this.log.warn('Single devices: no device named "%s" in your Tuya account. Check the spelling. If you renamed the device in the Tuya app, change the entry to the new name.', problem.name);
       } else {
         this.log.warn('Single devices: "%s" is not an outlet. Only outlets can be shown through Matter, so the entry is ignored.', problem.name);
       }
     }
+  }
+
+  private placeOutlets(devices: TuyaDevice[]): Map<string, Placement> {
+    return placeOutlets(
+      this.config.devices,
+      this.config.matter === true,
+      devices.map(device => {
+        const result = classify(device);
+        return { id: device.id, name: device.name, isOutlet: result.kind === 'outlet', wasMatter: this.matter.wasShown(device.id, result) };
+      }),
+    );
+  }
+
+  private warnCarriedOver(device: TuyaDevice): void {
+    if (this.carriedOver.has(device.id)) {
+      return;
+    }
+    this.carriedOver.add(device.id);
+    this.log.warn(
+      '%s: no Single devices entry has this name, but the outlet was shown through Matter before. It stays in Matter so that its rooms and automations are kept. It was probably renamed in the Tuya app. Change the name in its Single devices entry to "%s".',
+      device.name,
+      device.name,
+    );
   }
 
   private createLog(): Log {
@@ -254,6 +278,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     const matterBatch: MatterOutlet[] = [];
     const first = !this.synced;
     this.synced = true;
+    const placement = this.placeOutlets(devices);
 
     if (devices.length > 0) {
       this.known = new Set(devices.map(device => device.id));
@@ -279,9 +304,13 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         log.debug('%s: not handled yet: %s', device.name, result.unhandled.join(', '));
       }
 
-      if (result.kind === 'outlet' && wantsMatter(this.config.devices, this.config.matter === true, device.name)) {
+      const place = placement.get(device.id);
+      if (result.kind === 'outlet' && place?.matter === true) {
         const outlet = this.matter.create(cloud, log, device, result);
         if (outlet) {
+          if (place.carriedOver) {
+            this.warnCarriedOver(device);
+          }
           this.states.set(device.id, { online: device.online, status: device.status });
           matterBatch.push(outlet);
           continue;

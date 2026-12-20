@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { checkSettings, wantsMatter } from './device-settings.js';
+import { checkSettings, placeOutlets, wantsMatter } from './device-settings.js';
 
 describe('wantsMatter', () => {
   it('uses the general setting without an entry', () => {
@@ -36,5 +36,49 @@ describe('checkSettings', () => {
 
   it('accepts valid entries and skips empty names', () => {
     assert.deepEqual(checkSettings([{ name: 'ventilator', shownThrough: 'matter' }, { name: ' ' }, { shownThrough: 'matter' }, { name: 'Pumpe', shownThrough: 'homekit' }], devices), []);
+  });
+});
+
+describe('placeOutlets', () => {
+  const renamed = { id: '1', name: 'Neu', isOutlet: true, wasMatter: true };
+
+  it('keeps a renamed outlet in Matter while an entry matches no device', () => {
+    const result = placeOutlets([{ name: 'Alt', shownThrough: 'matter' }], false, [renamed]);
+    assert.deepEqual(result.get('1'), { matter: true, carriedOver: true });
+  });
+
+  it('moves the outlet to HomeKit when no entry is left over', () => {
+    assert.deepEqual(placeOutlets([], false, [renamed]).get('1'), { matter: false, carriedOver: false });
+    assert.deepEqual(placeOutlets(undefined, false, [renamed]).get('1'), { matter: false, carriedOver: false });
+  });
+
+  it('does not move an outlet to Matter that was not in Matter before', () => {
+    const result = placeOutlets([{ name: 'Alt', shownThrough: 'matter' }], false, [{ ...renamed, wasMatter: false }]);
+    assert.deepEqual(result.get('1'), { matter: false, carriedOver: false });
+  });
+
+  it('lets an entry that matches the new name win', () => {
+    const settings = [{ name: 'Neu', shownThrough: 'homekit' as const }, { name: 'Alt', shownThrough: 'matter' as const }];
+    assert.deepEqual(placeOutlets(settings, false, [renamed]).get('1'), { matter: false, carriedOver: false });
+  });
+
+  it('keeps as many outlets as there are unmatched entries', () => {
+    const devices = [renamed, { id: '2', name: 'Neu 2', isOutlet: true, wasMatter: true }];
+    const result = placeOutlets([{ name: 'Alt', shownThrough: 'matter' }], false, devices);
+    assert.deepEqual(result.get('1'), { matter: true, carriedOver: true });
+    assert.deepEqual(result.get('2'), { matter: false, carriedOver: false });
+  });
+
+  it('ignores unmatched entries that are set to HomeKit', () => {
+    assert.deepEqual(placeOutlets([{ name: 'Alt', shownThrough: 'homekit' }], false, [renamed]).get('1'), { matter: false, carriedOver: false });
+  });
+
+  it('uses the general setting for all outlets', () => {
+    assert.deepEqual(placeOutlets([], true, [renamed]).get('1'), { matter: true, carriedOver: false });
+  });
+
+  it('never places devices that are not outlets in Matter', () => {
+    const result = placeOutlets([{ name: 'Alt', shownThrough: 'matter' }], true, [{ id: '3', name: 'Pumpe', isOutlet: false, wasMatter: true }]);
+    assert.deepEqual(result.get('3'), { matter: false, carriedOver: false });
   });
 });

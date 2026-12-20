@@ -279,6 +279,16 @@ export class MatterBridge {
     return this.outlets.has(deviceId);
   }
 
+  /** True if the device is shown through Matter now or was in an earlier run (cached Matter accessory). */
+  wasShown(deviceId: string, classification: Classification): boolean {
+    if (this.outlets.has(deviceId)) {
+      return true;
+    }
+    return classification.capabilities.some(
+      capability => capability.kind === 'switch' && this.cached.has(this.uuidFor(`matter:${deviceId}:${capability.code}`)),
+    );
+  }
+
   get(deviceId: string): MatterOutlet | undefined {
     return this.outlets.get(deviceId);
   }
