@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.1.0
+
+Changes since 1.0.3. The code is the same as in 1.1.0-beta.16.
+
+- Devices that you add to or remove from your Tuya account are picked up while Homebridge is running. A restart is no longer needed. If Tuya returns an empty device list, all existing accessories are kept and a warning is logged.
+- Optional and experimental Matter support for outlets (setting `matter` or per outlet under Single devices). Power, voltage and current are exposed as Matter electrical measurements and shown in the Apple Home app with iOS 27 and later. Power and current are shown as 0 while an outlet is switched off, and values that Tuya has not reported yet are shown as unknown. Matter is off by default.
+- Devices that you rename in the Smart Life or Tuya Smart app are renamed in Homebridge without a restart, for HomeKit accessories and Matter outlets. The Apple Home app keeps the name it has stored, so rename the accessory there once.
+- An outlet that you set to Matter by name under Single devices stays in Matter when you rename it in the Tuya app. The log names the entry that has to be changed.
+- Single devices: entries that match no device, or that choose Matter for a device that is not an outlet, cause a warning in the log.
+- The plugin settings page is grouped into sections, and every field has a short explanation.
+- The debug log includes power, voltage and current of Matter outlets.
+- README: plugin logo, Matter and Single devices options, device renames, and a note that many Tuya outlets report power values only from time to time.
+- Beta versions are published under the npm tag `beta`.
+
 ## 1.1.0-beta.16
 
 - The warning for an outlet that stays in Matter after a rename in the Tuya app now names the Single devices entry that matches no device, so it is clear which entry has to be changed. If several entries match no device, all of them are listed.
