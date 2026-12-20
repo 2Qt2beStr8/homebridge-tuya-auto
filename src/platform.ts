@@ -54,6 +54,8 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private known = new Set<string>();
   private timer: NodeJS.Timeout | undefined;
   private mqtt: TuyaMqtt | undefined;
+  private cloud: TuyaApi | undefined;
+  private cloudLog: Log | undefined;
   private refreshing = false;
   private synced = false;
   private settingsChecked = false;
@@ -147,6 +149,8 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       this.log.warn('Matter is not available. Use Homebridge 2 and enable Matter for this bridge. Outlets stay in HomeKit.');
     }
     const cloud = new TuyaApi({ endpoint: this.config.endpoint ?? DEFAULT_ENDPOINT, accessId, accessKey }, log);
+    this.cloud = cloud;
+    this.cloudLog = log;
 
     const login = await cloud.login({
       countryCode: this.config.countryCode ?? 49,
@@ -179,6 +183,10 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   }
 
   private applyLiveUpdate(update: MqttUpdate): void {
+    if (update.renamed) {
+      this.applyRename(update);
+      return;
+    }
     const handler = this.handlers.get(update.deviceId);
     const outlet = this.matter.get(update.deviceId);
     const previous = this.states.get(update.deviceId);
@@ -193,6 +201,38 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     this.states.set(update.deviceId, state);
     handler?.update(state);
     this.pushMatter(outlet, state);
+  }
+
+  private applyRename(update: MqttUpdate): void {
+    const handler = this.handlers.get(update.deviceId);
+    if (update.name !== undefined && handler) {
+      handler.rename(update.name);
+      return;
+    }
+    if (update.name !== undefined && this.matter.get(update.deviceId)) {
+      this.log.info('A Matter outlet was renamed to "%s" in the Tuya app. The new name is used when Homebridge restarts.', update.name);
+      return;
+    }
+    this.reloadDevices();
+  }
+
+  private reloadDevices(): void {
+    const cloud = this.cloud;
+    const log = this.cloudLog;
+    if (!cloud || !log || this.refreshing) {
+      return;
+    }
+    this.refreshing = true;
+    fetchDevices(cloud, log)
+      .then(({ devices }) => {
+        this.sync(cloud, log, devices);
+      })
+      .catch((error: unknown) => {
+        log.warn('Could not read the device list: %s', describe(error));
+      })
+      .finally(() => {
+        this.refreshing = false;
+      });
   }
 
   private pushMatter(outlet: MatterOutlet | undefined, state: DeviceState): void {
@@ -214,8 +254,10 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
 
     for (const device of devices) {
       const uuid = this.api.hap.uuid.generate(device.id);
-      if (this.handlers.has(device.id)) {
+      const existing = this.handlers.get(device.id);
+      if (existing) {
         seen.add(uuid);
+        existing.rename(device.name);
         continue;
       }
       if (this.matter.has(device.id)) {
@@ -251,7 +293,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       }
       accessory.context['deviceId'] = device.id;
       this.states.set(device.id, { online: device.online, status: device.status });
-      this.handlers.set(device.id, new DeviceAccessory(this.api, cloud, log, accessory, device, result));
+      const handler = new DeviceAccessory(this.api, cloud, log, accessory, device, result);
+      handler.rename(device.name);
+      this.handlers.set(device.id, handler);
     }
 
     if (added.length > 0) {
