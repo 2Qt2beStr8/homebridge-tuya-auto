@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/2Qt2beStr8/homebridge-tuya-auto/main/logo.png" alt="Tuya Auto logo" width="128" height="128">
+</p>
+
 # homebridge-tuya-auto
 
 [Homebridge](https://homebridge.io) dynamic platform plugin for smart devices that work with the Tuya cloud (for example in the Smart Life or Tuya Smart app). The plugin reads the device schema from the cloud and works out by itself what each device can do, so no per-device overrides are needed.
@@ -57,7 +61,7 @@ You can switch all outlets with the setting `matter`, or choose single outlets u
 - Outlets appear as new accessories. Rooms and automations have to be set up again. The old HomeKit outlets are removed, so nothing appears twice. A device is shown through either HomeKit or Matter, not both.
 - If Matter is not available, a warning is logged and outlets stay in HomeKit.
 - Only outlets are affected. Everything else stays in HomeKit.
-- Tuya reports power, voltage and current only from time to time. Values that Tuya has not reported yet are shown as unknown.
+- Tuya reports power, voltage and current only from time to time. Values that Tuya has not reported yet are shown as unknown. While an outlet is switched off, power and current are shown as 0.
 - The energy counter is not exposed, because the Tuya `add_ele` value is an increment and not a total.
 - This feature is new and has had little testing. Please report problems in an issue. Remove the entry or turn the setting off to go back to HomeKit.
 
