@@ -1,6 +1,7 @@
 import type { API, Characteristic, CharacteristicValue, PlatformAccessory, Service } from 'homebridge';
 import { convert, isAlarm } from '../engine/classify.js';
 import type { Capability, Classification, LightColor, Range } from '../engine/classify.js';
+import { renamedLabel } from '../naming.js';
 import type { Log, TuyaApi } from '../tuya/api.js';
 import { sendCommands } from '../tuya/devices.js';
 import type { DeviceState } from '../tuya/devices.js';
@@ -35,7 +36,7 @@ export class DeviceAccessory {
   private readonly Service: typeof Service;
   private readonly Characteristic: typeof Characteristic;
   private readonly deviceId: string;
-  private readonly name: string;
+  private name: string;
   private online: boolean;
   private pendingColor: { h?: number; s?: number } = {};
   private colorTimer: NodeJS.Timeout | undefined;
@@ -75,6 +76,25 @@ export class DeviceAccessory {
     for (const push of this.updaters) {
       push();
     }
+  }
+
+  /** Applies the device name from Tuya to the cached accessory and its services. Does nothing if the name is unchanged. */
+  rename(name: string): void {
+    const previous = this.accessory.displayName;
+    this.name = name;
+    if (previous === name) {
+      return;
+    }
+    this.accessory.displayName = name;
+    for (const service of this.accessory.services) {
+      const label = service.UUID === this.Service.AccessoryInformation.UUID ? name : renamedLabel(service.displayName, previous, name);
+      if (label !== service.displayName) {
+        service.displayName = label;
+        service.updateCharacteristic(this.Characteristic.Name, label);
+      }
+    }
+    this.api.updatePlatformAccessories([this.accessory]);
+    this.log.info('Renamed "%s" to "%s".', previous, name);
   }
 
   private logMeasurements(): void {
