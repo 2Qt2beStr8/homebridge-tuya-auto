@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.1.0-beta.8
+
+- README: added the plugin logo at the top.
+- README: documented that power and current of an outlet shown through Matter are 0 while the outlet is switched off.
+- No code changes.
+
 ## 1.1.0-beta.7
 
 - The plugin settings page is now grouped into sections: Tuya Cloud project, App account, Matter for outlets and Troubleshooting. The Matter and Troubleshooting sections are collapsed by default. All fields have a short explanation, and the Matter list is called Add device.
