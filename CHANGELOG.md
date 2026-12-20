@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.1.0-beta.13
+
+- README: documented how device renames are handled. Devices that you rename in the Tuya app are renamed in Homebridge without a restart, for HomeKit accessories and Matter outlets. The Apple Home app keeps the name it has stored, so rename the accessory there once.
+- No code changes.
+
 ## 1.1.0-beta.12
 
 - Log message after a rename of a Matter outlet: the hint to restart Homebridge is removed. A restart does not change the name in the Apple Home app. The message now says that the Home app keeps names it has stored and that you can rename the accessory there.
