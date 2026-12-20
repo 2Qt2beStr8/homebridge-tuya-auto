@@ -2,22 +2,24 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.1.0-beta.12
+
+- Log message after a rename of a Matter outlet: the hint to restart Homebridge is removed. A restart does not change the name in the Apple Home app. The message now says that the Home app keeps names it has stored and that you can rename the accessory there.
+
 ## 1.1.0-beta.11
 
-- Outlets shown through Matter are now renamed while Homebridge is running. Before, the plugin only wrote a log line and used the new name after a restart. The plugin now asks Homebridge to update the Matter accessory name. If your Homebridge version does not support this, or the Home app does not show the new name, the name is still used after a restart.
+- Outlets shown through Matter are now renamed while Homebridge is running. Before, the plugin only wrote a log line and used the new name after a restart. The plugin now asks Homebridge to update the Matter accessory name.
 - The device name is now also read during the regular status update (every two minutes), for HomeKit accessories and Matter outlets. A rename is therefore applied even if the Tuya name change message does not arrive. No extra requests to Tuya are needed.
 
 ## 1.1.0-beta.10
 
-- Renaming a device in the Smart Life or Tuya Smart app now also sets the HomeKit `ConfiguredName` of its services, so the Apple Home app can show the new name. This is only done when the Tuya name really changed. Names that you set by hand in the Home app stay as they are until you rename the device in Tuya again.
-- If the Home app still shows the old name, rename the accessory there once.
-- Outlets shown through Matter are not affected. They use the new name after a Homebridge restart.
+- Renaming a device in the Smart Life or Tuya Smart app now also sets the HomeKit `ConfiguredName` of its services. This is only done when the Tuya name really changed. Names that you set by hand in the Home app stay as they are until you rename the device in Tuya again.
+- The Apple Home app keeps the name it has stored for an accessory. If it still shows the old name, rename the accessory there once.
 
 ## 1.1.0-beta.9
 
 - Renaming a device in the Smart Life or Tuya Smart app is now picked up. When Homebridge starts, the plugin compares each device name with the cached accessory and applies the new name to the accessory and its services. Rooms and automations stay as they are, because the accessory itself is not replaced.
 - While Homebridge is running, the Tuya name change message is used. If the message does not contain the new name, the plugin reads the device list again.
-- Matter outlets: the new name is used when Homebridge restarts. A rename while running is only logged.
 - Single devices are still matched by name, so after a rename the entry has to be changed too.
 
 ## 1.1.0-beta.8

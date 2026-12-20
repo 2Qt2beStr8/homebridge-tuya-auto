@@ -173,16 +173,16 @@ export class MatterOutlet {
     const previous = this.name;
     this.name = name;
     if (this.matter.updatePlatformAccessories === undefined) {
-      this.log.info('"%s" was renamed to "%s" in the Tuya app. The new name is used when Homebridge restarts.', previous, name);
+      this.log.info('"%s" was renamed to "%s" in the Tuya app. This Homebridge version cannot update Matter names while running.', previous, name);
       return;
     }
     try {
       await this.matter.updatePlatformAccessories(
         this.toggles.map((toggle, index) => ({ UUID: this.uuidOf(toggle.code), displayName: this.label(index) })),
       );
-      this.log.info('Renamed "%s" to "%s" (Matter). If the Home app still shows the old name, restart Homebridge.', previous, name);
+      this.log.info('Renamed "%s" to "%s" (Matter). The Home app keeps names it has stored, so rename the accessory there if it still shows the old name.', previous, name);
     } catch (error) {
-      this.log.warn('"%s" was renamed to "%s", but Matter did not accept the new name: %s. The new name is used when Homebridge restarts.', previous, name, describe(error));
+      this.log.warn('"%s" was renamed to "%s", but Matter did not accept the new name: %s', previous, name, describe(error));
     }
   }
 
