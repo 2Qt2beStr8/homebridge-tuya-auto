@@ -114,7 +114,7 @@ When you [report an issue](https://github.com/2Qt2beStr8/homebridge-tuya-auto/is
 
 - The Tuya cloud API has monthly request limits on free projects.
 - Battery-powered sensors report only when their value changes.
-- Many Tuya outlets report power, voltage and current only from time to time, so a value in the Home app can lag behind the real load.
+- Many Tuya outlets report power, voltage and current to the Tuya cloud only now and then, and much more often while the outlet is open in the Smart Life or Tuya Smart app (Electric tab). The plugin shows the values as soon as Tuya sends them. If a value stays at 0 W for a while after switching on, this is a limit of the outlet and the Tuya cloud, not of the plugin. Opening the outlet in the app makes the outlet report at once.
 - The Apple Home app rounds temperatures to 0.5 degrees Celsius.
 - Curtain position uses the Tuya convention that 0 means open. Some motors are reversed.
 - The Tuya counter `add_ele` reports small increments instead of a lifetime total, so the plugin does not expose it as total consumption.
