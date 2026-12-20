@@ -46,7 +46,7 @@ Matter is off by default and has to be turned on explicitly. Without it the plug
 
 The HomeKit protocol has no energy values, so the Apple Home app cannot show them for HomeKit accessories. Matter has them. Outlets that are shown through Matter appear with power, voltage and current. The Apple Home app shows them with iOS 27 and later. Other Matter apps may differ.
 
-You can switch all outlets with the setting `matter`, or choose single outlets under Single devices (`devices`). Each entry has the name of the device exactly as in the Tuya app (upper and lower case do not matter) and `shownThrough`, either `homekit` or `matter`. An entry overrides the general `matter` setting for that outlet, so you can try Matter with one outlet first. If an entry matches no device, or Matter is chosen for a device that is not an outlet, the log shows a warning. Renaming a device in the Tuya app means you have to change the entry too.
+You can switch all outlets with the setting `matter`, or choose single outlets under Single devices (`devices`). Each entry has the name of the device exactly as in the Tuya app (upper and lower case do not matter) and `shownThrough`, either `homekit` or `matter`. An entry overrides the general `matter` setting for that outlet, so you can try Matter with one outlet first. If an entry matches no device, or Matter is chosen for a device that is not an outlet, the log shows a warning. If you rename a device in the Tuya app, change its entry to the new name. An outlet that was shown through Matter stays in Matter after the rename, as long as an entry for Matter matches no device, so its rooms and automations are not lost. The log then asks you to update the entry. To move an outlet back to HomeKit, set its entry to `homekit`.
 
 ```json
 {

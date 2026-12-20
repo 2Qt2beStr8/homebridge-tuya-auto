@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.1.0-beta.15
+
+- Single devices: an outlet that you set to Matter by name now stays in Matter when you rename it in the Tuya app and restart Homebridge. Before, the entry no longer matched the new name, so the outlet moved back to HomeKit and lost its rooms and automations in the Home app. The plugin recognises the outlet by its Matter accessory, which is based on the device ID. The log asks you to change the name in the entry.
+- This only applies while a Matter entry matches no device. To move an outlet back to HomeKit, set its entry to HomeKit.
+- The warning for an entry that matches no device now mentions that a rename in the Tuya app needs a new name in the entry.
+- README: updated.
+
 ## 1.1.0-beta.14
 
 - README: documented that many Tuya outlets report power, voltage and current to the Tuya Cloud only now and then, and much more often while the outlet is open in the Smart Life or Tuya Smart app (Electric tab). A value that stays at 0 W after switching on is a limit of the outlet and the Tuya Cloud, not of the plugin.
