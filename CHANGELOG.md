@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.1.0-beta.7
+
+- The plugin settings page is now grouped into sections: Tuya Cloud project, App account, Matter for outlets and Troubleshooting. The Matter and Troubleshooting sections are collapsed by default. All fields have a short explanation, and the Matter list is called Add device.
+- Debug log: switching a Matter outlet no longer writes the measurement line twice.
+
 ## 1.1.0-beta.6
 
 - Matter outlets: while an outlet is switched off, power and current are now shown as 0. Before, the last value stayed in the Home app after switching off, because Tuya does not send a final 0. Voltage is still shown as reported. Switching from Home updates the values at once.

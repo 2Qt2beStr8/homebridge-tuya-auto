@@ -194,7 +194,6 @@ export class MatterOutlet {
     if (Object.keys(measurements).length > 0) {
       await this.push(this.uuidOf(first.code), 'electricalPowerMeasurement', measurements);
     }
-    this.logMeasurements();
   }
 
   async publish(): Promise<void> {

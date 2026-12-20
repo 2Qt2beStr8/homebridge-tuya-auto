@@ -9,21 +9,25 @@
       "name": {
         "title": "Name",
         "type": "string",
-        "default": "Tuya Auto"
+        "default": "Tuya Auto",
+        "description": "Name of the platform in the Homebridge log."
       },
       "accessId": {
         "title": "Access ID",
-        "type": "string"
+        "type": "string",
+        "description": "Access ID (Client ID) of your cloud project on the Tuya IoT Platform."
       },
       "accessKey": {
         "title": "Access Secret",
         "type": "string",
+        "description": "Access Secret (Client Secret) of the same cloud project.",
         "x-schema-form": { "type": "password" }
       },
       "endpoint": {
         "title": "Data center",
         "type": "string",
         "default": "https://openapi.tuyaeu.com",
+        "description": "Choose the data center that your cloud project uses.",
         "oneOf": [
           { "title": "Central Europe", "enum": ["https://openapi.tuyaeu.com"] },
           { "title": "Western Europe", "enum": ["https://openapi-weaz.tuyaeu.com"] },
@@ -36,42 +40,47 @@
       "countryCode": {
         "title": "Country code",
         "type": "integer",
-        "default": 49
+        "default": 49,
+        "description": "Calling code of the country of your app account, for example 49 for Germany."
       },
       "username": {
         "title": "App account",
-        "type": "string"
+        "type": "string",
+        "description": "Email or phone number of your Smart Life or Tuya Smart account. This is not your Tuya IoT Platform login."
       },
       "password": {
         "title": "App password",
         "type": "string",
+        "description": "Password of the app account. The MD5 hash of the password also works.",
         "x-schema-form": { "type": "password" }
       },
       "appSchema": {
         "title": "App",
         "type": "string",
         "default": "smartlife",
+        "description": "The app that your account belongs to.",
         "oneOf": [
           { "title": "Smart Life", "enum": ["smartlife"] },
           { "title": "Tuya Smart", "enum": ["tuyaSmart"] }
         ]
       },
       "matter": {
-        "title": "All outlets over Matter (experimental)",
+        "title": "All outlets over Matter",
         "type": "boolean",
         "default": false,
-        "description": "Needs Homebridge 2 with Matter enabled for this bridge. Outlets then appear as new Matter accessories with power, voltage and current instead of as HomeKit outlets. Rooms and automations of these outlets have to be set up again. Leave this off and use the device list below to try one outlet first."
+        "description": "Needs Homebridge 2 with Matter enabled for this bridge. Outlets then appear as new Matter accessories with power, voltage and current instead of as HomeKit outlets. Rooms and automations of these outlets have to be set up again. To try one outlet first, leave this off and add the outlet below."
       },
       "devices": {
-        "title": "Single devices (optional)",
+        "title": "Single devices",
         "type": "array",
         "description": "Choose how a single outlet is shown. An entry here overrides the setting above for that outlet.",
         "items": {
           "type": "object",
           "properties": {
             "name": {
-              "title": "Device name (exactly as in the Tuya app)",
-              "type": "string"
+              "title": "Device name",
+              "type": "string",
+              "description": "Exactly as in the Tuya app. Upper and lower case do not matter. If you rename the device in the app, change the name here too."
             },
             "shownThrough": {
               "title": "Shown through",
@@ -79,7 +88,7 @@
               "default": "matter",
               "oneOf": [
                 { "title": "HomeKit", "enum": ["homekit"] },
-                { "title": "Matter (outlets only, experimental)", "enum": ["matter"] }
+                { "title": "Matter (outlets only)", "enum": ["matter"] }
               ]
             }
           },
@@ -89,9 +98,47 @@
       "debug": {
         "title": "Debug logging",
         "type": "boolean",
-        "default": false
+        "default": false,
+        "description": "Shows detected data points and the power, voltage and current of outlets in the log. IDs are masked."
       }
     },
     "required": ["name", "accessId", "accessKey", "countryCode", "username", "password"]
-  }
+  },
+  "layout": [
+    {
+      "type": "fieldset",
+      "title": "Tuya Cloud project",
+      "description": "Create a cloud project on the Tuya IoT Platform and copy its keys here.",
+      "items": ["name", "accessId", "accessKey", "endpoint"]
+    },
+    {
+      "type": "fieldset",
+      "title": "App account",
+      "description": "The account that you use in the Smart Life or Tuya Smart app.",
+      "items": ["username", "password", "countryCode", "appSchema"]
+    },
+    {
+      "type": "fieldset",
+      "title": "Matter for outlets (experimental)",
+      "description": "Optional. Matter shows power, voltage and current of outlets in the Apple Home app. Everything else stays in HomeKit.",
+      "expandable": true,
+      "expanded": false,
+      "items": [
+        "matter",
+        {
+          "key": "devices",
+          "type": "array",
+          "buttonText": "Add device",
+          "items": ["devices[].name", "devices[].shownThrough"]
+        }
+      ]
+    },
+    {
+      "type": "fieldset",
+      "title": "Troubleshooting",
+      "expandable": true,
+      "expanded": false,
+      "items": ["debug"]
+    }
+  ]
 }
