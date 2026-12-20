@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.1.0-beta.14
+
+- README: documented that many Tuya outlets report power, voltage and current to the Tuya Cloud only now and then, and much more often while the outlet is open in the Smart Life or Tuya Smart app (Electric tab). A value that stays at 0 W after switching on is a limit of the outlet and the Tuya Cloud, not of the plugin.
+- No code changes.
+
 ## 1.1.0-beta.13
 
 - README: documented how device renames are handled. Devices that you rename in the Tuya app are renamed in Homebridge without a restart, for HomeKit accessories and Matter outlets. The Apple Home app keeps the name it has stored, so rename the accessory there once.
