@@ -17,6 +17,8 @@ export interface MqttUpdate {
   deviceId: string;
   online?: boolean;
   status?: DeviceStatus[];
+  renamed?: boolean;
+  name?: string;
 }
 
 const ACCESS_CONFIG_PATH = '/v1.0/iot-03/open-hub/access-config';
@@ -24,6 +26,7 @@ const MIN_RENEW_MS = 300_000;
 const DEFAULT_RENEW_MS = 3_600_000;
 const RETRY_MS = 300_000;
 const GCM_TAG_LENGTH = 16;
+const RENAME_CODES = ['nameUpdate', 'deviceNameUpdate'];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -93,6 +96,17 @@ function parseStatus(value: unknown): DeviceStatus[] {
   return result;
 }
 
+/** Name change message. The new name is optional: without it the platform reads the device list again. */
+export function parseRename(deviceId: string, inner: Record<string, unknown>): MqttUpdate | undefined {
+  const code = inner['bizCode'];
+  if (typeof code !== 'string' || !RENAME_CODES.includes(code)) {
+    return undefined;
+  }
+  const data = inner['bizData'];
+  const name = isRecord(data) && typeof data['name'] === 'string' ? data['name'].trim() : '';
+  return name.length > 0 ? { deviceId, renamed: true, name } : { deviceId, renamed: true };
+}
+
 export function parseMessage(raw: string, password: string): MqttUpdate | undefined {
   let outer: unknown;
   try {
@@ -126,8 +140,11 @@ export function parseMessage(raw: string, password: string): MqttUpdate | undefi
     const status = parseStatus(inner['status']);
     return status.length > 0 ? { deviceId, status } : undefined;
   }
-  if (protocol === 20 && (inner['bizCode'] === 'online' || inner['bizCode'] === 'offline')) {
-    return { deviceId, online: inner['bizCode'] === 'online' };
+  if (protocol === 20) {
+    if (inner['bizCode'] === 'online' || inner['bizCode'] === 'offline') {
+      return { deviceId, online: inner['bizCode'] === 'online' };
+    }
+    return parseRename(deviceId, inner);
   }
   return undefined;
 }
