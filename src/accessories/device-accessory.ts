@@ -78,7 +78,10 @@ export class DeviceAccessory {
     }
   }
 
-  /** Applies the device name from Tuya to the cached accessory and its services. Does nothing if the name is unchanged. */
+  /**
+   * Applies the device name from Tuya to the cached accessory and its services. Does nothing if the name is unchanged.
+   * The Home app keeps the name it stored, so ConfiguredName is set as well, but only when the Tuya name really changed.
+   */
   rename(name: string): void {
     const previous = this.accessory.displayName;
     this.name = name;
@@ -87,10 +90,15 @@ export class DeviceAccessory {
     }
     this.accessory.displayName = name;
     for (const service of this.accessory.services) {
-      const label = service.UUID === this.Service.AccessoryInformation.UUID ? name : renamedLabel(service.displayName, previous, name);
+      const isInformation = service.UUID === this.Service.AccessoryInformation.UUID;
+      const label = isInformation ? name : renamedLabel(service.displayName, previous, name);
       if (label !== service.displayName) {
         service.displayName = label;
         service.updateCharacteristic(this.Characteristic.Name, label);
+        if (!isInformation) {
+          service.addOptionalCharacteristic(this.Characteristic.ConfiguredName);
+          service.updateCharacteristic(this.Characteristic.ConfiguredName, label);
+        }
       }
     }
     this.api.updatePlatformAccessories([this.accessory]);
