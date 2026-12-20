@@ -8,7 +8,7 @@ import type {
   Service,
 } from 'homebridge';
 import { DeviceAccessory } from './accessories/device-accessory.js';
-import { checkSettings, placeOutlets } from './device-settings.js';
+import { carryOverMessage, checkSettings, placeOutlets, unmatchedMatterEntries } from './device-settings.js';
 import type { DeviceSetting, Placement } from './device-settings.js';
 import { classify, summarize } from './engine/classify.js';
 import type { DeviceKind } from './engine/classify.js';
@@ -134,16 +134,16 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     );
   }
 
-  private warnCarriedOver(device: TuyaDevice): void {
+  private warnCarriedOver(device: TuyaDevice, devices: TuyaDevice[]): void {
     if (this.carriedOver.has(device.id)) {
       return;
     }
     this.carriedOver.add(device.id);
-    this.log.warn(
-      '%s: no Single devices entry has this name, but the outlet was shown through Matter before. It stays in Matter so that its rooms and automations are kept. It was probably renamed in the Tuya app. Change the name in its Single devices entry to "%s".',
-      device.name,
-      device.name,
+    const unmatched = unmatchedMatterEntries(
+      this.config.devices,
+      devices.map(item => item.name),
     );
+    this.log.warn('%s', carryOverMessage(device.name, unmatched));
   }
 
   private createLog(): Log {
@@ -309,7 +309,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         const outlet = this.matter.create(cloud, log, device, result);
         if (outlet) {
           if (place.carriedOver) {
-            this.warnCarriedOver(device);
+            this.warnCarriedOver(device, devices);
           }
           this.states.set(device.id, { online: device.online, status: device.status });
           matterBatch.push(outlet);

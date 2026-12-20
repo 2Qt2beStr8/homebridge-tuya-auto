@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { checkSettings, placeOutlets, wantsMatter } from './device-settings.js';
+import { carryOverMessage, checkSettings, placeOutlets, unmatchedMatterEntries, wantsMatter } from './device-settings.js';
 
 describe('wantsMatter', () => {
   it('uses the general setting without an entry', () => {
@@ -36,6 +36,35 @@ describe('checkSettings', () => {
 
   it('accepts valid entries and skips empty names', () => {
     assert.deepEqual(checkSettings([{ name: 'ventilator', shownThrough: 'matter' }, { name: ' ' }, { shownThrough: 'matter' }, { name: 'Pumpe', shownThrough: 'homekit' }], devices), []);
+  });
+});
+
+describe('unmatchedMatterEntries', () => {
+  it('lists Matter entries that match no device', () => {
+    const settings = [{ name: ' Alt ', shownThrough: 'matter' as const }, { name: 'Neu', shownThrough: 'matter' as const }];
+    assert.deepEqual(unmatchedMatterEntries(settings, ['neu', 'Pumpe']), ['Alt']);
+  });
+
+  it('ignores HomeKit entries, empty names and missing settings', () => {
+    const settings = [{ name: 'Alt', shownThrough: 'homekit' as const }, { name: ' ', shownThrough: 'matter' as const }, { shownThrough: 'matter' as const }];
+    assert.deepEqual(unmatchedMatterEntries(settings, ['Neu']), []);
+    assert.deepEqual(unmatchedMatterEntries(undefined, ['Neu']), []);
+  });
+});
+
+describe('carryOverMessage', () => {
+  it('names the entry when exactly one entry matches no device', () => {
+    assert.equal(
+      carryOverMessage('Neu', ['Alt']),
+      'Neu: the Single devices entry "Alt" matches no device, so this outlet stays in Matter. It was probably renamed in the Tuya app. Change the entry to "Neu" to remove this warning.',
+    );
+  });
+
+  it('lists all entries when several match no device', () => {
+    assert.equal(
+      carryOverMessage('Neu', ['Alt', 'Alt 2']),
+      'Neu: no Single devices entry has this name, so this outlet stays in Matter. It was probably renamed in the Tuya app. Entries that match no device: "Alt", "Alt 2". Change the entry of this outlet to "Neu" to remove this warning.',
+    );
   });
 });
 

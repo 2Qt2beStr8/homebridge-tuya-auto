@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.1.0-beta.16
+
+- The warning for an outlet that stays in Matter after a rename in the Tuya app now names the Single devices entry that matches no device, so it is clear which entry has to be changed. If several entries match no device, all of them are listed.
+- The message is covered by tests.
+
 ## 1.1.0-beta.15
 
 - Single devices: an outlet that you set to Matter by name now stays in Matter when you rename it in the Tuya app and restart Homebridge. Before, the entry no longer matched the new name, so the outlet moved back to HomeKit and lost its rooms and automations in the Home app. The plugin recognises the outlet by its Matter accessory, which is based on the device ID. The log asks you to change the name in the entry.

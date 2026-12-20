@@ -42,6 +42,29 @@ export function wantsMatter(settings: DeviceSetting[] | undefined, allOutlets: b
   return allOutlets;
 }
 
+/** Names of Matter entries that match no device, for example after a device was renamed in the Tuya app. */
+export function unmatchedMatterEntries(settings: DeviceSetting[] | undefined, deviceNames: string[]): string[] {
+  const names = new Set(deviceNames.map(normalizeName));
+  const result: string[] = [];
+  for (const entry of settings ?? []) {
+    const name = typeof entry.name === 'string' ? entry.name.trim() : '';
+    if (entry.shownThrough === 'matter' && name !== '' && !names.has(normalizeName(name))) {
+      result.push(name);
+    }
+  }
+  return result;
+}
+
+/** Warning for an outlet that stays in Matter although no entry has its name any more. */
+export function carryOverMessage(deviceName: string, unmatched: string[]): string {
+  const [only] = unmatched;
+  if (unmatched.length === 1 && only !== undefined) {
+    return `${deviceName}: the Single devices entry "${only}" matches no device, so this outlet stays in Matter. It was probably renamed in the Tuya app. Change the entry to "${deviceName}" to remove this warning.`;
+  }
+  const list = unmatched.map(name => `"${name}"`).join(', ');
+  return `${deviceName}: no Single devices entry has this name, so this outlet stays in Matter. It was probably renamed in the Tuya app. Entries that match no device: ${list}. Change the entry of this outlet to "${deviceName}" to remove this warning.`;
+}
+
 /**
  * Decides for every outlet whether it is shown through Matter.
  * An outlet that was shown through Matter before, and whose name no longer matches an entry,
@@ -54,9 +77,9 @@ export function placeOutlets(
   allOutlets: boolean,
   devices: PlacementDevice[],
 ): Map<string, Placement> {
-  const names = new Set(devices.map(device => normalizeName(device.name)));
-  let orphans = (settings ?? []).filter(
-    entry => entry.shownThrough === 'matter' && typeof entry.name === 'string' && entry.name.trim() !== '' && !names.has(normalizeName(entry.name)),
+  let orphans = unmatchedMatterEntries(
+    settings,
+    devices.map(device => device.name),
   ).length;
   const result = new Map<string, Placement>();
   for (const device of devices) {
