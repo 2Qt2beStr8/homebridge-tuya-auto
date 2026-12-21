@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.2.0-beta.12
+
+- New setting `experimentalDevices` (Experimental device types), off by default. The device types from beta.11 (fans, thermostats and air conditioners, humidifiers and dehumidifiers, air purifiers, garage doors and air quality sensors) are only shown when it is on. With it off, such a device stays as it was before beta.11: a plain switch, or not shown at all. The log names a device that would be recognised and points to the setting.
+- A garage door is only recognised when the device has a door contact (`doorcontact_state`). Without one it stays a plain switch, because the plugin could only guess the state of the door.
+- The local connection carries on/off and number values. Text values such as modes and fan steps always go through the Tuya cloud. This corrects the wording of beta.11.
+- A thermostat without `temp_current` shows the target temperature as the current temperature, because the Home app would otherwise show the device as not responding.
+- Matter outlets: the log no longer says `changed outside Matter` before the line for a command that came from the Home app. A change made outside Matter, for example at the outlet itself, is still logged.
+- A new test covers the garage door without a contact sensor.
+
 ## 1.2.0-beta.11
 
 - New device types, detected from the device schema: fans, thermostats and air conditioners, humidifiers and dehumidifiers, air purifiers, garage doors and air quality sensors (PM2.5, CO2 and CO).

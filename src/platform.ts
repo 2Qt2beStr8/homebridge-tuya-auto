@@ -47,6 +47,7 @@ export interface TuyaAutoConfig extends PlatformConfig {
   password?: string;
   appSchema?: 'smartlife' | 'tuyaSmart';
   matter?: boolean;
+  experimentalDevices?: boolean;
   devices?: (DeviceSetting & LocalSetting)[];
   debug?: boolean;
 }
@@ -481,7 +482,11 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         continue;
       }
       const result = classify(device);
-      const extra = result.kind === 'unsupported' || result.kind === 'switch' ? classifyExtra(device) : undefined;
+      const detected = result.kind === 'unsupported' || result.kind === 'switch' ? classifyExtra(device) : undefined;
+      const extra = this.config.experimentalDevices === true ? detected : undefined;
+      if (detected && !extra) {
+        this.log.info('%s: looks like a %s. It is not shown as one yet. Turn on "Experimental device types" in the plugin settings to try it.', device.name, detected.kind);
+      }
       const valve = extra === undefined && result.kind === 'switch' && wantsValve(findSetting(this.config.devices, device.name)?.shownAs, device.category);
       let label: string = result.kind;
       if (extra) {
