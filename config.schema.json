@@ -2,7 +2,7 @@
   "pluginAlias": "TuyaAuto",
   "pluginType": "platform",
   "singular": true,
-  "headerDisplay": "Tuya devices are detected automatically from the device schema. No overrides needed.\n\nNew here? Follow the [setup guide](https://github.com/2Qt2beStr8/homebridge-tuya-auto#readme). Something does not work? Please [open an issue](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new/choose) and fill in the form. Never post your Access Secret, password or local keys.",
+  "headerDisplay": "Tuya devices are detected automatically from the device schema. No overrides needed.\n\nSomething does not work? Please [open an issue](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new/choose) and fill in the form. Never post your Access Secret, password or local keys.",
   "schema": {
     "type": "object",
     "properties": {
@@ -15,7 +15,6 @@
       "accessId": {
         "title": "Access ID",
         "type": "string",
-        "placeholder": "Client ID of your cloud project",
         "description": "Access ID (Client ID) of your cloud project on the Tuya IoT Platform."
       },
       "accessKey": {
@@ -47,8 +46,7 @@
       "username": {
         "title": "App account",
         "type": "string",
-        "placeholder": "Email or phone number",
-        "description": "Your Smart Life or Tuya Smart account. This is not your Tuya IoT Platform login."
+        "description": "Email or phone number of your Smart Life or Tuya Smart account. This is not your Tuya IoT Platform login."
       },
       "password": {
         "title": "App password",
@@ -70,25 +68,24 @@
         "title": "All outlets over Matter",
         "type": "boolean",
         "default": false,
-        "description": "Shows all outlets over Matter instead of HomeKit, with power, voltage and current. Needs Homebridge 2 with Matter enabled for this bridge. The outlets become new accessories, so set up their rooms and automations again. To try one outlet first, leave this off and add the outlet below."
+        "description": "Needs Homebridge 2 with Matter enabled for this bridge. Outlets then appear as new Matter accessories with power, voltage and current instead of as HomeKit outlets. Rooms and automations of these outlets have to be set up again. To try one outlet first, leave this off and add the outlet below."
       },
       "experimentalDevices": {
         "title": "Experimental device types",
         "type": "boolean",
         "default": false,
-        "description": "Shows fans, thermostats and air conditioners, humidifiers and dehumidifiers, air purifiers, garage doors with a door contact and air quality sensors. These types have not been tested on real devices. A device that was shown as a plain switch is replaced, so set up its rooms and automations again."
+        "description": "Shows fans, thermostats and air conditioners, humidifiers and dehumidifiers, air purifiers, garage doors with a door contact and air quality sensors. These types are built from the Tuya documentation and have not been tested on real devices. A device that was shown as a plain switch is replaced, so its rooms and automations have to be set up again. With this off, such devices stay as they are."
       },
       "devices": {
         "title": "Single devices",
         "type": "array",
-        "description": "Choose how one device is shown, and optionally connect to it over the local network. An entry here overrides the setting above for that device.",
+        "description": "Choose how a single device is shown, and optionally connect to it over the local network. An entry here overrides the setting above for that device.",
         "items": {
           "type": "object",
           "properties": {
             "name": {
               "title": "Device name",
               "type": "string",
-              "placeholder": "Name in the Tuya app",
               "description": "Exactly as in the Tuya app. Upper and lower case do not matter. If you rename the device in the app, change the name here too."
             },
             "shownThrough": {
@@ -104,7 +101,7 @@
             "shownAs": {
               "title": "Shown as",
               "type": "string",
-              "description": "Only for devices with a simple on/off switch, for example a pump. As an irrigation valve, the Home app offers a timer and the plugin switches the device off when the time is over. Water valves are shown as valves without this setting. Set up rooms and automations again after a change.",
+              "description": "Only for devices with a simple on/off switch, for example a pump. As an irrigation valve, the Home app offers a timer, and the plugin switches the device off when the time is over. Water valves are shown as valves without this setting. Rooms and automations of the device have to be set up again after a change.",
               "oneOf": [
                 { "title": "Switch", "enum": ["switch"] },
                 { "title": "Irrigation valve with timer", "enum": ["valve"] }
@@ -113,14 +110,12 @@
             "localIp": {
               "title": "Local IP address (optional)",
               "type": "string",
-              "placeholder": "For example 192.168.1.50",
-              "description": "IP address of the device in your network. Leave it empty to let the plugin find the device by itself. Reserve the address in your router in any case."
+              "description": "IP address of the device in your network. Leave it empty to let the plugin find the device by itself. Reserve the address in your router in any case. With the local key, the device is read and switched directly (protocols 3.3, 3.4 and 3.5). If it does not confirm a command, the Tuya Cloud is used."
             },
             "localKey": {
               "title": "Local key (optional)",
               "type": "string",
-              "placeholder": "16 characters",
-              "description": "With the local key, the device is read and switched directly in your network (protocols 3.3, 3.4 and 3.5). If it does not confirm a command, the Tuya Cloud is used. Never post the key publicly.",
+              "description": "The 16-character local key of the device. Never post it publicly.",
               "x-schema-form": { "type": "password" }
             }
           },
@@ -152,7 +147,7 @@
     {
       "type": "fieldset",
       "title": "Single devices, Matter and local connection",
-      "description": "Optional. Matter shows power, voltage and current of outlets in the Apple Home app. The local connection reads and switches a device directly in your network. A pump can be shown as an irrigation valve with a timer. Everything else stays in HomeKit.",
+      "description": "Optional. Matter shows power, voltage and current of outlets in the Apple Home app. The local connection reads and switches a device directly in your network. A pump or valve can be shown as an irrigation valve with a timer. Everything else stays in HomeKit.",
       "expandable": true,
       "expanded": false,
       "items": [
