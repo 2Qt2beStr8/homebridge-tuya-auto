@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.2.0-beta.19
+
+- Irrigation valve: the Home app can send the same switch command two or more times in a row. Before, the plugin then switched the pump several times, logged `turned on` or `turned off` several times, and wrote the run time and the countdown of the device again for each command. Commands for the same valve and the same direction that arrive while the first one is still running are now carried out once.
+- Only commands that overlap in time are merged. A new command after the first one has finished, for example switching on again later, is carried out as usual. Plain switches and lights are not changed.
+- Covered by new tests.
+
 ## 1.2.0-beta.18
 
 - Irrigation valve: after switching on, the plugin no longer tries to write the run time `Duration` a second time. The plugin writes `Duration` before it switches the pump on, and that works. The second write went through the commands interface of Tuya, which the pump does not accept, so every start logged `code 2008, command or value not support` in the debug log. The message is gone. A countdown such as `countdown_1` is still written after switching on, as before.
