@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.2.0-beta.4
+
+- Local connection: the connection attempt now stops after 5 seconds if the device cannot be reached. Before, the plugin waited for the operating system to give up.
+- Local connection: data that cannot be read is limited to 64 KB per connection. If more arrives, the connection is closed and opened again.
+- Local connection: when a device is removed from your Tuya account, its local connection is closed.
+- README: new section about the local connection with setup, how to get the local key, the limit of one connection per device and protocol 3.3 only. Known limitations now mention that the Home app can show Matter power values late.
+
+## 1.2.0-beta.3
+
+- Outlets shown through Matter with an active local connection no longer wait for a new value after switch-on. Power and current are not reported as unknown, and the first local reading arrives within a few seconds. Outlets without a local connection keep the previous behavior.
+
+## 1.2.0-beta.2
+
+- Local connection: before every query the plugin now asks the outlet to measure current, power and voltage again, and it queries every 5 seconds instead of every 10. Many outlets only measure again when asked, which the Smart Life app does when you open the Electric tab.
+
+## 1.2.0-beta.1
+
+- New optional local connection for single devices. Add `localIp` and `localKey` to an entry under Single devices. The plugin then reads data points of the outlet directly in your network and uses these values instead of the older cloud values. Switching still goes through the Tuya cloud.
+- Only local protocol 3.3 is supported. If the answer of a device cannot be read, a warning is logged once and the cloud is used for that device. The plugin tries again after 5, 15, 30 and then every 60 seconds.
+
 ## 1.1.1-beta.2
 
 - Outlets shown through Matter: after an outlet is switched on, power and current are now shown as unknown until Tuya reports a new value. Before, the Home app could keep showing 0 W from the time the outlet was off, or an old value. While an outlet is switched off, power and current are still 0. Voltage is not affected.
