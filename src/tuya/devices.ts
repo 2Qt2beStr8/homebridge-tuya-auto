@@ -156,6 +156,59 @@ export async function fetchDpIds(api: TuyaApi, deviceId: string): Promise<Map<st
   return model.success ? parseModelDpIds(model.result) : new Map<string, number>();
 }
 
+/** Lines for the debug log: the data points that Tuya reports for a device, with value, number and type. */
+export function describeShadow(result: unknown): string[] {
+  const properties = isRecord(result) ? result['properties'] : undefined;
+  if (!Array.isArray(properties)) {
+    return [];
+  }
+  return (properties as unknown[]).filter(isRecord).map(item => `${String(item['code'])}=${String(item['value'])} (dp ${String(item['dp_id'])}, ${String(item['type'])})`);
+}
+
+/** Lines for the debug log: the properties of the thing model with access mode and range. */
+export function describeModel(result: unknown): string[] {
+  const text = isRecord(result) ? result['model'] : undefined;
+  if (typeof text !== 'string') {
+    return [];
+  }
+  let model: unknown;
+  try {
+    model = JSON.parse(text);
+  } catch {
+    return [];
+  }
+  const services = isRecord(model) ? model['services'] : undefined;
+  if (!Array.isArray(services)) {
+    return [];
+  }
+  const lines: string[] = [];
+  for (const service of services as unknown[]) {
+    const properties = isRecord(service) ? service['properties'] : undefined;
+    if (!Array.isArray(properties)) {
+      continue;
+    }
+    for (const item of properties as unknown[]) {
+      if (isRecord(item) && typeof item['code'] === 'string') {
+        lines.push(`${item['code']} [${String(item['accessMode'])}] ${JSON.stringify(item['typeSpec'])}`);
+      }
+    }
+  }
+  return lines;
+}
+
+const diagnosed = new Set<string>();
+
+/** Debug only: shows which data points Tuya reports for a device whose schema is very short and has no countdown. */
+async function logDataPoints(api: TuyaApi, log: Log, name: string, deviceId: string): Promise<void> {
+  const id = encodeURIComponent(deviceId);
+  const shadow = await api.get<unknown>(`/v2.0/cloud/thing/${id}/shadow/properties`);
+  const reported = shadow.success ? describeShadow(shadow.result) : [];
+  log.debug('%s: Tuya reports these data points: %s', name, reported.length > 0 ? reported.join('; ') : `none (${shadow.success ? 'empty' : `code ${shadow.code}: ${shadow.msg}`})`);
+  const model = await api.get<unknown>(`/v2.0/cloud/thing/${id}/model`);
+  const modelled = model.success ? describeModel(model.result) : [];
+  log.debug('%s: thing model: %s', name, modelled.length > 0 ? modelled.join('; ') : `none (${model.success ? 'empty' : `code ${model.code}: ${model.msg}`})`);
+}
+
 async function listHomeIds(api: TuyaApi): Promise<string[]> {
   const homes = await api.get<RawHome[]>(`/v1.0/users/${encodeURIComponent(api.uid)}/homes`);
   if (!homes.success) {
@@ -188,6 +241,13 @@ export async function fetchDevices(api: TuyaApi, log: Log): Promise<DeviceList> 
         log.warn('Fetching the schema of %s failed (code %s): %s', raw.name, spec.code, spec.msg);
       }
       const status = raw.status && raw.status.length > 0 ? raw.status : await fetchStatusOf(api, raw.id);
+      const schema = spec.success ? buildSchema(spec.result) : [];
+      if (schema.length > 0 && schema.length <= 2 && !schema.some(entry => entry.code.includes('countdown')) && !diagnosed.has(raw.id)) {
+        diagnosed.add(raw.id);
+        await logDataPoints(api, log, raw.name, raw.id).catch((error: unknown) => {
+          log.debug('%s: the data points could not be listed: %s', raw.name, error instanceof Error ? error.message : String(error));
+        });
+      }
       devices.push({
         id: raw.id,
         name: raw.name,
@@ -196,7 +256,7 @@ export async function fetchDevices(api: TuyaApi, log: Log): Promise<DeviceList> 
         productId: raw.product_id,
         productName: raw.product_name,
         ownerId: raw.owner_id,
-        schema: spec.success ? buildSchema(spec.result) : [],
+        schema,
         status,
       });
     }
