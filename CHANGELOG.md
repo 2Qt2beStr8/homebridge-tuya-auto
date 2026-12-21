@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.2.0-beta.8
+
+- Local connection: a device that has not answered yet is now announced once in the log with the hint that the plugin tries other protocols and that this can take a few minutes. The warning follows only after all six ways (protocol 3.3, 3.4 and 3.5, each with and without the measure command) have failed. Before, the first failed attempt already produced a warning that named only one protocol.
+- Local connection: a device that worked before and then fails still gets a warning at the first failure.
+- Local connection: the reason of a failed connection now says how long after the connection was established it ended and how many bytes were sent and received. An end right after connecting without data points to a device that does not accept the connection. An end after the first packet points to the format.
+- README: documented the search time of about two to three minutes for a device that is found only with protocol 3.4 or 3.5.
+
 ## 1.2.0-beta.7
 
 - Local connection: new support for protocol 3.5. These devices use a different packet format with AES-GCM encryption and a handshake with a session key, like protocol 3.4. Devices with protocol 3.3 or 3.4 are not affected.

@@ -72,6 +72,7 @@ Many Tuya outlets report power, voltage and current to the cloud only now and th
 
 - Only reading is local. Switching still goes through the Tuya cloud.
 - The local protocols 3.3, 3.4 and 3.5 are supported. The plugin finds out by itself which one a device speaks: a device that does not answer is tried with all three in turn. If the plugin cannot get an answer, for example because the local key is wrong, it logs a warning once and keeps using the cloud for that device.
+- The search takes time. The plugin tries six ways one after another, with pauses of 5, 15, 30 and 60 seconds. A device that needs protocol 3.4 is found after about 20 seconds, one that needs protocol 3.5 after about two minutes. The log announces the search once with a line that says no local answer has arrived yet. The warning that nothing worked comes only after all six ways have failed, after about three minutes. Once a way works, the plugin keeps it.
 - The data point numbers are fixed to the usual ones of Tuya outlets (current 18, power 19, voltage 20).
 - The plugin keeps one connection open to each device. Many Tuya devices accept only one or a few local connections at a time. Do not use another local client for the same outlet, for example Home Assistant, another Tuya plugin, or the LAN mode of an app.
 - Give the outlet a fixed IP address in your router (DHCP reservation). If the IP address changes, the local connection fails until you update it.
@@ -110,7 +111,7 @@ The key changes when you remove the outlet from the app and add it again. Then r
 
 Treat the key like a password. It is stored in plain text in the Homebridge `config.json`, and it is a password field in the plugin settings. Do not post it in issues or screenshots.
 
-The log shows `local connection to <IP> established` when it works, and names the protocol if it is 3.4 or 3.5. If it fails, the log shows the reason and the protocol that was tried, and the plugin tries again after 5, 15, 30 and then every 60 seconds. A reset by the device (`ECONNRESET`) usually means a wrong local key, a wrong IP address, or another program that already uses the local connection of the outlet.
+The log shows `local connection to <IP> established` when it works, and names the protocol if it is 3.4 or 3.5. If nothing works, the log shows the reason of the last attempt, including how long after connecting the device ended the connection and how many bytes were sent and received. A reset by the device (`ECONNRESET`) usually means a wrong local key, a wrong IP address, or another program that already uses the local connection of the outlet. If the reset comes right after connecting and before anything was sent, the device does not accept the connection at all, for example because another client already uses it. The plugin tries again every 60 seconds.
 
 ## Requirements
 
