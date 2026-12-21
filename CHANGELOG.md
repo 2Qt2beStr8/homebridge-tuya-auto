@@ -2,9 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.2.0-beta.6
+
+- Local connection: new support for protocol 3.4. These devices need a handshake with a session key and sign their messages with HMAC-SHA256. Devices that answer with protocol 3.3 are not affected.
+- A device that has never answered is now tried in four ways in turn: protocol 3.3 and 3.4, each with and without the command that asks the outlet to measure again. As soon as one way works, the plugin keeps it. The log says `protocol 3.4` when the newer protocol is in use.
+- The warning for a failed local connection now names the protocol that was tried.
+- Protocol 3.5 is not supported yet.
+
 ## 1.2.0-beta.5
 
-- Local connection: if a device has not answered yet and resets the connection, the plugin now alternates between two ways of querying it. One asks the outlet to measure again first (as in beta.2), the other sends only the plain query. Some outlets do not understand the first command. The log says `plain queries` when the second way is in use. In that case the outlet is not asked to measure again, so values arrive only when it reports them.
+- Local connection: if a device has not answered yet and resets the connection, the plugin now alternates between two ways of querying it. One asks the outlet to measure current, power and voltage again first. The other sends only the plain query. Some outlets do not understand the first command. The log says `plain queries` when the second way is in use. In that case the outlet is not asked to measure again, so values arrive only when it reports them.
 - Local connection: the warning after a reset by the device (`ECONNRESET`) now names the usual causes: wrong local key, wrong IP address, or another program that already uses the local connection.
 - README: step by step guide to get the local key on the Tuya developer platform, a section about the local IP address (take it from your router, not from the `ip` field of the Tuya answer), and a note that single device names must match exactly, including spaces.
 

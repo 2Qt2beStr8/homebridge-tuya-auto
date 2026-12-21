@@ -71,7 +71,7 @@ You can switch all outlets with the setting `matter`, or choose single outlets u
 Many Tuya outlets report power, voltage and current to the cloud only now and then. With a local connection the plugin asks the outlet directly in your network for fresh values every 5 seconds, the same way the Smart Life app does when you open the Electric tab. The local connection is off by default and is set up per device.
 
 - Only reading is local. Switching still goes through the Tuya cloud.
-- Only outlets with local protocol 3.3 are supported. If the plugin cannot read the answer of a device, for example because the local key is wrong or the device uses protocol 3.4 or 3.5, it logs a warning once and keeps using the cloud for that device.
+- The local protocols 3.3 and 3.4 are supported. The plugin finds out by itself which one a device speaks: a device that does not answer is tried with 3.3 and 3.4 in turn. Protocol 3.5 is not supported yet. If the plugin cannot get an answer, for example because the local key is wrong or the device uses protocol 3.5, it logs a warning once and keeps using the cloud for that device.
 - The data point numbers are fixed to the usual ones of Tuya outlets (current 18, power 19, voltage 20).
 - The plugin keeps one connection open to each device. Many Tuya devices accept only one or a few local connections at a time. Do not use another local client for the same outlet, for example Home Assistant, another Tuya plugin, or the LAN mode of an app.
 - Give the outlet a fixed IP address in your router (DHCP reservation). If the IP address changes, the local connection fails until you update it.
@@ -110,7 +110,7 @@ The key changes when you remove the outlet from the app and add it again. Then r
 
 Treat the key like a password. It is stored in plain text in the Homebridge `config.json`, and it is a password field in the plugin settings. Do not post it in issues or screenshots.
 
-The log shows `local connection to <IP> established` when it works. If it fails, the log shows the reason and the plugin tries again after 5, 15, 30 and then every 60 seconds. A reset by the device (`ECONNRESET`) usually means a wrong local key, a wrong IP address, or another program that already uses the local connection of the outlet.
+The log shows `local connection to <IP> established` when it works, and names the protocol if it is 3.4. If it fails, the log shows the reason and the protocol that was tried, and the plugin tries again after 5, 15, 30 and then every 60 seconds. A reset by the device (`ECONNRESET`) usually means a wrong local key, a wrong IP address, another program that already uses the local connection of the outlet, or a protocol the plugin does not speak (3.5).
 
 ## Requirements
 
@@ -162,7 +162,8 @@ When you [report an issue](https://github.com/2Qt2beStr8/homebridge-tuya-auto/is
 
 - The Tuya cloud API has monthly request limits on free projects.
 - Battery-powered sensors report only when their value changes.
-- Many Tuya outlets report power, voltage and current to the Tuya cloud only now and then, and much more often while the outlet is open in the Smart Life or Tuya Smart app (Electric tab). The plugin shows the values as soon as Tuya sends them. If a value stays at 0 W for a while after switching on, this is a limit of the outlet and the Tuya cloud, not of the plugin. Opening the outlet in the app makes the outlet report at once. Tuya support has confirmed that the API only returns data the device has already reported to the cloud, that there is no API that does the same as opening the device panel in the app, and that the reporting frequency is set by the device manufacturer. The plugin cannot change this over the cloud. The optional local connection avoids the delay for outlets with protocol 3.3.
+- Many Tuya outlets report power, voltage and current to the Tuya cloud only now and then, and much more often while the outlet is open in the Smart Life or Tuya Smart app (Electric tab). The plugin shows the values as soon as Tuya sends them. If a value stays at 0 W for a while after switching on, this is a limit of the outlet and the Tuya cloud, not of the plugin. Opening the outlet in the app makes the outlet report at once. Tuya support has confirmed that the API only returns data the device has already reported to the cloud, that there is no API that does the same as opening the device panel in the app, and that the reporting frequency is set by the device manufacturer. The plugin cannot change this over the cloud. The optional local connection avoids the delay for outlets with protocol 3.3 or 3.4.
+- Outlets that use a very small load (a few watts) may report 0 W from time to time, because the measurement of the outlet is not exact at that level.
 - The Apple Home app may show power values of Matter outlets only after you switch to another view or leave and open the app again, even though the plugin sends new values every few seconds. This is how the Home app handles these values and cannot be changed by the plugin.
 - The Apple Home app rounds temperatures to 0.5 degrees Celsius.
 - Curtain position uses the Tuya convention that 0 means open. Some motors are reversed.
