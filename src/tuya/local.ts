@@ -7,10 +7,13 @@ const PREFIX = 0x000055aa;
 const SUFFIX = 0x0000aa55;
 const CMD_STATUS = 0x08;
 const CMD_DP_QUERY = 0x0a;
+const CMD_UPDATE_DPS = 0x12;
 const PORT = 6668;
-const POLL_MS = 10_000;
+const POLL_MS = 5_000;
 const ANSWER_TIMEOUT_MS = 8_000;
 const RETRY_MS = [5_000, 15_000, 30_000, 60_000];
+/** Current, power and voltage. Many outlets only measure them again when asked. */
+const MEASUREMENT_DPS = [18, 19, 20];
 
 /** Local settings of an entry under Single devices. */
 export interface LocalSetting {
@@ -263,15 +266,20 @@ export class LocalLink {
     }
   }
 
+  private send(socket: net.Socket, cmd: number, body: object): void {
+    this.seq += 1;
+    socket.write(frame(this.seq, cmd, encrypt(this.key, Buffer.from(JSON.stringify(body), 'utf8'))));
+  }
+
   private query(): void {
     const socket = this.socket;
     if (!socket || socket.destroyed) {
       return;
     }
     const id = this.options.deviceId;
-    const body = JSON.stringify({ gwId: id, devId: id, uid: id, t: String(Math.floor(Date.now() / 1000)) });
-    this.seq += 1;
-    socket.write(frame(this.seq, CMD_DP_QUERY, encrypt(this.key, Buffer.from(body, 'utf8'))));
+    // Many outlets only measure power again when asked. The device then sends the new values.
+    this.send(socket, CMD_UPDATE_DPS, { dpId: MEASUREMENT_DPS });
+    this.send(socket, CMD_DP_QUERY, { gwId: id, devId: id, uid: id, t: String(Math.floor(Date.now() / 1000)) });
     if (!this.answerTimer) {
       this.answerTimer = setTimeout(() => {
         this.answerTimer = undefined;
