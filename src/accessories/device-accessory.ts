@@ -5,7 +5,8 @@ import { renamedLabel } from '../naming.js';
 import type { Log, TuyaApi } from '../tuya/api.js';
 import { sendCommands } from '../tuya/devices.js';
 import type { DeviceState } from '../tuya/devices.js';
-import type { DeviceStatus, TuyaDevice } from '../tuya/types.js';
+import type { DeviceStatus, SchemaEntry, TuyaDevice } from '../tuya/types.js';
+import { VALVE_GRACE_MS, VALVE_OFF_ATTEMPTS, VALVE_RETRY_MS, clampDuration, countdownFor, countdownValue, remainingSeconds, VALVE_DEFAULT_SECONDS, VALVE_MAX_SECONDS } from '../valve.js';
 
 type Value = string | number | boolean;
 type Of<K extends Capability['kind']> = Extract<Capability, { kind: K }>;
@@ -36,6 +37,10 @@ export class DeviceAccessory {
   private readonly Service: typeof Service;
   private readonly Characteristic: typeof Characteristic;
   private readonly deviceId: string;
+  private readonly schema: SchemaEntry[];
+  private readonly valveTimers = new Map<string, NodeJS.Timeout>();
+  private readonly valveEnds = new Map<string, number>();
+  private readonly valveStarted = new Map<string, number>();
   private name: string;
   private online: boolean;
   private pendingColor: { h?: number; s?: number } = {};
@@ -48,10 +53,12 @@ export class DeviceAccessory {
     private readonly accessory: PlatformAccessory,
     device: TuyaDevice,
     private readonly classification: Classification,
+    private readonly valve = false,
   ) {
     this.Service = api.hap.Service;
     this.Characteristic = api.hap.Characteristic;
     this.deviceId = device.id;
+    this.schema = device.schema;
     this.name = device.name;
     this.online = device.online;
     this.apply(device.status);
@@ -251,6 +258,14 @@ export class DeviceAccessory {
     const power = this.find('power');
     switches.forEach((toggle, index) => {
       const name = switches.length > 1 ? `${this.name} ${index + 1}` : this.name;
+      if (this.valve && !outlet) {
+        this.setupValve(toggle, name);
+        return;
+      }
+      const staleValve = this.accessory.getServiceById(this.Service.Valve, toggle.code);
+      if (staleValve) {
+        this.accessory.removeService(staleValve);
+      }
       const service = outlet
         ? (this.accessory.getServiceById(this.Service.Outlet, toggle.code) ?? this.accessory.addService(this.Service.Outlet, name, toggle.code))
         : (this.accessory.getServiceById(this.Service.Switch, toggle.code) ?? this.accessory.addService(this.Service.Switch, name, toggle.code));
@@ -268,6 +283,187 @@ export class DeviceAccessory {
         });
       }
     });
+  }
+
+  private valveState(code: string, on: number, off: number): number | undefined {
+    const value = this.flag(code);
+    if (value === undefined) {
+      return undefined;
+    }
+    return value ? on : off;
+  }
+
+  /** Irrigation valve with the timer of the Home app. The plugin switches the device off when the time is over. */
+  private setupValve(toggle: Of<'switch'>, name: string): void {
+    const C = this.Characteristic;
+    const code = toggle.code;
+    const staleSwitch = this.accessory.getServiceById(this.Service.Switch, code);
+    if (staleSwitch) {
+      this.accessory.removeService(staleSwitch);
+    }
+    const service = this.accessory.getServiceById(this.Service.Valve, code) ?? this.accessory.addService(this.Service.Valve, name, code);
+    service.setCharacteristic(C.ValveType, C.ValveType.IRRIGATION);
+    service.setCharacteristic(C.IsConfigured, C.IsConfigured.CONFIGURED);
+
+    const setDuration = service.getCharacteristic(C.SetDuration);
+    setDuration.setProps({ minValue: 0, maxValue: VALVE_MAX_SECONDS, minStep: 1 });
+    setDuration.onGet(() => this.valveDuration(code));
+    setDuration.onSet(value => {
+      this.changeDuration(code, service, Number(value));
+    });
+    setDuration.updateValue(this.valveDuration(code));
+
+    const remaining = service.getCharacteristic(C.RemainingDuration);
+    remaining.setProps({ minValue: 0, maxValue: VALVE_MAX_SECONDS });
+    remaining.onGet(() => remainingSeconds(this.valveEnds.get(code), Date.now()));
+
+    this.bind(
+      service.getCharacteristic(C.Active),
+      () => this.valveState(code, C.Active.ACTIVE, C.Active.INACTIVE),
+      async value => {
+        await this.setValve(code, service, Number(value) === C.Active.ACTIVE);
+      },
+    );
+    this.bind(service.getCharacteristic(C.InUse), () => this.valveState(code, C.InUse.IN_USE, C.InUse.NOT_IN_USE));
+    this.updaters.push(() => {
+      this.syncValve(code, service);
+    });
+    this.resumeValve(code, service);
+  }
+
+  private valveDuration(code: string): number {
+    const stored = this.accessory.context[`valveDuration:${code}`];
+    return typeof stored === 'number' ? clampDuration(stored) : VALVE_DEFAULT_SECONDS;
+  }
+
+  private changeDuration(code: string, service: Service, requested: number): void {
+    const seconds = clampDuration(requested);
+    this.accessory.context[`valveDuration:${code}`] = seconds;
+    this.api.updatePlatformAccessories([this.accessory]);
+    if (seconds !== requested) {
+      service.updateCharacteristic(this.Characteristic.SetDuration, seconds);
+    }
+    if (this.valveEnds.has(code) && this.flag(code) === true) {
+      this.startValveTimer(code, service, seconds);
+      this.sendCountdown(code, seconds).catch(() => undefined);
+    }
+  }
+
+  /** The countdown of the device lets it switch off by itself, even if Homebridge stops. Devices without one rely on the timer of the plugin. */
+  private async sendCountdown(code: string, seconds: number): Promise<void> {
+    const countdown = countdownFor(this.schema, code);
+    const value = countdown ? countdownValue(countdown, seconds) : undefined;
+    if (!countdown || value === undefined) {
+      return;
+    }
+    try {
+      await sendCommands(this.cloud, this.deviceId, [{ code: countdown.code, value }]);
+      this.log.debug('%s: countdown %s of the device set to %d', this.name, countdown.code, value);
+    } catch (error) {
+      this.log.debug('%s: countdown %s could not be set: %s', this.name, countdown.code, error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  private async setValve(code: string, service: Service, on: boolean): Promise<void> {
+    const C = this.Characteristic;
+    await this.command(code, on);
+    if (on) {
+      const seconds = this.valveDuration(code);
+      this.valveStarted.set(code, Date.now());
+      this.startValveTimer(code, service, seconds);
+      this.log.info('%s: valve opened for %d seconds (HomeKit)', this.label(code), seconds);
+      await this.sendCountdown(code, seconds);
+    } else {
+      this.clearValveTimer(code, service);
+    }
+    service.updateCharacteristic(C.InUse, on ? C.InUse.IN_USE : C.InUse.NOT_IN_USE);
+  }
+
+  private startValveTimer(code: string, service: Service, seconds: number): void {
+    this.clearValveTimer(code);
+    const ends = Date.now() + seconds * 1000;
+    this.valveEnds.set(code, ends);
+    this.accessory.context[`valveEnd:${code}`] = ends;
+    this.api.updatePlatformAccessories([this.accessory]);
+    service.updateCharacteristic(this.Characteristic.RemainingDuration, seconds);
+    const timer = setTimeout(() => {
+      this.valveTimers.delete(code);
+      this.finishValve(code, service, 1);
+    }, seconds * 1000);
+    timer.unref();
+    this.valveTimers.set(code, timer);
+  }
+
+  private clearValveTimer(code: string, service?: Service): void {
+    const timer = this.valveTimers.get(code);
+    if (timer) {
+      clearTimeout(timer);
+      this.valveTimers.delete(code);
+    }
+    if (this.valveEnds.delete(code) || this.accessory.context[`valveEnd:${code}`] !== undefined) {
+      this.accessory.context[`valveEnd:${code}`] = undefined;
+      this.api.updatePlatformAccessories([this.accessory]);
+    }
+    service?.updateCharacteristic(this.Characteristic.RemainingDuration, 0);
+  }
+
+  /** Switches the device off when the time is over. If that fails, it tries again, so that a pump never keeps running. */
+  private finishValve(code: string, service: Service, attempt: number): void {
+    const C = this.Characteristic;
+    if (attempt === 1) {
+      this.log.info('%s: the timer ended, turning off.', this.label(code));
+      this.valveEnds.delete(code);
+      this.accessory.context[`valveEnd:${code}`] = undefined;
+    }
+    this.command(code, false)
+      .then(() => {
+        service.updateCharacteristic(C.Active, C.Active.INACTIVE);
+        service.updateCharacteristic(C.InUse, C.InUse.NOT_IN_USE);
+        service.updateCharacteristic(C.RemainingDuration, 0);
+        this.api.updatePlatformAccessories([this.accessory]);
+      })
+      .catch(() => {
+        if (attempt >= VALVE_OFF_ATTEMPTS) {
+          this.log.error('%s: could not turn off after %d attempts. Please check the device.', this.label(code), attempt);
+          return;
+        }
+        const retry = setTimeout(() => {
+          this.valveTimers.delete(code);
+          this.finishValve(code, service, attempt + 1);
+        }, VALVE_RETRY_MS);
+        retry.unref();
+        this.valveTimers.set(code, retry);
+      });
+  }
+
+  /** A status that says "off" ends the timer, for example when the device was switched off in the Tuya app. */
+  private syncValve(code: string, service: Service): void {
+    if (this.flag(code) !== false || !this.valveEnds.has(code)) {
+      return;
+    }
+    const started = this.valveStarted.get(code) ?? 0;
+    if (Date.now() - started > VALVE_GRACE_MS) {
+      this.clearValveTimer(code, service);
+    }
+  }
+
+  /** After a restart of Homebridge the timer of a running valve continues, or the valve is switched off if the time is over. */
+  private resumeValve(code: string, service: Service): void {
+    const stored = this.accessory.context[`valveEnd:${code}`];
+    if (typeof stored !== 'number') {
+      return;
+    }
+    if (this.flag(code) !== true) {
+      this.accessory.context[`valveEnd:${code}`] = undefined;
+      return;
+    }
+    const left = Math.ceil((stored - Date.now()) / 1000);
+    if (left > 0) {
+      this.startValveTimer(code, service, left);
+      this.log.info('%s: the valve timer continues with %d seconds left.', this.label(code), left);
+    } else {
+      this.finishValve(code, service, 1);
+    }
   }
 
   private custom(service: Service, name: string, uuid: string): Characteristic {

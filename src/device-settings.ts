@@ -1,6 +1,7 @@
 export interface DeviceSetting {
   name?: string;
   shownThrough?: 'homekit' | 'matter';
+  shownAs?: 'switch' | 'valve';
 }
 
 export interface DeviceInfo {
