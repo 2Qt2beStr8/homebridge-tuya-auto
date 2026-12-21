@@ -40,6 +40,8 @@ export class MatterOutlet {
   private readonly toggles: Of<'switch'>[];
   /** Readings that wait for a new value from Tuya after switch-on, with the old stored value. */
   private readonly waiting = new Map<ReadingKind, unknown>();
+  /** Values that a command from Matter is switching to right now. A change to such a value is not "outside Matter". */
+  private readonly own = new Map<string, boolean>();
   /** Set by the platform. True while the local connection delivers fresh values, so nothing has to wait. */
   public localActive: () => boolean = () => false;
   /** Sends a command over the local connection. Resolves to false if the cloud has to be used. Set by the platform. */
@@ -267,23 +269,28 @@ export class MatterOutlet {
   private async switchTo(code: string, value: boolean, index: number): Promise<void> {
     const wasOn = this.toggles.some(toggle => this.flag(toggle.code) === true);
     const old = this.snapshot();
-    const local = await this.sendLocally(code, value);
-    if (!local) {
-      if (!this.online) {
-        this.log.warn('%s: cannot switch, device is offline.', this.label(index));
-        throw new Error('Device is offline');
+    this.own.set(code, value);
+    try {
+      const local = await this.sendLocally(code, value);
+      if (!local) {
+        if (!this.online) {
+          this.log.warn('%s: cannot switch, device is offline.', this.label(index));
+          throw new Error('Device is offline');
+        }
+        try {
+          await sendCommands(this.cloud, this.device.id, [{ code, value }]);
+        } catch (error) {
+          this.log.warn('%s: command failed: %s', this.label(index), describe(error));
+          throw new Error('Command failed');
+        }
       }
-      try {
-        await sendCommands(this.cloud, this.device.id, [{ code, value }]);
-      } catch (error) {
-        this.log.warn('%s: command failed: %s', this.label(index), describe(error));
-        throw new Error('Command failed');
-      }
+      this.values.set(code, value);
+      this.updateWaiting(wasOn, old);
+      this.log.info('%s: turned %s (%s)', this.label(index), value ? 'on' : 'off', local ? 'Matter, local' : 'Matter');
+      await this.publishMeasurements();
+    } finally {
+      this.own.delete(code);
     }
-    this.values.set(code, value);
-    this.updateWaiting(wasOn, old);
-    this.log.info('%s: turned %s (%s)', this.label(index), value ? 'on' : 'off', local ? 'Matter, local' : 'Matter');
-    await this.publishMeasurements();
   }
 
   private async push(uuid: string, cluster: string, attributes: Attributes): Promise<void> {
@@ -331,7 +338,7 @@ export class MatterOutlet {
     this.toggles.forEach((toggle, index) => {
       const after = this.flag(toggle.code);
       const previous = before[index];
-      if (previous !== undefined && after !== undefined && previous !== after) {
+      if (previous !== undefined && after !== undefined && previous !== after && this.own.get(toggle.code) !== after) {
         this.log.info('%s: turned %s (changed outside Matter)', this.label(index), after ? 'on' : 'off');
       }
     });
