@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.1.1-beta.1
+
+- README: added that Tuya support has confirmed that the API only returns data the device has already reported to the cloud, that there is no API that does the same as opening the device panel in the app, and that the reporting frequency is set by the device manufacturer. This explains why power, voltage and current of many outlets are delayed. The plugin cannot change this.
+- No code changes compared to 1.1.0.
+
 ## 1.1.0
 
 Changes since 1.0.3. The code is the same as in 1.1.0-beta.16.
