@@ -73,7 +73,7 @@
       "devices": {
         "title": "Single devices",
         "type": "array",
-        "description": "Choose how a single device is shown, and optionally read it over the local network. An entry here overrides the setting above for that device.",
+        "description": "Choose how a single device is shown, and optionally connect to it over the local network. An entry here overrides the setting above for that device.",
         "items": {
           "type": "object",
           "properties": {
@@ -104,7 +104,7 @@
             "localIp": {
               "title": "Local IP address (optional)",
               "type": "string",
-              "description": "IP address of the device in your network. Reserve it in your router. Together with the local key, power, voltage and current are read directly from the device (protocols 3.3, 3.4 and 3.5). Switching still goes through the Tuya Cloud."
+              "description": "IP address of the device in your network. Leave it empty to let the plugin find the device by itself. Reserve the address in your router in any case. With the local key, the device is read and switched directly (protocols 3.3, 3.4 and 3.5). If it does not confirm a command, the Tuya Cloud is used."
             },
             "localKey": {
               "title": "Local key (optional)",
@@ -141,7 +141,7 @@
     {
       "type": "fieldset",
       "title": "Single devices, Matter and local connection",
-      "description": "Optional. Matter shows power, voltage and current of outlets in the Apple Home app. The local connection reads these values directly from a device in your network. A pump or valve can be shown as an irrigation valve with a timer. Everything else stays in HomeKit.",
+      "description": "Optional. Matter shows power, voltage and current of outlets in the Apple Home app. The local connection reads and switches a device directly in your network. A pump or valve can be shown as an irrigation valve with a timer. Everything else stays in HomeKit.",
       "expandable": true,
       "expanded": false,
       "items": [

@@ -42,6 +42,8 @@ const EVE = {
 } as const;
 
 export class DeviceAccessory {
+  /** Sends a command over the local connection. Resolves to false if the cloud has to be used. Set by the platform. */
+  public localCommand: ((code: string, value: Value) => Promise<boolean>) | undefined;
   private readonly values = new Map<string, Value>();
   private readonly updaters: (() => void)[] = [];
   private readonly Service: typeof Service;
@@ -236,22 +238,39 @@ export class DeviceAccessory {
     });
   }
 
-  private async command(code: string, value: Value): Promise<void> {
-    if (!this.online) {
-      this.log.warn('%s: cannot send %s, device is offline.', this.name, code);
-      throw this.failure();
+  /** Tries the local connection first. If the device does not confirm, the Tuya cloud is used. */
+  private async sendLocally(code: string, value: Value): Promise<boolean> {
+    if (!this.localCommand) {
+      return false;
     }
     try {
-      await sendCommands(this.cloud, this.deviceId, [{ code, value }]);
+      return await this.localCommand(code, value);
     } catch (error) {
-      this.log.warn('%s: command %s failed: %s', this.name, code, error instanceof Error ? error.message : String(error));
-      throw this.failure();
+      this.log.debug('%s: local command failed: %s', this.name, error instanceof Error ? error.message : String(error));
+      return false;
+    }
+  }
+
+  private async command(code: string, value: Value): Promise<void> {
+    const local = await this.sendLocally(code, value);
+    if (!local) {
+      if (!this.online) {
+        this.log.warn('%s: cannot send %s, device is offline.', this.name, code);
+        throw this.failure();
+      }
+      try {
+        await sendCommands(this.cloud, this.deviceId, [{ code, value }]);
+      } catch (error) {
+        this.log.warn('%s: command %s failed: %s', this.name, code, error instanceof Error ? error.message : String(error));
+        throw this.failure();
+      }
     }
     this.values.set(code, value);
+    const source = local ? 'HomeKit, local' : 'HomeKit';
     if (typeof value === 'boolean') {
-      this.log.info('%s: turned %s (HomeKit)', this.label(code), value ? 'on' : 'off');
+      this.log.info('%s: turned %s (%s)', this.label(code), value ? 'on' : 'off', source);
     } else {
-      this.log.info('%s: set %s to %s (HomeKit)', this.name, code, String(value));
+      this.log.info('%s: set %s to %s (%s)', this.name, code, String(value), source);
     }
   }
 
