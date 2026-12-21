@@ -40,6 +40,8 @@ export class MatterOutlet {
   private readonly toggles: Of<'switch'>[];
   /** Readings that wait for a new value from Tuya after switch-on, with the old stored value. */
   private readonly waiting = new Map<ReadingKind, unknown>();
+  /** Set by the platform. True while the local connection delivers fresh values, so nothing has to wait. */
+  public localActive: () => boolean = () => false;
   private online: boolean;
   private name: string;
 
@@ -114,10 +116,13 @@ export class MatterOutlet {
    * After switch-on, power and current stay unknown until Tuya delivers a value
    * that differs from the one stored at switch-on. The stored value is often the
    * 0 from the time the outlet was off. While off, power and current are 0.
+   * With an active local connection nothing waits: the device is asked for fresh
+   * values every few seconds, and the Home app does not always show a number
+   * that follows an unknown value.
    */
   private updateWaiting(wasOn: boolean, old: Map<ReadingKind, unknown>): void {
     const states = this.toggles.map(toggle => this.flag(toggle.code));
-    if (isSwitchedOff(states)) {
+    if (isSwitchedOff(states) || this.localActive()) {
       this.waiting.clear();
       return;
     }
