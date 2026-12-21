@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.2.0-beta.21
+
+- Plugin settings page: the descriptions are shorter, and several fields show an example value, for example the Access ID, the app account, the device name, the local IP address and the local key. The header links to the setup guide in the README.
+- The names, titles and order of the settings are unchanged, so existing settings keep working. No code changes.
+
 ## 1.2.0-beta.20
 
 - Irrigation valve: the Home app can send the same switch command again right after the first one has finished. In your log the plugin then switched the pump up to four times in about three seconds and wrote the run time of the device again each time. Beta.19 only merged commands that run at the same time. A command that goes in the same direction as the one before and arrives within five seconds is now ignored. The debug log says `repeated command ignored`.
