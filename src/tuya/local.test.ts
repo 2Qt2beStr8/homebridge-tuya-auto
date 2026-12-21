@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { crc32, dpCodes, dpsOf, encrypt, frame, localKeyValid, overlayStatus, parseFrames, readPayload, toStatus } from './local.js';
+
+const key = Buffer.from('107849d94b35efcd', 'utf8');
+
+test('crc32 matches the standard check value', () => {
+  assert.equal(crc32(Buffer.from('123456789')), 0xcbf43926);
+});
+
+test('a frame can be parsed again and keeps its checksum', () => {
+  const payload = Buffer.from('hello');
+  const { packets, rest } = parseFrames(Buffer.concat([frame(7, 10, payload), Buffer.from([1, 2])]));
+  assert.equal(packets.length, 1);
+  assert.equal(packets[0]?.seq, 7);
+  assert.equal(packets[0]?.cmd, 10);
+  assert.equal(packets[0]?.valid, true);
+  assert.deepEqual(packets[0]?.payload, payload);
+  assert.equal(rest.length, 2);
+});
+
+test('a damaged frame is marked invalid', () => {
+  const damaged = frame(1, 10, Buffer.from('abc'));
+  damaged[17] = (damaged[17] ?? 0) ^ 0xff;
+  assert.equal(parseFrames(damaged).packets[0]?.valid, false);
+});
+
+test('payloads with return code and with version header are read', () => {
+  const json = Buffer.from(JSON.stringify({ dps: { '1': true, '19': 49 } }), 'utf8');
+  const withCode = Buffer.concat([Buffer.alloc(4), encrypt(key, json)]);
+  const withHeader = Buffer.concat([Buffer.from('3.3'), Buffer.alloc(12), encrypt(key, json)]);
+  assert.deepEqual(dpsOf(readPayload(key, withCode) ?? {}), { '1': true, '19': 49 });
+  assert.deepEqual(dpsOf(readPayload(key, withHeader) ?? {}), { '1': true, '19': 49 });
+});
+
+test('a wrong key gives no result', () => {
+  const json = Buffer.from(JSON.stringify({ dps: { '1': true } }), 'utf8');
+  const other = Buffer.from('0000000000000000', 'utf8');
+  assert.equal(readPayload(other, Buffer.concat([Buffer.alloc(4), encrypt(key, json)])), undefined);
+});
+
+test('data points are mapped to codes of the schema', () => {
+  const codes = dpCodes(['switch_1', 'cur_power', 'cur_voltage', 'cur_current', 'unknown_code']);
+  const status = toStatus({ '1': true, '18': 54, '19': 49, '20': 2296, '99': 5 }, codes);
+  assert.deepEqual(status, [
+    { code: 'switch_1', value: true },
+    { code: 'cur_current', value: 54 },
+    { code: 'cur_power', value: 49 },
+    { code: 'cur_voltage', value: 2296 },
+  ]);
+});
+
+test('local values replace cloud values', () => {
+  const merged = overlayStatus(
+    [
+      { code: 'cur_power', value: 0 },
+      { code: 'switch_1', value: true },
+    ],
+    new Map([['cur_power', { code: 'cur_power', value: 49 }]]),
+  );
+  assert.deepEqual(merged, [
+    { code: 'cur_power', value: 49 },
+    { code: 'switch_1', value: true },
+  ]);
+});
+
+test('a local key needs 16 characters', () => {
+  assert.equal(localKeyValid('107849d94b35efcd'), true);
+  assert.equal(localKeyValid('short'), false);
+});
