@@ -76,7 +76,7 @@ Many Tuya outlets report power, voltage and current to the cloud only now and th
 - The plugin keeps one connection open to each device. Many Tuya devices accept only one or a few local connections at a time. Do not use another local client for the same outlet, for example Home Assistant, another Tuya plugin, or the LAN mode of an app.
 - Give the outlet a fixed IP address in your router (DHCP reservation). If the IP address changes, the local connection fails until you update it.
 
-Add `localIp` and `localKey` to the entry of the device under Single devices. The name has to match the device name in the Tuya app.
+Add `localIp` and `localKey` to the entry of the device under Single devices. The name has to match the device name in the Tuya app. `localIp` is the address of the outlet in your home network, taken from your router.
 
 ```json
 {
