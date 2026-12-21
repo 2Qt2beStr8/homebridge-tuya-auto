@@ -20,7 +20,7 @@
 
 [Homebridge](https://homebridge.io) dynamic platform plugin for smart devices that work with the Tuya cloud, for example in the Smart Life or Tuya Smart app.
 
-**Tested on real devices:** outlets, switches and temperature/humidity sensors. Lights, curtains, alarm sensors, fans, thermostats and air conditioners, humidifiers and dehumidifiers, air purifiers, garage doors and air quality sensors are built from the Tuya documentation and have not been tested on real devices yet. Fans, thermostats and air conditioners, humidifiers and dehumidifiers, air purifiers, garage doors and air quality sensors are only shown when you turn on Experimental device types in the plugin settings. If something does not work, please [open an issue](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new/choose).
+**Tested on real devices:** outlets, switches, temperature/humidity sensors and an irrigation pump with a Wi-Fi timer. Lights, curtains, alarm sensors, fans, thermostats and air conditioners, humidifiers and dehumidifiers, air purifiers, garage doors and air quality sensors are built from the Tuya documentation and have not been tested on real devices yet. Fans, thermostats and air conditioners, humidifiers and dehumidifiers, air purifiers, garage doors and air quality sensors are only shown when you turn on Experimental device types in the plugin settings. If something does not work, please [open an issue](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new/choose).
 
 ## Contents
 
@@ -90,7 +90,7 @@ Early test versions were published as `homebridge-tuya-auto` without the scope. 
 | Outlets and plugs | Outlet | Power, voltage and current are exposed as Eve characteristics. The Apple Home app does not show them. With the optional Matter settings they are exposed over Matter instead. | Tested |
 | Switches | Switch | Multi-gang switches become one service per gang. | Tested |
 | Temperature and humidity sensors | Temperature and humidity sensor | Battery level or state is exposed as a battery service. | Tested |
-| Water valves, irrigators, pumps | Valve (irrigation) | With the timer of the Home app. Water valves are detected automatically. For a pump on a plain switch, choose the valve in the settings. | Untested |
+| Water valves, irrigators, pumps | Valve (irrigation) | With the timer of the Home app. Water valves are detected automatically. For a pump on a plain switch, choose the valve in the settings. Tested with a pump with a Wi-Fi timer. Water valves (Tuya categories `sfkzq` and `ggq`) have not been tested. | Tested |
 | Lights | Lightbulb | On/off, brightness, colour temperature, colour. | Untested |
 | Curtains and blinds | Window covering | Position control or open/close. | Untested |
 | Door/window contact, motion, water leak, smoke sensors | Matching HomeKit sensor | | Untested |
@@ -232,8 +232,10 @@ A device with a simple on/off switch can be shown as an irrigation valve. The Ho
 
 - Water valves and irrigators (Tuya categories `sfkzq` and `ggq`) are shown as valves automatically. For any other device, add it under Single devices and choose Shown as: Irrigation valve with timer. Choose Switch to show a water valve as a plain switch.
 - Under Single devices, set Shown through to HomeKit for these devices. Matter is for outlets only.
-- The duration is kept for each valve. The default is 10 minutes, the longest is one hour. A duration of 0 counts as the default, so that a pump never runs without a limit.
+- The duration is kept for each valve. The default is 10 minutes, the longest is one hour. A duration of 0 counts as the default, so that a pump never runs without a limit. The plugin allows durations from one minute in steps of one minute. The Home app decides which durations it lists, and in our tests it offered durations from five minutes in steps of five minutes.
 - If the device has its own countdown (for example `countdown_1` for `switch_1`, in seconds or minutes), the plugin sets it as well. The device then switches off by itself, even if Homebridge stops. Without a countdown the plugin relies on its own timer: if Homebridge stops while the valve is open, the device stays on until Homebridge runs again. After a restart the timer continues, or the device is switched off if the time is over.
+- Some pumps have no countdown but a run time called `Duration` in the thing model of the device, for example a pump with a Wi-Fi timer (20 to 1800 seconds). The plugin writes the duration of the Home app to `Duration` before it switches the pump on. Such a pump runs at most 1800 seconds, so the longest duration in the Home app is 30 minutes. `Duration` is also the run time that the schedule in the Smart Life app uses, so a start from the Home app changes it for the schedule too. The `Interval` and `AutoRun` settings of the pump are not changed.
+- If the Home app sends the same switch command several times in a row, the plugin carries it out once.
 - If switching off fails because of a connection problem, the plugin tries again every 30 seconds, up to ten times, and logs an error if it did not work.
 - A device that is switched off in the Tuya app ends the timer. A device that is switched on in the Tuya app runs without a timer of the plugin.
 - The valve replaces the switch of that device in the Home app, so rooms and automations of the device have to be set up again.

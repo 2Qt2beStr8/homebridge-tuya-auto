@@ -1,4 +1,5 @@
 import type { API, Characteristic, CharacteristicValue, PlatformAccessory, Service } from 'homebridge';
+import { coalesce } from '../coalesce.js';
 import { convert, isAlarm } from '../engine/classify.js';
 import type { Capability, Classification, LightColor, Range } from '../engine/classify.js';
 import { renamedLabel } from '../naming.js';
@@ -53,6 +54,7 @@ export class DeviceAccessory {
   private readonly valveTimers = new Map<string, NodeJS.Timeout>();
   private readonly valveEnds = new Map<string, number>();
   private readonly valveStarted = new Map<string, number>();
+  private readonly valveCalls = new Map<string, Promise<void>>();
   private name: string;
   private online: boolean;
   private pendingColor: { h?: number; s?: number } = {};
@@ -393,7 +395,12 @@ export class DeviceAccessory {
     }
   }
 
-  private async setValve(code: string, service: Service, on: boolean): Promise<void> {
+  /** The Home app can send the same switch command several times. Commands that overlap in time run once. */
+  private setValve(code: string, service: Service, on: boolean): Promise<void> {
+    return coalesce(this.valveCalls, `${code}:${on ? 'on' : 'off'}`, () => this.applyValve(code, service, on));
+  }
+
+  private async applyValve(code: string, service: Service, on: boolean): Promise<void> {
     const C = this.Characteristic;
     await this.command(code, on);
     if (on) {
