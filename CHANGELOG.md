@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.2.0-beta.10
+
+- Local switching now also works for outlets shown through Matter. With a working local connection, switching from the Home app goes over the local network. If the device does not report the new value within 4 seconds, the command goes through the Tuya cloud, as before. The log says `turned on (Matter, local)` for a local command.
+- An outlet that the Tuya cloud reports as offline can still be switched while its local connection works.
+- Covered by new tests.
+
 ## 1.2.0-beta.9
 
 - New: irrigation valve with timer. A device with an on/off switch can be shown as a valve in HomeKit. The Home app then offers a duration, shows the remaining time, and the plugin switches the device off when the time is over. Water valves and irrigators (Tuya categories `sfkzq` and `ggq`) are shown as valves without a setting. For any other device, for example a pump with a plug, choose Shown as: Irrigation valve with timer in the Single devices entry.
