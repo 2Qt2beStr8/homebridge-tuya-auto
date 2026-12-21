@@ -79,20 +79,21 @@ You can switch all outlets with the setting `matter`, or choose single outlets u
 - Only outlets are affected. Everything else stays in HomeKit.
 - Tuya reports power, voltage and current only from time to time. Values that Tuya has not reported yet are shown as unknown. While an outlet is switched off, power and current are shown as 0. With an active local connection (see below) nothing waits, because the outlet is asked for fresh values every few seconds.
 - The energy counter is not exposed, because the Tuya `add_ele` value is an increment and not a total.
+- Outlets shown through Matter are switched through the Tuya cloud, also with a local connection. The local connection reads their values.
 - This feature is new and has had little testing. Please report problems in an issue. Remove the entry or turn the setting off to go back to HomeKit.
 
-## Local connection for power values (optional)
+## Local connection (optional)
 
-Many Tuya outlets report power, voltage and current to the cloud only now and then. With a local connection the plugin asks the outlet directly in your network for fresh values every 5 seconds, the same way the Smart Life app does when you open the Electric tab. The local connection is off by default and is set up per device.
+Many Tuya outlets report power, voltage and current to the cloud only now and then. With a local connection the plugin asks the device directly in your network for fresh values every 5 seconds, the same way the Smart Life app does when you open the Electric tab. The plugin also switches the device over the local connection. The local connection is off by default and is set up per device.
 
-- Only reading is local. Switching still goes through the Tuya cloud.
 - The local protocols 3.3, 3.4 and 3.5 are supported. The plugin finds out by itself which one a device speaks: a device that does not answer is tried with all three in turn. If the plugin cannot get an answer, for example because the local key is wrong, it logs a warning once and keeps using the cloud for that device.
-- The search takes time. The plugin tries six ways one after another, with pauses of 5, 15, 30 and 60 seconds. A device that needs protocol 3.4 is found after about 20 seconds, one that needs protocol 3.5 after about two minutes. The log announces the search once with a line that says no local answer has arrived yet. The warning that nothing worked comes only after all six ways have failed, after about three minutes. Once a way works, the plugin keeps it.
-- The data point numbers are fixed to the usual ones of Tuya outlets (current 18, power 19, voltage 20).
+- The search takes time. The plugin tries six ways one after another, with pauses of 5, 15, 30 and 60 seconds. A device that needs protocol 3.4 is found after about 20 seconds, one that needs protocol 3.5 after about two minutes. The log announces the search once with a line that says no local answer has arrived yet. The warning that nothing worked comes only after all six ways have failed, after about three minutes. Once a way works, the plugin keeps it. A device without current, power and voltage is tried with three ways, because the command to measure again does not apply.
+- Switching: switches, outlets, lights, valves and number values such as brightness are sent over the local connection. The plugin waits up to 4 seconds until the device reports the new value. If it does not, the same command goes through the Tuya cloud, so a command is not lost. After two unconfirmed local commands in a row, the plugin uses only the cloud for that device until Homebridge restarts. The log says `(HomeKit, local)` for a command that went over the local connection. Colour changes and outlets shown through Matter still go through the cloud.
+- Data point numbers: the plugin asks Tuya for the numbers of the data points of each device with a local connection. This needs the cloud project to allow the request. If Tuya does not tell them, the log says so and the usual numbers of outlets are used (switch 1, current 18, power 19, voltage 20).
 - The plugin keeps one connection open to each device. Many Tuya devices accept only one or a few local connections at a time. Do not use another local client for the same outlet, for example Home Assistant, another Tuya plugin, or the LAN mode of an app.
-- Give the outlet a fixed IP address in your router (DHCP reservation). If the IP address changes, the local connection fails until you update it.
+- Give the device a fixed IP address in your router (DHCP reservation). If the IP address changes, the local connection fails until you update it.
 
-Add `localIp` and `localKey` to the entry of the device under Single devices. The name has to match the device name in the Tuya app. `localIp` is the address of the outlet in your home network, taken from your router.
+Add `localKey` and, if you like, `localIp` to the entry of the device under Single devices. The name has to match the device name in the Tuya app.
 
 ```json
 {
@@ -103,14 +104,27 @@ Add `localIp` and `localKey` to the entry of the device under Single devices. Th
       "shownThrough": "matter",
       "localIp": "192.168.1.50",
       "localKey": "0123456789abcdef"
+    },
+    {
+      "name": "Heizdecke",
+      "shownThrough": "homekit",
+      "localKey": "fedcba9876543210"
     }
   ]
 }
 ```
 
+### Automatic search for the IP address
+
+`localIp` is optional. Without it, the plugin listens on the UDP ports 6666 and 6667 for the announcements that Tuya devices send in the local network, and takes the IP address from there. The log says `found in the network at <IP>` when it works. If the device is not found within a minute, the log warns.
+
+- Homebridge has to be in the same network as the device. This does not work across VLANs or from a Docker container without host networking.
+- Another program that listens on these ports on the same computer can prevent the search. The plugin shares the ports where the system allows it. If it cannot listen, the log names the port.
+- The address is taken once at startup. If the address of a device changes later, restart Homebridge.
+
 ### How to get the local IP address
 
-Open the device list of your router and look for the outlet. Use the address from your home network, for example `192.168.1.50`. Set a fixed address (DHCP reservation) for the outlet there. Do not use the field `ip` from the Tuya cloud answer. It is the public address of your internet connection, not the address of the outlet.
+Open the device list of your router and look for the device. Use the address from your home network, for example `192.168.1.50`. Set a fixed address (DHCP reservation) for the device there. Do not use the field `ip` from the Tuya cloud answer. It is the public address of your internet connection, not the address of the device.
 
 ### How to get the local key
 
@@ -159,8 +173,8 @@ If the log shows "Live updates unavailable", check the API subscriptions of your
 | `matter` | Optional and experimental. Expose all outlets over Matter with power, voltage and current. Default `false` (off) |
 | `devices` | Optional. List of single devices with `name` (as in the Tuya app) and `shownThrough` (`homekit` or `matter`). Overrides `matter` for that outlet |
 | `devices[].shownAs` | Optional. `switch` or `valve`. `valve` shows a device with an on/off switch as an irrigation valve with timer. Water valves are valves without this setting |
-| `devices[].localIp` | Optional. IP address of the outlet in your network, for the local connection |
-| `devices[].localKey` | Optional. Local key of the outlet (16 characters), for the local connection |
+| `devices[].localIp` | Optional. IP address of the device in your network, for the local connection. Without it the plugin looks for the device by itself |
+| `devices[].localKey` | Optional. Local key of the device (16 characters). Turns on the local connection |
 | `debug` | Show debug messages in the normal log, including detected data points and power, voltage and current of outlets |
 
 Credentials are never written to the log.
@@ -187,6 +201,7 @@ When you [report an issue](https://github.com/2Qt2beStr8/homebridge-tuya-auto/is
 - The Tuya counter `add_ele` reports small increments instead of a lifetime total, so the plugin does not expose it as total consumption.
 - When you rename a device in the Tuya app, Homebridge shows the new name, but the Apple Home app keeps the name it has stored. Rename the accessory in the Home app once.
 - Single devices are found by their name. If you rename a device in the Tuya app, change its entry too, including `localIp` and `localKey`. Spaces count: `Backup NAS` and `BackupNAS` are different names.
+- Local switching is new and has been checked against simulated devices only. If a device does not confirm a local command, the plugin falls back to the cloud, so a command is not lost, but it can take a few seconds longer.
 
 ## Disclaimer
 

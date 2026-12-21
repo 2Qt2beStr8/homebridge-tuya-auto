@@ -10,6 +10,10 @@ All notable changes to this project are documented in this file.
 - After a restart of Homebridge, the timer of a running valve continues. If the time has passed, the valve is switched off. If switching off fails, the plugin tries again every 30 seconds, up to ten times.
 - A valve that is switched off in the Tuya app ends its timer.
 - The valve replaces the switch of that device in the Home app, so rooms and automations of the device have to be set up again.
+- New: local switching. A device with a working local connection is now also switched over the local network, for switches, outlets, lights, valves and number values such as brightness. The plugin waits up to 4 seconds for the device to report the new value. If it does not, the same command goes through the Tuya cloud. After two unconfirmed local commands in a row, the plugin uses only the cloud for that device until Homebridge restarts. The log says `(HomeKit, local)` for a local command. Outlets shown through Matter are still switched through the cloud. Colour changes still go through the cloud.
+- New: the plugin asks Tuya for the data point numbers of each device with a local connection, instead of using fixed numbers (switch 1, current 18, power 19, voltage 20). If Tuya does not tell them, the usual numbers are used. A device without current, power and voltage is no longer asked to measure again, and its search for a working protocol takes three attempts instead of six.
+- New: the IP address of a device is now optional. With a local key but without an IP address, the plugin listens for the announcements that Tuya devices send in the network (UDP ports 6666 and 6667) and finds the device by itself. If the device is not found within a minute, the log says so.
+- Debug logging hides the device ID in the new Tuya requests.
 - Covered by new tests.
 
 ## 1.2.0-beta.8
