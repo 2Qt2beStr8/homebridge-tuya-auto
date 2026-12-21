@@ -10,7 +10,9 @@ const CMD_DP_QUERY = 0x0a;
 const CMD_UPDATE_DPS = 0x12;
 const PORT = 6668;
 const POLL_MS = 5_000;
+const CONNECT_TIMEOUT_MS = 5_000;
 const ANSWER_TIMEOUT_MS = 8_000;
+const MAX_PENDING_BYTES = 64 * 1024;
 const RETRY_MS = [5_000, 15_000, 30_000, 60_000];
 /** Current, power and voltage. Many outlets only measure them again when asked. */
 const MEASUREMENT_DPS = [18, 19, 20];
@@ -233,7 +235,13 @@ export class LocalLink {
     this.answered = false;
     socket.setNoDelay(true);
     socket.setKeepAlive(true, 10_000);
+    socket.setTimeout(CONNECT_TIMEOUT_MS);
+    socket.on('timeout', () => {
+      this.reason = `no connection within ${CONNECT_TIMEOUT_MS / 1000} seconds`;
+      socket.destroy();
+    });
     socket.on('connect', () => {
+      socket.setTimeout(0);
       this.query();
       this.pollTimer = setInterval(() => {
         this.query();
@@ -292,6 +300,12 @@ export class LocalLink {
 
   private receive(data: Buffer): void {
     this.pending = Buffer.concat([this.pending, data]);
+    if (this.pending.length > MAX_PENDING_BYTES) {
+      this.pending = Buffer.alloc(0);
+      this.reason = 'too much data that could not be read';
+      this.socket?.destroy();
+      return;
+    }
     const { packets, rest } = parseFrames(this.pending);
     this.pending = rest;
     for (const packet of packets) {

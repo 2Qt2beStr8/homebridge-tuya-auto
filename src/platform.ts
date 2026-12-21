@@ -286,6 +286,18 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     }
   }
 
+  /** Closes the local connection of devices that are no longer in the Tuya account. */
+  private stopRemovedLinks(devices: TuyaDevice[]): void {
+    const current = new Set(devices.map(device => device.id));
+    for (const [id, link] of [...this.links]) {
+      if (!current.has(id)) {
+        link.stop();
+        this.links.delete(id);
+        this.localLatest.delete(id);
+      }
+    }
+  }
+
   private applyRename(update: MqttUpdate): void {
     const handler = this.handlers.get(update.deviceId);
     if (update.name !== undefined && handler) {
@@ -397,6 +409,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     }
 
     this.startLocal(devices, log);
+    if (devices.length > 0) {
+      this.stopRemovedLinks(devices);
+    }
 
     if (added.length > 0) {
       this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, added);
