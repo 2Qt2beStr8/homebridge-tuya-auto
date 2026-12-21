@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.2.0-beta.11
+
+- New device types, detected from the device schema: fans, thermostats and air conditioners, humidifiers and dehumidifiers, air purifiers, garage doors and air quality sensors (PM2.5, CO2 and CO).
+- Fan: on/off, speed (percent or steps) and swing. Thermostat and air conditioner: on/off, target temperature and mode (heat, cool, auto) when the device offers them. Humidifier and dehumidifier: on/off and target humidity. Air purifier: on/off, speed and auto mode. Garage door: open and close with the door contact as state, without a contact the plugin assumes the state from the last command. Air quality: PM2.5 with air quality level, CO2 and CO.
+- The new types only apply to devices that were shown as a plain switch or not shown at all before. Outlets, lights, curtains, sensors, valves and Matter outlets are not affected.
+- A device that was shown as a plain switch and is now recognised as one of these types replaces the switch in the Home app, so rooms and automations of the device have to be set up again.
+- Commands use the local connection first when the device has one, and the Tuya cloud otherwise, like for lights and switches.
+- The new types are built from the Tuya documentation and have not been tested on real devices yet. Only the detection is covered by tests. If a device does not work, please open an issue with the log lines of the device.
+- Not included: door locks, cameras, infrared remotes and Tuya scenes.
+
 ## 1.2.0-beta.10
 
 - Local switching now also works for outlets shown through Matter. With a working local connection, switching from the Home app goes over the local network. If the device does not report the new value within 4 seconds, the command goes through the Tuya cloud, as before. The log says `turned on (Matter, local)` for a local command.

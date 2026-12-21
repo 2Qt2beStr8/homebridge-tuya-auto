@@ -8,10 +8,12 @@ import type {
   Service,
 } from 'homebridge';
 import { DeviceAccessory } from './accessories/device-accessory.js';
+import { ExtraAccessory } from './accessories/extra-accessory.js';
 import { carryOverMessage, checkSettings, findSetting, normalizeName, placeOutlets, unmatchedMatterEntries } from './device-settings.js';
 import type { DeviceSetting, Placement } from './device-settings.js';
 import { classify, summarize } from './engine/classify.js';
 import type { DeviceKind } from './engine/classify.js';
+import { classifyExtra } from './engine/extra.js';
 import { MatterBridge } from './matter.js';
 import type { MatterApi, MatterOutlet } from './matter.js';
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
@@ -59,7 +61,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   public readonly Service: typeof Service;
   public readonly Characteristic: typeof Characteristic;
   private readonly cached = new Map<string, PlatformAccessory>();
-  private readonly handlers = new Map<string, DeviceAccessory>();
+  private readonly handlers = new Map<string, DeviceAccessory | ExtraAccessory>();
   private readonly states = new Map<string, DeviceState>();
   private readonly carriedOver = new Set<string>();
   private readonly links = new Map<string, LocalLink>();
@@ -479,8 +481,15 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         continue;
       }
       const result = classify(device);
-      const valve = result.kind === 'switch' && wantsValve(findSetting(this.config.devices, device.name)?.shownAs, device.category);
-      this.log.info('%s: %s', device.name, valve ? 'valve' : result.kind);
+      const extra = result.kind === 'unsupported' || result.kind === 'switch' ? classifyExtra(device) : undefined;
+      const valve = extra === undefined && result.kind === 'switch' && wantsValve(findSetting(this.config.devices, device.name)?.shownAs, device.category);
+      let label: string = result.kind;
+      if (extra) {
+        label = extra.kind;
+      } else if (valve) {
+        label = 'valve';
+      }
+      this.log.info('%s: %s', device.name, label);
       log.debug('%s: capabilities: %s', device.name, summarize(result));
       if (result.unhandled.length > 0) {
         log.debug('%s: not handled yet: %s', device.name, result.unhandled.join(', '));
@@ -502,7 +511,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       }
 
       seen.add(uuid);
-      if (!EXPOSED_KINDS.includes(result.kind)) {
+      if (extra === undefined && !EXPOSED_KINDS.includes(result.kind)) {
         this.log.warn('%s: %s devices are not available in HomeKit yet.', device.name, result.kind);
         continue;
       }
@@ -515,7 +524,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       }
       accessory.context['deviceId'] = device.id;
       this.states.set(device.id, { online: device.online, status: device.status });
-      const handler = new DeviceAccessory(this.api, cloud, log, accessory, device, result, valve);
+      const handler = extra
+        ? new ExtraAccessory(this.api, cloud, log, accessory, device, extra)
+        : new DeviceAccessory(this.api, cloud, log, accessory, device, result, valve);
       handler.localCommand = (code, value) => this.switchLocally(device, code, value);
       handler.rename(device.name);
       this.handlers.set(device.id, handler);
