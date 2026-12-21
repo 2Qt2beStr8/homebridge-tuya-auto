@@ -2,6 +2,8 @@ import type { SchemaEntry } from './tuya/types.js';
 
 export const VALVE_DEFAULT_SECONDS = 600;
 export const VALVE_MAX_SECONDS = 3600;
+/** Shortest duration the Home app offers. It is also the step of the duration. */
+export const VALVE_MIN_SECONDS = 60;
 /** A status update that says "off" right after the valve was opened is probably old. */
 export const VALVE_GRACE_MS = 5_000;
 export const VALVE_OFF_ATTEMPTS = 10;

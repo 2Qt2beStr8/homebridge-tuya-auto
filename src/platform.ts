@@ -27,7 +27,7 @@ import type { LocalSetting } from './tuya/local.js';
 import { TuyaMqtt } from './tuya/mqtt.js';
 import type { MqttUpdate } from './tuya/mqtt.js';
 import type { DeviceStatus, TuyaDevice } from './tuya/types.js';
-import { VALVE_DEFAULT_SECONDS, clampDuration, countdownFor, countdownValue, wantsValve } from './valve.js';
+import { VALVE_DEFAULT_SECONDS, VALVE_MAX_SECONDS, VALVE_MIN_SECONDS, clampDuration, countdownFor, countdownValue, wantsValve } from './valve.js';
 
 const DEFAULT_ENDPOINT = 'https://openapi.tuyaeu.com';
 const REFRESH_INTERVAL_MS = 120_000;
@@ -428,6 +428,20 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     }
   }
 
+  /** The duration in the Home app starts at one minute and ends where the device ends, for example at 30 minutes for a pump with a Duration of 1800 seconds. */
+  private limitDuration(accessory: PlatformAccessory, device: TuyaDevice): void {
+    for (const service of accessory.services) {
+      if (service.UUID !== this.Service.Valve.UUID || service.subtype === undefined) {
+        continue;
+      }
+      const countdown = countdownFor(device.schema, service.subtype);
+      const deviceMax = countdown ? countdown.max * countdown.unitSeconds : VALVE_MAX_SECONDS;
+      const maxValue = Math.max(VALVE_MIN_SECONDS, Math.min(VALVE_MAX_SECONDS, deviceMax));
+      service.getCharacteristic(this.Characteristic.SetDuration).setProps({ minValue: VALVE_MIN_SECONDS, maxValue, minStep: VALVE_MIN_SECONDS });
+      this.log.debug('%s: the duration in the Home app is %d to %d seconds.', device.name, VALVE_MIN_SECONDS, maxValue);
+    }
+  }
+
   /** Closes the local connection of devices that are no longer in the Tuya account. */
   private stopRemovedLinks(devices: TuyaDevice[]): void {
     const current = new Set(devices.map(device => device.id));
@@ -567,6 +581,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         : new DeviceAccessory(this.api, cloud, log, accessory, device, result, valve);
       handler.localCommand = (code, value) => this.valveCommand(device, code, value);
       handler.rename(device.name);
+      if (valve) {
+        this.limitDuration(accessory, device);
+      }
       this.handlers.set(device.id, handler);
     }
 

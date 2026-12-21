@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.2.0-beta.16
+
+- Irrigation valve: the duration in the Home app now starts at one minute and goes in steps of one minute. Before, the plugin allowed any value from 0 to 3600 seconds, and the Home app only offered durations from five minutes.
+- The longest duration follows the device. A pump with a `Duration` of at most 1800 seconds now offers at most 30 minutes in the Home app. Other valves keep the maximum of one hour.
+- Apple decides which durations the Home app lists. The plugin only sets the shortest duration, the longest duration and the step. If the Home app still does not offer one minute, please report it.
+- The debug log says which range the Home app gets for a valve.
+
 ## 1.2.0-beta.15
 
 - Irrigation valve: a pump can have its run time as a data point called `Duration` instead of a countdown. The plugin now recognises a writable `Duration` in the thing model of a device with a very short schema, for example a pump with a timer. This is the case for the pump `WiFi Timing Bewässerungspumpe` (data point 102, 20 to 1800 seconds). `Duration` is a preset that the device uses when it starts, so the plugin writes it before it switches the pump on. The pump then runs as long as the valve duration in the Home app.
