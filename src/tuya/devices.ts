@@ -196,7 +196,7 @@ export function describeModel(result: unknown): string[] {
   return lines;
 }
 
-/** A writable number property whose code starts with countdown, taken from the thing model. Undefined if the model has none. */
+/** A writable number property from the thing model whose code starts with countdown or is called Duration. Undefined if the model has none. */
 export function countdownFromModel(result: unknown): SchemaEntry | undefined {
   const text = isRecord(result) ? result['model'] : undefined;
   if (typeof text !== 'string') {
@@ -224,7 +224,7 @@ export function countdownFromModel(result: unknown): SchemaEntry | undefined {
       const code = item['code'];
       const access = item['accessMode'];
       const spec = item['typeSpec'];
-      if (typeof code !== 'string' || !code.startsWith('countdown') || typeof access !== 'string' || !access.includes('w')) {
+      if (typeof code !== 'string' || (!code.startsWith('countdown') && code.toLowerCase() !== 'duration') || typeof access !== 'string' || !access.includes('w')) {
         continue;
       }
       if (isRecord(spec) && spec['type'] === 'value') {
@@ -337,5 +337,13 @@ export async function sendCommands(api: TuyaApi, deviceId: string, commands: Com
   const res = await api.post<boolean>(`/v1.0/devices/${encodeURIComponent(deviceId)}/commands`, { commands });
   if (!res.success) {
     throw new TuyaCloudError(`Command failed: ${res.msg}`, res.code);
+  }
+}
+
+/** Sets one property through the thing model interface. Needed for data points that the schema of the device does not list, for example the Duration of a pump. */
+export async function issueProperty(api: TuyaApi, deviceId: string, code: string, value: string | number | boolean): Promise<void> {
+  const res = await api.post<boolean>(`/v2.0/cloud/thing/${encodeURIComponent(deviceId)}/shadow/properties/issue`, { properties: JSON.stringify({ [code]: value }) });
+  if (!res.success) {
+    throw new TuyaCloudError(`Setting ${code} failed: ${res.msg}`, res.code);
   }
 }

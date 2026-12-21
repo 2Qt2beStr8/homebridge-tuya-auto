@@ -19,7 +19,7 @@ import type { MatterApi, MatterOutlet } from './matter.js';
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
 import { LOGIN_HINTS, TuyaApi } from './tuya/api.js';
 import type { Log } from './tuya/api.js';
-import { fetchDevices, fetchDpIds, fetchStatuses } from './tuya/devices.js';
+import { fetchDevices, fetchDpIds, fetchStatuses, issueProperty, sendCommands } from './tuya/devices.js';
 import type { DeviceState } from './tuya/devices.js';
 import { Discovery } from './tuya/discovery.js';
 import { LocalLink, dpCodes, localKeyValid, measureIds, overlayStatus, resolveDpIds, toStatus } from './tuya/local.js';
@@ -27,7 +27,7 @@ import type { LocalSetting } from './tuya/local.js';
 import { TuyaMqtt } from './tuya/mqtt.js';
 import type { MqttUpdate } from './tuya/mqtt.js';
 import type { DeviceStatus, TuyaDevice } from './tuya/types.js';
-import { wantsValve } from './valve.js';
+import { VALVE_DEFAULT_SECONDS, clampDuration, countdownFor, countdownValue, wantsValve } from './valve.js';
 
 const DEFAULT_ENDPOINT = 'https://openapi.tuyaeu.com';
 const REFRESH_INTERVAL_MS = 120_000;
@@ -72,6 +72,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private readonly localSwitchFailures = new Map<string, number>();
   private readonly localSwitchOff = new Set<string>();
   private readonly dpIds = new Map<string, Map<string, number>>();
+  private readonly valveIds = new Set<string>();
   private readonly matter: MatterBridge;
   private discovery: Discovery | undefined;
   private known = new Set<string>();
@@ -398,6 +399,35 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     return false;
   }
 
+  /** Command of a valve. A pump with a preset run time has to know the run time before it is switched on. */
+  private async valveCommand(device: TuyaDevice, code: string, value: string | number | boolean): Promise<boolean> {
+    if (value === true && this.valveIds.has(device.id)) {
+      await this.presetRunTime(device, code);
+    }
+    return this.switchLocally(device, code, value);
+  }
+
+  /** Writes the duration of the valve into the run time of the device (for example Duration), if the device has one that is not a countdown. */
+  private async presetRunTime(device: TuyaDevice, code: string): Promise<void> {
+    const cloud = this.cloud;
+    const countdown = countdownFor(device.schema, code);
+    if (!cloud || !countdown || countdown.code.startsWith('countdown')) {
+      return;
+    }
+    const stored: unknown = this.cached.get(this.api.hap.uuid.generate(device.id))?.context[`valveDuration:${code}`];
+    const seconds = typeof stored === 'number' ? clampDuration(stored) : VALVE_DEFAULT_SECONDS;
+    const value = countdownValue(countdown, Math.min(seconds, countdown.max * countdown.unitSeconds));
+    if (value === undefined) {
+      return;
+    }
+    try {
+      await issueProperty(cloud, device.id, countdown.code, value).catch(() => sendCommands(cloud, device.id, [{ code: countdown.code, value }]));
+      this.log.info('%s: run time of the device (%s) set to %d seconds.', device.name, countdown.code, value * countdown.unitSeconds);
+    } catch (error) {
+      this.log.warn('%s: the run time of the device (%s) could not be set: %s', device.name, countdown.code, describe(error));
+    }
+  }
+
   /** Closes the local connection of devices that are no longer in the Tuya account. */
   private stopRemovedLinks(devices: TuyaDevice[]): void {
     const current = new Set(devices.map(device => device.id));
@@ -488,6 +518,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         this.log.info('%s: looks like a %s. It is not shown as one yet. Turn on "Experimental device types" in the plugin settings to try it.', device.name, detected.kind);
       }
       const valve = extra === undefined && result.kind === 'switch' && wantsValve(findSetting(this.config.devices, device.name)?.shownAs, device.category);
+      if (valve) {
+        this.valveIds.add(device.id);
+      }
       let label: string = result.kind;
       if (extra) {
         label = extra.kind;
@@ -532,7 +565,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       const handler = extra
         ? new ExtraAccessory(this.api, cloud, log, accessory, device, extra)
         : new DeviceAccessory(this.api, cloud, log, accessory, device, result, valve);
-      handler.localCommand = (code, value) => this.switchLocally(device, code, value);
+      handler.localCommand = (code, value) => this.valveCommand(device, code, value);
       handler.rename(device.name);
       this.handlers.set(device.id, handler);
     }

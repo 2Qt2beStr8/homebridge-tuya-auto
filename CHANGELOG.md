@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.2.0-beta.15
+
+- Irrigation valve: a pump can have its run time as a data point called `Duration` instead of a countdown. The plugin now recognises a writable `Duration` in the thing model of a device with a very short schema, for example a pump with a timer. This is the case for the pump `WiFi Timing Bewässerungspumpe` (data point 102, 20 to 1800 seconds). `Duration` is a preset that the device uses when it starts, so the plugin writes it before it switches the pump on. The pump then runs as long as the valve duration in the Home app.
+- The run time is written through the thing model interface of Tuya (`/v2.0/cloud/thing/.../shadow/properties/issue`). If Tuya refuses it, the plugin tries the commands interface, and if that fails too, it logs a warning and the pump runs with its own preset.
+- The device stops after at most 1800 seconds. A longer valve duration is limited to that value for the device. The log says `run time of the device (Duration) set to ... seconds`.
+- A countdown such as `countdown_1` is still written after switching on, as before.
+- Not tested on a real pump yet. The built-in schedule of the pump (`Interval` and `AutoRun`) is not changed by the plugin.
+
 ## 1.2.0-beta.14
 
 - Irrigation valve: if the Tuya schema of a device has no countdown, the plugin now looks for a writable countdown in the thing model of the device (for a device with one or two schema entries, for example a pump with a timer). When the valve opens, the plugin sets this countdown to the duration of the Home app, so the pump runs that long instead of its own preset run time and switches off by itself.
