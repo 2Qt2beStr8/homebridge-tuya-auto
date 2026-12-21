@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.2.0-beta.9
+
+- New: irrigation valve with timer. A device with an on/off switch can be shown as a valve in HomeKit. The Home app then offers a duration, shows the remaining time, and the plugin switches the device off when the time is over. Water valves and irrigators (Tuya categories `sfkzq` and `ggq`) are shown as valves without a setting. For any other device, for example a pump with a plug, choose Shown as: Irrigation valve with timer in the Single devices entry.
+- The duration is kept for each valve, default 10 minutes, at most one hour. A duration of 0 counts as the default, so that a pump never runs without a limit.
+- If the device has its own countdown (for example `countdown_1` for `switch_1`), the plugin sets it as well, so the device switches off by itself even if Homebridge stops. Without a countdown the plugin relies on its own timer.
+- After a restart of Homebridge, the timer of a running valve continues. If the time has passed, the valve is switched off. If switching off fails, the plugin tries again every 30 seconds, up to ten times.
+- A valve that is switched off in the Tuya app ends its timer.
+- The valve replaces the switch of that device in the Home app, so rooms and automations of the device have to be set up again.
+- Covered by new tests.
+
 ## 1.2.0-beta.8
 
 - Local connection: a device that has not answered yet is now announced once in the log with the hint that the plugin tries other protocols and that this can take a few minutes. The warning follows only after all six ways (protocol 3.3, 3.4 and 3.5, each with and without the measure command) have failed. Before, the first failed attempt already produced a warning that named only one protocol.

@@ -33,12 +33,26 @@ Early test versions were published as `homebridge-tuya-auto` without the scope. 
 | --- | --- | --- |
 | Outlets and plugs | Outlet | Power, voltage and current are exposed as Eve characteristics. The Apple Home app does not show them. With the optional Matter settings they are exposed over Matter instead, see below. |
 | Switches | Switch | Multi-gang switches become one service per gang. |
+| Water valves, irrigators, pumps | Valve (irrigation) | With the timer of the Home app, see below. Water valves are detected automatically. For a pump on a plain switch, choose the valve in the settings. |
 | Lights | Lightbulb | On/off, brightness, colour temperature, colour. Untested. |
 | Curtains and blinds | Window covering | Position control or open/close. Untested. |
 | Temperature and humidity sensors | Temperature and humidity sensor | Battery level or state is exposed as a battery service. |
 | Door/window contact, motion, water leak, smoke sensors | Matching HomeKit sensor | Untested. |
 
 Devices that are not supported yet are listed in the log with their type. Please open an issue and include the log lines of the device.
+
+## Irrigation valves and pumps
+
+A device with a simple on/off switch can be shown as an irrigation valve. The Home app then offers a duration for the valve and shows the remaining time. When the time is over, the plugin switches the device off. This also works for a pump with a plug or a Wi-Fi timer that only has a switch.
+
+- Water valves and irrigators (Tuya categories `sfkzq` and `ggq`) are shown as valves automatically. For any other device, add it under Single devices and choose Shown as: Irrigation valve with timer. Choose Switch to show a water valve as a plain switch.
+- Under Single devices, set Shown through to HomeKit for these devices. Matter is for outlets only.
+- The duration is kept for each valve. The default is 10 minutes, the longest is one hour. A duration of 0 counts as the default, so that a pump never runs without a limit.
+- If the device has its own countdown (for example `countdown_1` for `switch_1`, in seconds or minutes), the plugin sets it as well. The device then switches off by itself, even if Homebridge stops. Without a countdown the plugin relies on its own timer: if Homebridge stops while the valve is open, the device stays on until Homebridge runs again. After a restart the timer continues, or the device is switched off if the time is over.
+- If switching off fails because of a connection problem, the plugin tries again every 30 seconds, up to ten times, and logs an error if it did not work.
+- A device that is switched off in the Tuya app ends the timer. A device that is switched on in the Tuya app runs without a timer of the plugin.
+- The valve replaces the switch of that device in the Home app, so rooms and automations of the device have to be set up again.
+- Schedules with several times a day are not part of the valve. Use automations in the Home app or the Tuya app for that.
 
 ## Matter for outlets (optional, experimental)
 
@@ -53,7 +67,8 @@ You can switch all outlets with the setting `matter`, or choose single outlets u
   "platform": "TuyaAuto",
   "matter": false,
   "devices": [
-    { "name": "Ventilator", "shownThrough": "matter" }
+    { "name": "Ventilator", "shownThrough": "matter" },
+    { "name": "Bewaesserungspumpe", "shownThrough": "homekit", "shownAs": "valve" }
   ]
 }
 ```
@@ -143,6 +158,7 @@ If the log shows "Live updates unavailable", check the API subscriptions of your
 | `appSchema` | `smartlife` (default) or `tuyaSmart` |
 | `matter` | Optional and experimental. Expose all outlets over Matter with power, voltage and current. Default `false` (off) |
 | `devices` | Optional. List of single devices with `name` (as in the Tuya app) and `shownThrough` (`homekit` or `matter`). Overrides `matter` for that outlet |
+| `devices[].shownAs` | Optional. `switch` or `valve`. `valve` shows a device with an on/off switch as an irrigation valve with timer. Water valves are valves without this setting |
 | `devices[].localIp` | Optional. IP address of the outlet in your network, for the local connection |
 | `devices[].localKey` | Optional. Local key of the outlet (16 characters), for the local connection |
 | `debug` | Show debug messages in the normal log, including detected data points and power, voltage and current of outlets |
