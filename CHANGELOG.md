@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.2.0-beta.14
+
+- Irrigation valve: if the Tuya schema of a device has no countdown, the plugin now looks for a writable countdown in the thing model of the device (for a device with one or two schema entries, for example a pump with a timer). When the valve opens, the plugin sets this countdown to the duration of the Home app, so the pump runs that long instead of its own preset run time and switches off by itself.
+- A device with a single switch and a single countdown is matched even if the countdown is not numbered like the switch (for example `countdown` for `switch`).
+- The debug log from beta.13 stays, and it says whether a countdown was taken from the thing model.
+- If Tuya refuses the countdown, the timer of the plugin still switches the device off, and the debug log says so.
+
 ## 1.2.0-beta.13
 
 - Debug log: for devices whose schema has only one or two entries and no countdown, for example a pump with a timer, the plugin now lists the data points that Tuya reports (code, value, number and type) and the thing model with access mode and range. This shows how a device calls its own run time, so the plugin can set it in a later version.

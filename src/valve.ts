@@ -45,13 +45,19 @@ function num(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
 
-/** The countdown of the device that belongs to a switch, for example countdown_1 for switch_1. It switches the device off by itself. */
+/**
+ * The countdown of the device that belongs to a switch, for example countdown_1 for switch_1. It switches the device off by itself.
+ * A device with a single switch and a single countdown is matched even if the countdown is not numbered like the switch.
+ */
 export function countdownFor(schema: SchemaEntry[], switchCode: string): Countdown | undefined {
-  const code = switchCode.replace('switch', 'countdown');
-  if (code === switchCode) {
+  const exact = switchCode.replace('switch', 'countdown');
+  if (exact === switchCode) {
     return undefined;
   }
-  const entry = schema.find(item => item.code === code && item.type === 'Integer' && (item.mode === 'rw' || item.mode === 'wo'));
+  const writable = schema.filter(item => item.code.startsWith('countdown') && item.type === 'Integer' && (item.mode === 'rw' || item.mode === 'wo'));
+  const switches = schema.filter(item => item.code.startsWith('switch'));
+  const onlySwitch = switches.length === 1 && switches[0]?.code === switchCode;
+  const entry = writable.find(item => item.code === exact) ?? (onlySwitch && writable.length === 1 ? writable[0] : undefined);
   if (!entry || num(entry.property['scale'], 0) !== 0) {
     return undefined;
   }
@@ -66,7 +72,7 @@ export function countdownFor(schema: SchemaEntry[], switchCode: string): Countdo
   if (unitSeconds === undefined) {
     return undefined;
   }
-  return { code, unitSeconds, max: num(entry.property['max'], 86_400) };
+  return { code: entry.code, unitSeconds, max: num(entry.property['max'], 86_400) };
 }
 
 /** Value for the countdown, or undefined if the device cannot count that long. */

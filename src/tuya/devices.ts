@@ -196,10 +196,55 @@ export function describeModel(result: unknown): string[] {
   return lines;
 }
 
-const diagnosed = new Set<string>();
+/** A writable number property whose code starts with countdown, taken from the thing model. Undefined if the model has none. */
+export function countdownFromModel(result: unknown): SchemaEntry | undefined {
+  const text = isRecord(result) ? result['model'] : undefined;
+  if (typeof text !== 'string') {
+    return undefined;
+  }
+  let model: unknown;
+  try {
+    model = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  const services = isRecord(model) ? model['services'] : undefined;
+  if (!Array.isArray(services)) {
+    return undefined;
+  }
+  for (const service of services as unknown[]) {
+    const properties = isRecord(service) ? service['properties'] : undefined;
+    if (!Array.isArray(properties)) {
+      continue;
+    }
+    for (const item of properties as unknown[]) {
+      if (!isRecord(item)) {
+        continue;
+      }
+      const code = item['code'];
+      const access = item['accessMode'];
+      const spec = item['typeSpec'];
+      if (typeof code !== 'string' || !code.startsWith('countdown') || typeof access !== 'string' || !access.includes('w')) {
+        continue;
+      }
+      if (isRecord(spec) && spec['type'] === 'value') {
+        return { code, mode: 'rw', type: 'Integer' as SchemaType, property: spec };
+      }
+    }
+  }
+  return undefined;
+}
 
-/** Debug only: shows which data points Tuya reports for a device whose schema is very short and has no countdown. */
-async function logDataPoints(api: TuyaApi, log: Log, name: string, deviceId: string): Promise<void> {
+/** Countdown entries found in the thing model, kept for the next reading of the device list. A device without one is stored as undefined. */
+const modelCountdowns = new Map<string, SchemaEntry | undefined>();
+
+/** True for a device whose schema is very short and has no countdown, for example a pump with a timer. */
+function lacksCountdown(schema: SchemaEntry[]): boolean {
+  return schema.length > 0 && schema.length <= 2 && !schema.some(entry => entry.code.includes('countdown'));
+}
+
+/** Shows which data points Tuya reports for the device in the debug log and returns the countdown of the thing model, if there is one. */
+async function readModelCountdown(api: TuyaApi, log: Log, name: string, deviceId: string): Promise<SchemaEntry | undefined> {
   const id = encodeURIComponent(deviceId);
   const shadow = await api.get<unknown>(`/v2.0/cloud/thing/${id}/shadow/properties`);
   const reported = shadow.success ? describeShadow(shadow.result) : [];
@@ -207,6 +252,13 @@ async function logDataPoints(api: TuyaApi, log: Log, name: string, deviceId: str
   const model = await api.get<unknown>(`/v2.0/cloud/thing/${id}/model`);
   const modelled = model.success ? describeModel(model.result) : [];
   log.debug('%s: thing model: %s', name, modelled.length > 0 ? modelled.join('; ') : `none (${model.success ? 'empty' : `code ${model.code}: ${model.msg}`})`);
+  const found = model.success ? countdownFromModel(model.result) : undefined;
+  if (found) {
+    log.debug('%s: the countdown %s comes from the thing model of the device', name, found.code);
+  } else {
+    log.debug('%s: the thing model has no countdown that can be written', name);
+  }
+  return found;
 }
 
 async function listHomeIds(api: TuyaApi): Promise<string[]> {
@@ -241,12 +293,19 @@ export async function fetchDevices(api: TuyaApi, log: Log): Promise<DeviceList> 
         log.warn('Fetching the schema of %s failed (code %s): %s', raw.name, spec.code, spec.msg);
       }
       const status = raw.status && raw.status.length > 0 ? raw.status : await fetchStatusOf(api, raw.id);
-      const schema = spec.success ? buildSchema(spec.result) : [];
-      if (schema.length > 0 && schema.length <= 2 && !schema.some(entry => entry.code.includes('countdown')) && !diagnosed.has(raw.id)) {
-        diagnosed.add(raw.id);
-        await logDataPoints(api, log, raw.name, raw.id).catch((error: unknown) => {
-          log.debug('%s: the data points could not be listed: %s', raw.name, error instanceof Error ? error.message : String(error));
-        });
+      let schema = spec.success ? buildSchema(spec.result) : [];
+      if (lacksCountdown(schema)) {
+        if (!modelCountdowns.has(raw.id)) {
+          const found = await readModelCountdown(api, log, raw.name, raw.id).catch((error: unknown) => {
+            log.debug('%s: the thing model could not be read: %s', raw.name, error instanceof Error ? error.message : String(error));
+            return undefined;
+          });
+          modelCountdowns.set(raw.id, found);
+        }
+        const countdown = modelCountdowns.get(raw.id);
+        if (countdown) {
+          schema = [...schema, countdown].sort((a, b) => a.code.localeCompare(b.code));
+        }
       }
       devices.push({
         id: raw.id,

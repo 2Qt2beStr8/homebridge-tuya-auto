@@ -52,6 +52,23 @@ void test('countdownFor reads minutes and ignores other units and scaled values'
   assert.equal(countdownFor(scaled, 'switch'), undefined);
 });
 
+void test('countdownFor uses a single countdown for the single switch even if it is numbered differently', () => {
+  const single = [entry('switch', 'Boolean', 'rw', {}), entry('countdown_1', 'Integer', 'rw', { unit: 's', max: 86_400, scale: 0 })];
+  assert.deepEqual(countdownFor(single, 'switch'), { code: 'countdown_1', unitSeconds: 1, max: 86_400 });
+  const two = [
+    entry('switch', 'Boolean', 'rw', {}),
+    entry('countdown_1', 'Integer', 'rw', { unit: 's', max: 86_400, scale: 0 }),
+    entry('countdown_2', 'Integer', 'rw', { unit: 's', max: 86_400, scale: 0 }),
+  ];
+  assert.equal(countdownFor(two, 'switch'), undefined);
+  const several = [
+    entry('switch_1', 'Boolean', 'rw', {}),
+    entry('switch_2', 'Boolean', 'rw', {}),
+    entry('countdown', 'Integer', 'rw', { unit: 's', max: 86_400, scale: 0 }),
+  ];
+  assert.equal(countdownFor(several, 'switch_1'), undefined);
+});
+
 void test('countdownValue converts seconds and refuses what the device cannot count', () => {
   assert.equal(countdownValue({ code: 'countdown_1', unitSeconds: 1, max: 3600 }, 600), 600);
   assert.equal(countdownValue({ code: 'countdown_1', unitSeconds: 60, max: 1440 }, 601), 11);
