@@ -17,9 +17,10 @@ import type { MatterApi, MatterOutlet } from './matter.js';
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
 import { LOGIN_HINTS, TuyaApi } from './tuya/api.js';
 import type { Log } from './tuya/api.js';
-import { fetchDevices, fetchStatuses } from './tuya/devices.js';
+import { fetchDevices, fetchDpIds, fetchStatuses } from './tuya/devices.js';
 import type { DeviceState } from './tuya/devices.js';
-import { LocalLink, dpCodes, localKeyValid, overlayStatus, toStatus } from './tuya/local.js';
+import { Discovery } from './tuya/discovery.js';
+import { LocalLink, dpCodes, localKeyValid, measureIds, overlayStatus, resolveDpIds, toStatus } from './tuya/local.js';
 import type { LocalSetting } from './tuya/local.js';
 import { TuyaMqtt } from './tuya/mqtt.js';
 import type { MqttUpdate } from './tuya/mqtt.js';
@@ -29,6 +30,11 @@ import { wantsValve } from './valve.js';
 const DEFAULT_ENDPOINT = 'https://openapi.tuyaeu.com';
 const REFRESH_INTERVAL_MS = 120_000;
 const EXPOSED_KINDS: DeviceKind[] = ['outlet', 'switch', 'light', 'cover', 'climate-sensor', 'sensor'];
+/** How long the plugin waits until the device confirms a command that was sent locally. */
+const LOCAL_CONFIRM_MS = 4_000;
+const LOCAL_CONFIRM_STEP_MS = 100;
+const LOCAL_SWITCH_LIMIT = 2;
+const DISCOVERY_WARNING_MS = 60_000;
 
 export interface TuyaAutoConfig extends PlatformConfig {
   accessId?: string;
@@ -47,6 +53,8 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+const sleep = (ms: number): Promise<void> => new Promise<void>(resolve => setTimeout(resolve, ms));
+
 export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   public readonly Service: typeof Service;
   public readonly Characteristic: typeof Characteristic;
@@ -57,7 +65,12 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private readonly links = new Map<string, LocalLink>();
   private readonly localLatest = new Map<string, Map<string, DeviceStatus>>();
   private readonly localSkipped = new Set<string>();
+  private readonly localPending = new Set<string>();
+  private readonly localSwitchFailures = new Map<string, number>();
+  private readonly localSwitchOff = new Set<string>();
+  private readonly dpIds = new Map<string, Map<string, number>>();
   private readonly matter: MatterBridge;
+  private discovery: Discovery | undefined;
   private known = new Set<string>();
   private timer: NodeJS.Timeout | undefined;
   private mqtt: TuyaMqtt | undefined;
@@ -93,6 +106,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         clearInterval(this.timer);
       }
       this.mqtt?.stop();
+      this.discovery?.stop();
       for (const link of this.links.values()) {
         link.stop();
       }
@@ -263,7 +277,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
 
   private startLocal(devices: TuyaDevice[], log: Log): void {
     for (const device of devices) {
-      if (this.links.has(device.id) || this.localSkipped.has(device.id)) {
+      if (this.links.has(device.id) || this.localPending.has(device.id) || this.localSkipped.has(device.id)) {
         continue;
       }
       const wanted = normalizeName(device.name);
@@ -273,18 +287,112 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       if (!ip && !key) {
         continue;
       }
-      if (!ip || !key || !localKeyValid(key)) {
+      if (!key || !localKeyValid(key)) {
         this.localSkipped.add(device.id);
-        this.log.warn('%s: the local connection needs an IP address and a local key with 16 characters. The device stays on the cloud.', device.name);
+        this.log.warn('%s: the local connection needs a local key with 16 characters. The device stays on the cloud.', device.name);
         continue;
       }
-      const codes = dpCodes(device.schema.map(entryOf => entryOf.code));
-      const link = new LocalLink({ deviceId: device.id, name: device.name, ip, key }, log, dps => {
-        this.applyLocal(device.id, toStatus(dps, codes));
-      });
-      this.links.set(device.id, link);
-      link.start();
+      this.localPending.add(device.id);
+      if (ip) {
+        this.beginLink(device, ip, key, log);
+      } else {
+        this.findAndLink(device, key, log);
+      }
     }
+  }
+
+  /** Without an IP address in the settings: listen for the announcement of the device in the network. */
+  private findAndLink(device: TuyaDevice, key: string, log: Log): void {
+    if (!this.discovery) {
+      this.discovery = new Discovery(log);
+      this.discovery.start();
+    }
+    this.log.info('%s: no IP address in the settings. Looking for the device in the network.', device.name);
+    const hint = setTimeout(() => {
+      this.log.warn('%s: not found in the network yet. Is Homebridge in the same network as the device? You can enter the IP address of the device in the settings instead.', device.name);
+    }, DISCOVERY_WARNING_MS);
+    hint.unref();
+    this.discovery.watch(device.id, ip => {
+      clearTimeout(hint);
+      this.log.info('%s: found in the network at %s.', device.name, ip);
+      this.beginLink(device, ip, key, log);
+    });
+  }
+
+  /** Asks Tuya for the data point numbers of the device and opens the local connection. */
+  private beginLink(device: TuyaDevice, ip: string, key: string, log: Log): void {
+    const cloud = this.cloud;
+    const none = new Map<string, number>();
+    const lookup = cloud
+      ? fetchDpIds(cloud, device.id).catch((error: unknown) => {
+          log.debug('%s: the data point numbers could not be read: %s', device.name, describe(error));
+          return none;
+        })
+      : Promise.resolve(none);
+    lookup
+      .then(fromTuya => {
+        if (this.links.has(device.id)) {
+          return;
+        }
+        const names = device.schema.map(entry => entry.code);
+        if (fromTuya.size === 0) {
+          this.log.info('%s: Tuya did not tell the data point numbers. The usual numbers of outlets are used.', device.name);
+        }
+        const resolved = resolveDpIds(names, fromTuya);
+        this.dpIds.set(device.id, resolved);
+        const codes = dpCodes(names, fromTuya);
+        log.debug('%s: %d data point(s) known for the local connection', device.name, codes.size);
+        const link = new LocalLink({ deviceId: device.id, name: device.name, ip, key, measure: measureIds(resolved) }, log, dps => {
+          this.applyLocal(device.id, toStatus(dps, codes));
+        });
+        this.links.set(device.id, link);
+        this.localPending.delete(device.id);
+        link.start();
+      })
+      .catch((error: unknown) => {
+        this.localPending.delete(device.id);
+        this.log.warn('%s: the local connection could not be started: %s', device.name, describe(error));
+      });
+  }
+
+  /** Waits until the device reports the new value after a local command. */
+  private async confirmLocal(deviceId: string, code: string, value: string | number | boolean, since: number): Promise<boolean> {
+    const deadline = Date.now() + LOCAL_CONFIRM_MS;
+    while (Date.now() < deadline) {
+      const link = this.links.get(deviceId);
+      const seen = this.localLatest.get(deviceId)?.get(code)?.value;
+      if (link && link.dataAt > since && seen === value) {
+        return true;
+      }
+      await sleep(LOCAL_CONFIRM_STEP_MS);
+    }
+    return false;
+  }
+
+  /** Sends a command over the local connection. Returns false if the cloud has to be used. */
+  private async switchLocally(device: TuyaDevice, code: string, value: string | number | boolean): Promise<boolean> {
+    const link = this.links.get(device.id);
+    const id = this.dpIds.get(device.id)?.get(code);
+    if (!link?.connected || id === undefined || typeof value === 'string' || this.localSwitchOff.has(device.id)) {
+      return false;
+    }
+    const since = Date.now();
+    if (!link.setDps({ [String(id)]: value })) {
+      return false;
+    }
+    if (await this.confirmLocal(device.id, code, value, since)) {
+      this.localSwitchFailures.delete(device.id);
+      return true;
+    }
+    const failures = (this.localSwitchFailures.get(device.id) ?? 0) + 1;
+    this.localSwitchFailures.set(device.id, failures);
+    if (failures >= LOCAL_SWITCH_LIMIT) {
+      this.localSwitchOff.add(device.id);
+      this.log.warn('%s: the device did not confirm %d local commands. The cloud is used for switching until Homebridge restarts.', device.name, failures);
+    } else {
+      this.log.debug('%s: the device did not confirm the local command. The cloud is used for this one.', device.name);
+    }
+    return false;
   }
 
   /** Closes the local connection of devices that are no longer in the Tuya account. */
@@ -295,6 +403,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         link.stop();
         this.links.delete(id);
         this.localLatest.delete(id);
+        this.dpIds.delete(id);
       }
     }
   }
@@ -406,6 +515,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       accessory.context['deviceId'] = device.id;
       this.states.set(device.id, { online: device.online, status: device.status });
       const handler = new DeviceAccessory(this.api, cloud, log, accessory, device, result, valve);
+      handler.localCommand = (code, value) => this.switchLocally(device, code, value);
       handler.rename(device.name);
       this.handlers.set(device.id, handler);
     }

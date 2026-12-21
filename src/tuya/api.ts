@@ -115,7 +115,7 @@ export function safePath(path: string): string {
   if (path.startsWith(`${TOKEN_PATH}/`)) {
     return `${TOKEN_PATH}/***`;
   }
-  return path.replace(/\/(users|homes|devices)\/[^/?]+/g, '/$1/***');
+  return path.replace(/\/(users|homes|devices|thing)\/[^/?]+/g, '/$1/***');
 }
 
 const sleep = (ms: number): Promise<void> => new Promise<void>(resolve => setTimeout(resolve, ms));
