@@ -55,8 +55,9 @@ export function countdownFor(schema: SchemaEntry[], switchCode: string): Countdo
     return undefined;
   }
   const writable = schema.filter(item => item.code.startsWith('countdown') && item.type === 'Integer' && (item.mode === 'rw' || item.mode === 'wo'));
-  const singleSwitch = schema.filter(item => item.code.startsWith('switch')).length === 1;
-  const entry = writable.find(item => item.code === exact) ?? (singleSwitch && writable.length === 1 ? writable[0] : undefined);
+  const switches = schema.filter(item => item.code.startsWith('switch'));
+  const onlySwitch = switches.length === 1 && switches[0]?.code === switchCode;
+  const entry = writable.find(item => item.code === exact) ?? (onlySwitch && writable.length === 1 ? writable[0] : undefined);
   if (!entry || num(entry.property['scale'], 0) !== 0) {
     return undefined;
   }
