@@ -25,6 +25,8 @@ const CONNECT_TIMEOUT_MS = 5_000;
 const ANSWER_TIMEOUT_MS = 8_000;
 const MAX_PENDING_BYTES = 64 * 1024;
 const RETRY_MS = [5_000, 15_000, 30_000, 60_000];
+/** Three protocols, each with and without the command that asks the outlet to measure again. */
+const SEARCH_ROUNDS = 6;
 /** Current, power and voltage. Many outlets only measure them again when asked. */
 const MEASUREMENT_DPS = [18, 19, 20];
 const RESET_HINT = 'the device closed the connection. Check the local key and the IP address, and make sure no other app or program uses its local connection';
@@ -370,6 +372,14 @@ export function overlayStatus(base: DeviceStatus[], latest: Map<string, DeviceSt
   return [...merged.values()];
 }
 
+/** Describes when and how a connection ended, for the log. */
+export function describeEnd(connectedMs: number | undefined, sent: number, received: number): string {
+  if (connectedMs === undefined) {
+    return 'no connection was established';
+  }
+  return `the connection ended ${connectedMs} ms after it was established, ${sent} bytes sent, ${received} bytes received`;
+}
+
 export interface LocalOptions {
   deviceId: string;
   name: string;
@@ -397,6 +407,9 @@ export class LocalLink {
   private localNonce: Buffer | undefined;
   private session: Buffer | undefined;
   private reason: string | undefined;
+  private connectedAt: number | undefined;
+  private sentBytes = 0;
+  private receivedBytes = 0;
 
   constructor(
     private readonly options: LocalOptions,
@@ -435,6 +448,9 @@ export class LocalLink {
     this.answered = false;
     this.localNonce = undefined;
     this.session = undefined;
+    this.connectedAt = undefined;
+    this.sentBytes = 0;
+    this.receivedBytes = 0;
     socket.setNoDelay(true);
     socket.setKeepAlive(true, 10_000);
     socket.setTimeout(CONNECT_TIMEOUT_MS);
@@ -444,6 +460,7 @@ export class LocalLink {
     });
     socket.on('connect', () => {
       socket.setTimeout(0);
+      this.connectedAt = Date.now();
       if (this.version === '3.3') {
         this.startPolling();
       } else {
@@ -451,6 +468,7 @@ export class LocalLink {
       }
     });
     socket.on('data', (data: Buffer) => {
+      this.receivedBytes += data.length;
       this.receive(data);
     });
     socket.on('error', (error: Error) => {
@@ -501,6 +519,11 @@ export class LocalLink {
     this.socket?.destroy();
   }
 
+  private write(socket: net.Socket, data: Buffer): void {
+    this.sentBytes += data.length;
+    socket.write(data);
+  }
+
   /** Packs a message in the format of the protocol in use. */
   private pack(cmd: number, data: Buffer, key: Buffer): Buffer {
     this.seq += 1;
@@ -514,14 +537,14 @@ export class LocalLink {
   }
 
   private send(socket: net.Socket, cmd: number, body: object): void {
-    socket.write(this.pack(cmd, Buffer.from(JSON.stringify(body), 'utf8'), this.session ?? this.key));
+    this.write(socket, this.pack(cmd, Buffer.from(JSON.stringify(body), 'utf8'), this.session ?? this.key));
   }
 
   /** Protocols 3.4 and 3.5, step 1: send a random number to the device. */
   private negotiate(socket: net.Socket): void {
     const nonce = crypto.randomBytes(NONCE_BYTES);
     this.localNonce = nonce;
-    socket.write(this.pack(CMD_SESS_KEY_START, nonce, this.key));
+    this.write(socket, this.pack(CMD_SESS_KEY_START, nonce, this.key));
     this.armAnswer();
   }
 
@@ -553,7 +576,7 @@ export class LocalLink {
       this.fail('the handshake was rejected. Wrong local key');
       return;
     }
-    socket.write(this.pack(CMD_SESS_KEY_FINISH, hmac(this.key, remoteNonce), this.key));
+    this.write(socket, this.pack(CMD_SESS_KEY_FINISH, hmac(this.key, remoteNonce), this.key));
     this.session = this.version === '3.5' ? sessionKey35(this.key, localNonce, remoteNonce) : sessionKey(this.key, localNonce, remoteNonce);
     this.startPolling();
   }
@@ -703,8 +726,9 @@ export class LocalLink {
     }
     this.failures += 1;
     const tried = this.version;
+    const searching = !this.everAnswered;
     // A device that never answered may need another way of querying or a newer protocol. Try all six combinations in turn.
-    if (!this.everAnswered) {
+    if (searching) {
       if (this.plain) {
         this.plain = false;
         this.version = this.version === '3.3' ? '3.4' : this.version === '3.4' ? '3.5' : '3.3';
@@ -713,13 +737,22 @@ export class LocalLink {
       }
     }
     const raw = this.reason ?? 'connection closed';
-    const reason = raw.includes('ECONNRESET') ? `${raw}, ${RESET_HINT}` : raw;
+    const base = raw.includes('ECONNRESET') ? `${raw}, ${RESET_HINT}` : raw;
+    const connectedMs = this.connectedAt === undefined ? undefined : Date.now() - this.connectedAt;
+    const reason = `${base}; ${describeEnd(connectedMs, this.sentBytes, this.receivedBytes)}`;
     this.reason = undefined;
-    const message = '%s: local connection to %s failed (%s; protocol %s). The cloud is used meanwhile. Trying again.';
-    if (this.failures === 1) {
-      this.log.warn(message, this.options.name, this.options.ip, reason, tried);
+    const name = this.options.name;
+    const ip = this.options.ip;
+    if (searching && this.failures === 1) {
+      this.log.info('%s: no local answer from %s yet (%s). Other protocols are tried now. This can take a few minutes.', name, ip, reason);
+    }
+    const failedMessage = '%s: local connection to %s failed (%s; protocol %s). The cloud is used meanwhile. Trying again.';
+    if (searching && this.failures === SEARCH_ROUNDS) {
+      this.log.warn('%s: local connection to %s failed with protocols 3.3, 3.4 and 3.5 (last attempt: %s). The cloud is used meanwhile. Trying again.', name, ip, reason);
+    } else if (!searching && this.failures === 1) {
+      this.log.warn(failedMessage, name, ip, reason, tried);
     } else {
-      this.log.debug(message, this.options.name, this.options.ip, reason, tried);
+      this.log.debug(failedMessage, name, ip, reason, tried);
     }
     const delay = RETRY_MS[Math.min(this.failures, RETRY_MS.length) - 1] ?? 60_000;
     this.retryTimer = setTimeout(() => {
