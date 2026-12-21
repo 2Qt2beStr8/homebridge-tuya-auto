@@ -429,7 +429,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   }
 
   /** The duration in the Home app starts at one minute and ends where the device ends, for example at 30 minutes for a pump with a Duration of 1800 seconds. */
-  private limitDuration(accessory: PlatformAccessory, device: TuyaDevice): void {
+  private limitDuration(accessory: PlatformAccessory, device: TuyaDevice, log: Log): void {
     for (const service of accessory.services) {
       if (service.UUID !== this.Service.Valve.UUID || service.subtype === undefined) {
         continue;
@@ -438,7 +438,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       const deviceMax = countdown ? countdown.max * countdown.unitSeconds : VALVE_MAX_SECONDS;
       const maxValue = Math.max(VALVE_MIN_SECONDS, Math.min(VALVE_MAX_SECONDS, deviceMax));
       service.getCharacteristic(this.Characteristic.SetDuration).setProps({ minValue: VALVE_MIN_SECONDS, maxValue, minStep: VALVE_MIN_SECONDS });
-      this.log.debug('%s: the duration in the Home app is %d to %d seconds.', device.name, VALVE_MIN_SECONDS, maxValue);
+      log.debug('%s: the duration in the Home app is %d to %d seconds.', device.name, VALVE_MIN_SECONDS, maxValue);
     }
   }
 
@@ -582,7 +582,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       handler.localCommand = (code, value) => this.valveCommand(device, code, value);
       handler.rename(device.name);
       if (valve) {
-        this.limitDuration(accessory, device);
+        this.limitDuration(accessory, device, log);
       }
       this.handlers.set(device.id, handler);
     }

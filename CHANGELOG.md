@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.2.0-beta.17
+
+- Debug log: the line that names the duration range of a valve for the Home app (for example `the duration in the Home app is 60 to 1800 seconds`) was only written to the Homebridge debug log in beta.16. It now appears in the plugin debug log, together with the other `[debug]` lines.
+- No other changes. The Home app still lists durations from five minutes in steps of five minutes, because Apple decides which durations it offers.
+
 ## 1.2.0-beta.16
 
 - Irrigation valve: the duration in the Home app now starts at one minute and goes in steps of one minute. Before, the plugin allowed any value from 0 to 3600 seconds, and the Home app only offered durations from five minutes.
