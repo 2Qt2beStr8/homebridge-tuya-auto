@@ -491,6 +491,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         const outlet = this.matter.create(cloud, log, device, result);
         if (outlet) {
           outlet.localActive = (): boolean => this.links.get(device.id)?.connected === true;
+          outlet.localCommand = (code, value) => this.switchLocally(device, code, value);
           if (place.carriedOver) {
             this.warnCarriedOver(device, devices);
           }
