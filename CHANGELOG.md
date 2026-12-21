@@ -2,10 +2,19 @@
 
 All notable changes to this project are documented in this file.
 
-## 1.2.0-beta.21
+## 1.2.0
 
-- Plugin settings page: the descriptions are shorter, and several fields show an example value, for example the Access ID, the app account, the device name, the local IP address and the local key. The header links to the setup guide in the README.
-- The names, titles and order of the settings are unchanged, so existing settings keep working. No code changes.
+Changes since 1.1.0. The code is the same as in 1.2.0-beta.20.
+
+- Optional local connection for single devices (`localIp` and `localKey` under Single devices). The plugin reads the data points of a device directly in your network, with local protocols 3.3, 3.4 and 3.5. The IP address is optional: without it, the plugin finds the device by the announcements that Tuya devices send in the network. The plugin asks Tuya for the data point numbers of the device instead of using fixed numbers.
+- Local switching: a device with a working local connection is also switched over the local network, for switches, outlets, lights, valves, number values such as brightness and outlets shown through Matter. If the device does not report the new value within 4 seconds, the command goes through the Tuya cloud. An outlet that the Tuya cloud reports as offline can still be switched while its local connection works.
+- Irrigation valve with timer. A device with an on/off switch can be shown as a valve in HomeKit (Shown as: Irrigation valve with timer). The Home app offers a duration, shows the remaining time, and the plugin switches the device off when the time is over. Water valves and irrigators are shown as valves without a setting. The timer continues after a restart of Homebridge.
+- Pumps with a run time data point `Duration` are supported, for example the pump `WiFi Timing Bewässerungspumpe`. The plugin writes `Duration` before it switches the pump on, so the pump runs as long as the valve duration in the Home app, at most 1800 seconds for this pump. For devices with a countdown such as `countdown_1`, the plugin sets the countdown as well.
+- Irrigation valve: the same switch command that the Home app sends several times in a row is carried out once. The duration in the Home app starts at one minute and follows the longest run time of the device. Apple decides which durations the Home app lists.
+- New setting `experimentalDevices` (Experimental device types), off by default. It shows fans, thermostats and air conditioners, humidifiers and dehumidifiers, air purifiers, garage doors with a door contact and air quality sensors. These types are built from the Tuya documentation and have not been tested on real devices.
+- Outlets shown through Matter: after an outlet is switched on, power and current are shown as unknown until Tuya or the local connection reports a new value. While an outlet is switched off, they are 0.
+- Debug log: more details about the data points and the thing model of devices with a very short schema, about the local connection, and about the duration range of valves.
+- README: sections about the local connection, how to get the local key and the local IP address, and known limitations.
 
 ## 1.2.0-beta.20
 
