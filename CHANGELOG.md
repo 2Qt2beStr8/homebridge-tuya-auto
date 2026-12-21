@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.1.1-beta.2
+
+- Outlets shown through Matter: after an outlet is switched on, power and current are now shown as unknown until Tuya reports a new value. Before, the Home app could keep showing 0 W from the time the outlet was off, or an old value. While an outlet is switched off, power and current are still 0. Voltage is not affected.
+- A value counts as new when it differs from the value that was stored at switch-on. If the real reading equals the old one, for example 0 W, it stays unknown until it changes.
+- The debug log says when power and current wait for a new value.
+- Many Tuya outlets still report power and current only from time to time. This is a limit of the outlet, see the README.
+
 ## 1.1.1-beta.1
 
 - README: added that Tuya support has confirmed that the API only returns data the device has already reported to the cloud, that there is no API that does the same as opening the device panel in the app, and that the reporting frequency is set by the device manufacturer. This explains why power, voltage and current of many outlets are delayed. The plugin cannot change this.
