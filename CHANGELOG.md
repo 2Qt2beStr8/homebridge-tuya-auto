@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.2.0-beta.7
+
+- Local connection: new support for protocol 3.5. These devices use a different packet format with AES-GCM encryption and a handshake with a session key, like protocol 3.4. Devices with protocol 3.3 or 3.4 are not affected.
+- A device that has never answered is now tried in six ways in turn: protocol 3.3, 3.4 and 3.5, each with and without the command that asks the outlet to measure again. As soon as one way works, the plugin keeps it. The log says `protocol 3.5` when it is in use.
+- The message for an answer that cannot be read no longer claims that the device uses protocol 3.4 or 3.5.
+- Covered by new tests.
+
 ## 1.2.0-beta.6
 
 - Local connection: new support for protocol 3.4. These devices need a handshake with a session key and sign their messages with HMAC-SHA256. Devices that answer with protocol 3.3 are not affected.
