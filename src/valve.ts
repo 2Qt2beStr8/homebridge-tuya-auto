@@ -41,7 +41,7 @@ export interface Countdown {
   max: number;
 }
 
-function number(value: unknown, fallback: number): number {
+function num(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
 
@@ -52,10 +52,11 @@ export function countdownFor(schema: SchemaEntry[], switchCode: string): Countdo
     return undefined;
   }
   const entry = schema.find(item => item.code === code && item.type === 'Integer' && (item.mode === 'rw' || item.mode === 'wo'));
-  if (!entry || number(entry.property['scale'], 0) !== 0) {
+  if (!entry || num(entry.property['scale'], 0) !== 0) {
     return undefined;
   }
-  const unit = typeof entry.property['unit'] === 'string' ? entry.property['unit'].toLowerCase() : 's';
+  const rawUnit = entry.property['unit'];
+  const unit = typeof rawUnit === 'string' ? rawUnit.toLowerCase() : 's';
   let unitSeconds: number | undefined;
   if (unit === 's' || unit === '') {
     unitSeconds = 1;
@@ -65,7 +66,7 @@ export function countdownFor(schema: SchemaEntry[], switchCode: string): Countdo
   if (unitSeconds === undefined) {
     return undefined;
   }
-  return { code, unitSeconds, max: number(entry.property['max'], 86_400) };
+  return { code, unitSeconds, max: num(entry.property['max'], 86_400) };
 }
 
 /** Value for the countdown, or undefined if the device cannot count that long. */

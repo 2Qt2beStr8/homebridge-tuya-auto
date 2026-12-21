@@ -6,7 +6,17 @@ import type { Log, TuyaApi } from '../tuya/api.js';
 import { sendCommands } from '../tuya/devices.js';
 import type { DeviceState } from '../tuya/devices.js';
 import type { DeviceStatus, SchemaEntry, TuyaDevice } from '../tuya/types.js';
-import { VALVE_GRACE_MS, VALVE_OFF_ATTEMPTS, VALVE_RETRY_MS, clampDuration, countdownFor, countdownValue, remainingSeconds, VALVE_DEFAULT_SECONDS, VALVE_MAX_SECONDS } from '../valve.js';
+import {
+  VALVE_DEFAULT_SECONDS,
+  VALVE_GRACE_MS,
+  VALVE_MAX_SECONDS,
+  VALVE_OFF_ATTEMPTS,
+  VALVE_RETRY_MS,
+  clampDuration,
+  countdownFor,
+  countdownValue,
+  remainingSeconds,
+} from '../valve.js';
 
 type Value = string | number | boolean;
 type Of<K extends Capability['kind']> = Extract<Capability, { kind: K }>;

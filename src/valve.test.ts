@@ -28,7 +28,8 @@ void test('remainingSeconds rounds up and never goes below 0', () => {
   assert.equal(remainingSeconds(undefined, 1000), 0);
   assert.equal(remainingSeconds(11_500, 1000), 11);
   assert.equal(remainingSeconds(1000, 5000), 0);
-  assert.equal(remainingSeconds(1_000_000, 0), 3600);
+  assert.equal(remainingSeconds(1_000_000, 0), 1000);
+  assert.equal(remainingSeconds(10_000_000, 0), 3600);
 });
 
 void test('countdownFor finds the countdown that belongs to the switch', () => {
