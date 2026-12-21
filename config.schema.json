@@ -73,7 +73,7 @@
       "devices": {
         "title": "Single devices",
         "type": "array",
-        "description": "Choose how a single outlet is shown. An entry here overrides the setting above for that outlet.",
+        "description": "Choose how a single outlet is shown, and optionally read it over the local network. An entry here overrides the setting above for that outlet.",
         "items": {
           "type": "object",
           "properties": {
@@ -90,9 +90,20 @@
                 { "title": "HomeKit", "enum": ["homekit"] },
                 { "title": "Matter (outlets only)", "enum": ["matter"] }
               ]
+            },
+            "localIp": {
+              "title": "Local IP address (optional)",
+              "type": "string",
+              "description": "IP address of the device in your network. Reserve it in your router. Together with the local key, power, voltage and current are read directly from the device (protocol 3.3). Switching still goes through the Tuya Cloud."
+            },
+            "localKey": {
+              "title": "Local key (optional)",
+              "type": "string",
+              "description": "The 16-character local key of the device. Never post it publicly.",
+              "x-schema-form": { "type": "password" }
             }
           },
-          "required": ["name", "shownThrough"]
+          "required": ["name"]
         }
       },
       "debug": {
@@ -119,8 +130,8 @@
     },
     {
       "type": "fieldset",
-      "title": "Matter for outlets (experimental)",
-      "description": "Optional. Matter shows power, voltage and current of outlets in the Apple Home app. Everything else stays in HomeKit.",
+      "title": "Matter and local connection (experimental)",
+      "description": "Optional. Matter shows power, voltage and current of outlets in the Apple Home app. The local connection reads these values directly from a device in your network. Everything else stays in HomeKit.",
       "expandable": true,
       "expanded": false,
       "items": [
@@ -129,7 +140,7 @@
           "key": "devices",
           "type": "array",
           "buttonText": "Add device",
-          "items": ["devices[].name", "devices[].shownThrough"]
+          "items": ["devices[].name", "devices[].shownThrough", "devices[].localIp", "devices[].localKey"]
         }
       ]
     },

@@ -8,7 +8,7 @@ import type {
   Service,
 } from 'homebridge';
 import { DeviceAccessory } from './accessories/device-accessory.js';
-import { carryOverMessage, checkSettings, placeOutlets, unmatchedMatterEntries } from './device-settings.js';
+import { carryOverMessage, checkSettings, normalizeName, placeOutlets, unmatchedMatterEntries } from './device-settings.js';
 import type { DeviceSetting, Placement } from './device-settings.js';
 import { classify, summarize } from './engine/classify.js';
 import type { DeviceKind } from './engine/classify.js';
@@ -19,9 +19,11 @@ import { LOGIN_HINTS, TuyaApi } from './tuya/api.js';
 import type { Log } from './tuya/api.js';
 import { fetchDevices, fetchStatuses } from './tuya/devices.js';
 import type { DeviceState } from './tuya/devices.js';
+import { LocalLink, dpCodes, localKeyValid, overlayStatus, toStatus } from './tuya/local.js';
+import type { LocalSetting } from './tuya/local.js';
 import { TuyaMqtt } from './tuya/mqtt.js';
 import type { MqttUpdate } from './tuya/mqtt.js';
-import type { TuyaDevice } from './tuya/types.js';
+import type { DeviceStatus, TuyaDevice } from './tuya/types.js';
 
 const DEFAULT_ENDPOINT = 'https://openapi.tuyaeu.com';
 const REFRESH_INTERVAL_MS = 120_000;
@@ -36,7 +38,7 @@ export interface TuyaAutoConfig extends PlatformConfig {
   password?: string;
   appSchema?: 'smartlife' | 'tuyaSmart';
   matter?: boolean;
-  devices?: DeviceSetting[];
+  devices?: (DeviceSetting & LocalSetting)[];
   debug?: boolean;
 }
 
@@ -51,6 +53,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private readonly handlers = new Map<string, DeviceAccessory>();
   private readonly states = new Map<string, DeviceState>();
   private readonly carriedOver = new Set<string>();
+  private readonly links = new Map<string, LocalLink>();
+  private readonly localLatest = new Map<string, Map<string, DeviceStatus>>();
+  private readonly localSkipped = new Set<string>();
   private readonly matter: MatterBridge;
   private known = new Set<string>();
   private timer: NodeJS.Timeout | undefined;
@@ -87,6 +92,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         clearInterval(this.timer);
       }
       this.mqtt?.stop();
+      for (const link of this.links.values()) {
+        link.stop();
+      }
       this.log.debug('Shutting down.');
     });
   }
@@ -211,20 +219,71 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       this.applyRename(update);
       return;
     }
-    const handler = this.handlers.get(update.deviceId);
-    const outlet = this.matter.get(update.deviceId);
-    const previous = this.states.get(update.deviceId);
+    this.applyStatus(update.deviceId, update.status, update.online);
+  }
+
+  private applyStatus(deviceId: string, status: DeviceStatus[] | undefined, online: boolean | undefined): void {
+    const handler = this.handlers.get(deviceId);
+    const outlet = this.matter.get(deviceId);
+    const previous = this.states.get(deviceId);
     if ((!handler && !outlet) || !previous) {
       return;
     }
     const merged = new Map(previous.status.map(item => [item.code, item]));
-    for (const item of update.status ?? []) {
+    for (const item of status ?? []) {
       merged.set(item.code, item);
     }
-    const state: DeviceState = { online: update.online ?? previous.online, status: [...merged.values()] };
-    this.states.set(update.deviceId, state);
+    const state: DeviceState = { online: online ?? previous.online, status: [...merged.values()] };
+    this.states.set(deviceId, state);
     handler?.update(state);
     this.pushMatter(outlet, state);
+  }
+
+  private applyLocal(deviceId: string, incoming: DeviceStatus[]): void {
+    const latest = this.localLatest.get(deviceId) ?? new Map<string, DeviceStatus>();
+    const changed = incoming.filter(item => latest.get(item.code)?.value !== item.value);
+    if (changed.length === 0) {
+      return;
+    }
+    for (const item of incoming) {
+      latest.set(item.code, item);
+    }
+    this.localLatest.set(deviceId, latest);
+    this.applyStatus(deviceId, changed, undefined);
+  }
+
+  private withLocal(deviceId: string, state: DeviceState): DeviceState {
+    const latest = this.localLatest.get(deviceId);
+    if (!latest || this.links.get(deviceId)?.connected !== true) {
+      return state;
+    }
+    return { ...state, status: overlayStatus(state.status, latest) };
+  }
+
+  private startLocal(devices: TuyaDevice[], log: Log): void {
+    for (const device of devices) {
+      if (this.links.has(device.id) || this.localSkipped.has(device.id)) {
+        continue;
+      }
+      const wanted = normalizeName(device.name);
+      const entry = (this.config.devices ?? []).find(item => typeof item.name === 'string' && normalizeName(item.name) === wanted);
+      const ip = entry?.localIp?.trim();
+      const key = entry?.localKey?.trim();
+      if (!ip && !key) {
+        continue;
+      }
+      if (!ip || !key || !localKeyValid(key)) {
+        this.localSkipped.add(device.id);
+        this.log.warn('%s: the local connection needs an IP address and a local key with 16 characters. The device stays on the cloud.', device.name);
+        continue;
+      }
+      const codes = dpCodes(device.schema.map(entryOf => entryOf.code));
+      const link = new LocalLink({ deviceId: device.id, name: device.name, ip, key }, log, dps => {
+        this.applyLocal(device.id, toStatus(dps, codes));
+      });
+      this.links.set(device.id, link);
+      link.start();
+    }
   }
 
   private applyRename(update: MqttUpdate): void {
@@ -336,6 +395,8 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       this.handlers.set(device.id, handler);
     }
 
+    this.startLocal(devices, log);
+
     if (added.length > 0) {
       this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, added);
     }
@@ -390,10 +451,11 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         const { devices } = await fetchDevices(cloud, log);
         this.sync(cloud, log, devices);
       }
-      for (const [id, state] of states) {
+      for (const [id, cloudState] of states) {
         const handler = this.handlers.get(id);
         const outlet = this.matter.get(id);
         if (handler || outlet) {
+          const state = this.withLocal(id, cloudState);
           this.states.set(id, state);
           if (state.name !== undefined) {
             handler?.rename(state.name);
