@@ -6,7 +6,7 @@
 
 [Homebridge](https://homebridge.io) dynamic platform plugin for smart devices that work with the Tuya cloud (for example in the Smart Life or Tuya Smart app). The plugin reads the device schema from the cloud and works out by itself what each device can do, so no per-device overrides are needed.
 
-Outlets, switches and temperature/humidity sensors are tested on real devices. Lights, curtains and the alarm sensors are built from the Tuya documentation and have not been tested on real devices yet. If something does not work, please [open an issue](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new/choose).
+Outlets, switches and temperature/humidity sensors are tested on real devices. Lights, curtains, the alarm sensors, fans, thermostats and air conditioners, humidifiers and dehumidifiers, air purifiers, garage doors and air quality sensors are built from the Tuya documentation and have not been tested on real devices yet. If something does not work, please [open an issue](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new/choose).
 
 ## Installation
 
@@ -20,7 +20,7 @@ Early test versions were published as `homebridge-tuya-auto` without the scope. 
 
 ## How it works
 
-- Devices are detected by their DP codes and schema, not by the Tuya category. For example `temp_current` and `va_temperature` are both recognised as a temperature sensor.
+- Devices are detected by their DP codes and schema, not by the Tuya category. For example `temp_current` and `va_temperature` are both recognised as a temperature sensor. A few types also use the category, because their data points alone are not enough: garage doors (`ckmkzq`), air purifiers (`kj`) and dehumidifiers (`cs`).
 - Value scaling (for example tenths of a degree) is read from the device schema, so no `onGet` snippets are needed.
 - Codes the plugin does not know yet are listed once in the log with `debug` enabled, so support for new devices can be added quickly.
 - Live updates arrive through the Tuya message service (MQTT). The plugin also polls every two minutes as a fallback.
@@ -38,8 +38,28 @@ Early test versions were published as `homebridge-tuya-auto` without the scope. 
 | Curtains and blinds | Window covering | Position control or open/close. Untested. |
 | Temperature and humidity sensors | Temperature and humidity sensor | Battery level or state is exposed as a battery service. |
 | Door/window contact, motion, water leak, smoke sensors | Matching HomeKit sensor | Untested. |
+| Fans | Fan | On/off, speed (percent or steps) and swing. Untested. |
+| Thermostats, heaters, air conditioners | Thermostat | Target temperature, and the mode (heat, cool, auto) when the device offers it. Untested. |
+| Humidifiers and dehumidifiers | Humidifier/Dehumidifier | On/off and target humidity. Untested. |
+| Air purifiers | Air purifier | On/off, speed and auto mode. Untested. |
+| Garage doors | Garage door opener | State from the door contact. Untested. |
+| Air quality sensors | Air quality, carbon dioxide and carbon monoxide sensor | PM2.5, CO2 and CO. Untested. |
 
 Devices that are not supported yet are listed in the log with their type. Please open an issue and include the log lines of the device.
+
+## Fans, climate and air devices
+
+These types are detected from the data points of the device. They only apply to a device that would otherwise be shown as a plain switch or not at all. Outlets, lights, curtains, sensors and valves are not affected.
+
+- Thermostats and air conditioners have the data point `temp_set` for the target temperature. The range and the step come from the device. If the device has a `mode` with values such as `hot`, `cold` or `auto`, the Home app offers heating, cooling and auto.
+- Humidifiers and dehumidifiers have `humidity_set` or `dehumidify_set_value` for the target humidity. A device in the Tuya category `cs`, or one with `dehumidify_set_value`, is shown as a dehumidifier.
+- Fans have a speed in percent (`fan_speed_percent` or a numeric `fan_speed`) or in steps (an enum such as `fan_speed`). Swing is offered if the device has `switch_horizontal` or `switch_vertical`.
+- Air purifiers are devices in the Tuya category `kj`. The Home app offers speed and, if the device has a `mode` with the value `auto`, auto mode.
+- Garage doors are devices in the Tuya category `ckmkzq`. The plugin sends the switch command to open or close. If the device has `doorcontact_state`, it is used as the state of the door. Without a contact sensor the plugin assumes the state from the last command and cannot know if someone moved the door by hand.
+- Air quality: `pm25_value` (with an air quality level from the PM2.5 value), `co2_value` and `co_value` are shown as sensors. The CO2 alert is at 1500 ppm and the CO alert at 50 ppm.
+- A device that was shown as a plain switch before and is now recognised as one of these types replaces the switch in the Home app, so rooms and automations of the device have to be set up again.
+- Commands go through the local connection first, if the device has one, and through the Tuya cloud otherwise.
+- Not supported: door locks, cameras, infrared remote controls and Tuya scenes.
 
 ## Irrigation valves and pumps
 
@@ -202,6 +222,7 @@ When you [report an issue](https://github.com/2Qt2beStr8/homebridge-tuya-auto/is
 - When you rename a device in the Tuya app, Homebridge shows the new name, but the Apple Home app keeps the name it has stored. Rename the accessory in the Home app once.
 - Single devices are found by their name. If you rename a device in the Tuya app, change its entry too, including `localIp` and `localKey`. Spaces count: `Backup NAS` and `BackupNAS` are different names.
 - Local switching is new and has been checked against simulated devices only. If a device does not confirm a local command, the plugin falls back to the cloud, so a command is not lost, but it can take a few seconds longer.
+- Fans, thermostats, air conditioners, humidifiers, air purifiers, garage doors and air quality sensors are built from the Tuya documentation and have not been tested on real devices. Some devices use data points that differ from the standard ones and may not be recognised.
 
 ## Disclaimer
 
