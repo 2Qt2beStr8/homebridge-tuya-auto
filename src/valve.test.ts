@@ -69,6 +69,13 @@ void test('countdownFor uses a single countdown for the single switch even if it
   assert.equal(countdownFor(several, 'switch_1'), undefined);
 });
 
+void test('countdownFor accepts the run time Duration of a pump', () => {
+  const pump = [entry('switch', 'Boolean', 'rw', {}), entry('Duration', 'Integer', 'rw', { unit: 's', max: 1800, scale: 0 })];
+  assert.deepEqual(countdownFor(pump, 'switch'), { code: 'Duration', unitSeconds: 1, max: 1800 });
+  const readOnly = [entry('switch', 'Boolean', 'rw', {}), entry('Duration', 'Integer', 'ro', { unit: 's', max: 1800, scale: 0 })];
+  assert.equal(countdownFor(readOnly, 'switch'), undefined);
+});
+
 void test('countdownValue converts seconds and refuses what the device cannot count', () => {
   assert.equal(countdownValue({ code: 'countdown_1', unitSeconds: 1, max: 3600 }, 600), 600);
   assert.equal(countdownValue({ code: 'countdown_1', unitSeconds: 60, max: 1440 }, 601), 11);

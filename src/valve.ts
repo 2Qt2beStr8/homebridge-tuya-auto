@@ -45,16 +45,22 @@ function num(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
 
+/** A countdown, or the run time of a pump that is called Duration. */
+function isCountdownCode(code: string): boolean {
+  return code.startsWith('countdown') || code.toLowerCase() === 'duration';
+}
+
 /**
  * The countdown of the device that belongs to a switch, for example countdown_1 for switch_1. It switches the device off by itself.
  * A device with a single switch and a single countdown is matched even if the countdown is not numbered like the switch.
+ * The same holds for a run time called Duration. It is a preset that the device uses at the next start.
  */
 export function countdownFor(schema: SchemaEntry[], switchCode: string): Countdown | undefined {
   const exact = switchCode.replace('switch', 'countdown');
   if (exact === switchCode) {
     return undefined;
   }
-  const writable = schema.filter(item => item.code.startsWith('countdown') && item.type === 'Integer' && (item.mode === 'rw' || item.mode === 'wo'));
+  const writable = schema.filter(item => isCountdownCode(item.code) && item.type === 'Integer' && (item.mode === 'rw' || item.mode === 'wo'));
   const switches = schema.filter(item => item.code.startsWith('switch'));
   const onlySwitch = switches.length === 1 && switches[0]?.code === switchCode;
   const entry = writable.find(item => item.code === exact) ?? (onlySwitch && writable.length === 1 ? writable[0] : undefined);
