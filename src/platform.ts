@@ -27,7 +27,7 @@ import type { LocalSetting } from './tuya/local.js';
 import { TuyaMqtt } from './tuya/mqtt.js';
 import type { MqttUpdate } from './tuya/mqtt.js';
 import type { DeviceStatus, TuyaDevice } from './tuya/types.js';
-import { VALVE_DEFAULT_SECONDS, VALVE_MAX_SECONDS, VALVE_MIN_SECONDS, clampDuration, countdownFor, countdownValue, wantsValve } from './valve.js';
+import { VALVE_DEFAULT_SECONDS, VALVE_MAX_SECONDS, VALVE_MIN_SECONDS, clampDuration, countdownFor, countdownValue, wantsValve, withoutPresetRunTime } from './valve.js';
 
 const DEFAULT_ENDPOINT = 'https://openapi.tuyaeu.com';
 const REFRESH_INTERVAL_MS = 120_000;
@@ -576,9 +576,10 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       }
       accessory.context['deviceId'] = device.id;
       this.states.set(device.id, { online: device.online, status: device.status });
+      const accessoryDevice = valve ? { ...device, schema: withoutPresetRunTime(device.schema) } : device;
       const handler = extra
         ? new ExtraAccessory(this.api, cloud, log, accessory, device, extra)
-        : new DeviceAccessory(this.api, cloud, log, accessory, device, result, valve);
+        : new DeviceAccessory(this.api, cloud, log, accessory, accessoryDevice, result, valve);
       handler.localCommand = (code, value) => this.valveCommand(device, code, value);
       handler.rename(device.name);
       if (valve) {

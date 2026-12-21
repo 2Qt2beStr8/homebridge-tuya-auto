@@ -53,6 +53,14 @@ function isCountdownCode(code: string): boolean {
 }
 
 /**
+ * The schema without the run time that is called Duration. The plugin writes that run time before it switches the device on,
+ * so the valve must not write it a second time as a countdown afterwards. The device does not accept it that way.
+ */
+export function withoutPresetRunTime<T extends { code: string }>(schema: T[]): T[] {
+  return schema.filter(item => item.code.toLowerCase() !== 'duration');
+}
+
+/**
  * The countdown of the device that belongs to a switch, for example countdown_1 for switch_1. It switches the device off by itself.
  * A device with a single switch and a single countdown is matched even if the countdown is not numbered like the switch.
  * The same holds for a run time called Duration. It is a preset that the device uses at the next start.

@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.2.0-beta.18
+
+- Irrigation valve: after switching on, the plugin no longer tries to write the run time `Duration` a second time. The plugin writes `Duration` before it switches the pump on, and that works. The second write went through the commands interface of Tuya, which the pump does not accept, so every start logged `code 2008, command or value not support` in the debug log. The message is gone. A countdown such as `countdown_1` is still written after switching on, as before.
+- Covered by new tests.
+
 ## 1.2.0-beta.17
 
 - Debug log: the line that names the duration range of a valve for the Home app (for example `the duration in the Home app is 60 to 1800 seconds`) was only written to the Homebridge debug log in beta.16. It now appears in the plugin debug log, together with the other `[debug]` lines.
