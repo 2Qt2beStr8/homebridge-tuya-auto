@@ -5,6 +5,8 @@ import type { DeviceStatus } from './types.js';
 
 const PREFIX = 0x000055aa;
 const SUFFIX = 0x0000aa55;
+const PREFIX_35 = 0x00006699;
+const SUFFIX_35 = 0x00009966;
 const CMD_SESS_KEY_START = 0x03;
 const CMD_SESS_KEY_RESPONSE = 0x04;
 const CMD_SESS_KEY_FINISH = 0x05;
@@ -14,6 +16,9 @@ const CMD_UPDATE_DPS = 0x12;
 const CMD_DP_QUERY_NEW = 0x10;
 const HMAC_BYTES = 32;
 const NONCE_BYTES = 16;
+const IV_BYTES = 12;
+const GCM_TAG_BYTES = 16;
+const HEADER_35_BYTES = 18;
 const PORT = 6668;
 const POLL_MS = 5_000;
 const CONNECT_TIMEOUT_MS = 5_000;
@@ -25,7 +30,7 @@ const MEASUREMENT_DPS = [18, 19, 20];
 const RESET_HINT = 'the device closed the connection. Check the local key and the IP address, and make sure no other app or program uses its local connection';
 
 /** Local protocol versions that the plugin can speak. */
-export type LocalProtocol = '3.3' | '3.4';
+export type LocalProtocol = '3.3' | '3.4' | '3.5';
 
 /** Local settings of an entry under Single devices. */
 export interface LocalSetting {
@@ -94,13 +99,23 @@ export function hmac(key: Buffer, data: Buffer): Buffer {
   return crypto.createHmac('sha256', key).update(data).digest();
 }
 
-/** Protocol 3.4: the key of one connection is made from both nonces and the local key. */
-export function sessionKey(localKey: Buffer, localNonce: Buffer, remoteNonce: Buffer): Buffer {
+function xorNonces(a: Buffer, b: Buffer): Buffer {
   const mixed = Buffer.alloc(NONCE_BYTES);
   for (let i = 0; i < NONCE_BYTES; i += 1) {
-    mixed[i] = (localNonce[i] ?? 0) ^ (remoteNonce[i] ?? 0);
+    mixed[i] = (a[i] ?? 0) ^ (b[i] ?? 0);
   }
-  return encryptRaw(localKey, mixed);
+  return mixed;
+}
+
+/** Protocol 3.4: the key of one connection is made from both nonces and the local key. */
+export function sessionKey(localKey: Buffer, localNonce: Buffer, remoteNonce: Buffer): Buffer {
+  return encryptRaw(localKey, xorNonces(localNonce, remoteNonce));
+}
+
+/** Protocol 3.5: like 3.4, but the mixed nonces are encrypted with AES-GCM and the first 12 bytes of the local nonce as IV. */
+export function sessionKey35(localKey: Buffer, localNonce: Buffer, remoteNonce: Buffer): Buffer {
+  const cipher = crypto.createCipheriv('aes-128-gcm', localKey, localNonce.subarray(0, IV_BYTES));
+  return Buffer.concat([cipher.update(xorNonces(localNonce, remoteNonce)), cipher.final()]);
 }
 
 export function frame(seq: number, cmd: number, payload: Buffer): Buffer {
@@ -127,6 +142,23 @@ export function frame34(seq: number, cmd: number, payload: Buffer, key: Buffer):
   const tail = Buffer.alloc(4);
   tail.writeUInt32BE(SUFFIX, 0);
   return Buffer.concat([body, hmac(key, body), tail]);
+}
+
+/** Protocol 3.5 frame: the payload is encrypted with AES-GCM. The header is authenticated but not encrypted. */
+export function frame35(seq: number, cmd: number, payload: Buffer, key: Buffer): Buffer {
+  const head = Buffer.alloc(HEADER_35_BYTES);
+  head.writeUInt32BE(PREFIX_35, 0);
+  head.writeUInt16BE(0, 4);
+  head.writeUInt32BE(seq, 6);
+  head.writeUInt32BE(cmd, 10);
+  head.writeUInt32BE(IV_BYTES + payload.length + GCM_TAG_BYTES, 14);
+  const iv = crypto.randomBytes(IV_BYTES);
+  const cipher = crypto.createCipheriv('aes-128-gcm', key, iv);
+  cipher.setAAD(head.subarray(4, HEADER_35_BYTES));
+  const encrypted = Buffer.concat([cipher.update(payload), cipher.final()]);
+  const tail = Buffer.alloc(4);
+  tail.writeUInt32BE(SUFFIX_35, 0);
+  return Buffer.concat([head, iv, encrypted, cipher.getAuthTag(), tail]);
 }
 
 export interface Packet {
@@ -192,6 +224,52 @@ export function parseFrames34(buffer: Buffer, key?: Buffer): { packets: Packet[]
   return { packets, rest: buffer.subarray(offset) };
 }
 
+/** Reads protocol 3.5 frames and decrypts them with the key. A packet that cannot be verified is marked invalid and has an empty payload. */
+export function parseFrames35(buffer: Buffer, key: Buffer): { packets: Packet[]; rest: Buffer } {
+  const packets: Packet[] = [];
+  const minimum = HEADER_35_BYTES + IV_BYTES + GCM_TAG_BYTES + 4;
+  let offset = 0;
+  while (buffer.length - offset >= minimum) {
+    if (buffer.readUInt32BE(offset) !== PREFIX_35) {
+      offset += 1;
+      continue;
+    }
+    const length = buffer.readUInt32BE(offset + 14);
+    if (length < IV_BYTES + GCM_TAG_BYTES) {
+      offset += 1;
+      continue;
+    }
+    const end = offset + HEADER_35_BYTES + length + 4;
+    if (end > buffer.length) {
+      break;
+    }
+    const dataStart = offset + HEADER_35_BYTES;
+    const iv = buffer.subarray(dataStart, dataStart + IV_BYTES);
+    const encrypted = buffer.subarray(dataStart + IV_BYTES, dataStart + length - GCM_TAG_BYTES);
+    const tag = buffer.subarray(dataStart + length - GCM_TAG_BYTES, dataStart + length);
+    const endMarker = buffer.readUInt32BE(end - 4) === SUFFIX_35;
+    let payload: Buffer = Buffer.alloc(0);
+    let valid = false;
+    try {
+      const decipher = crypto.createDecipheriv('aes-128-gcm', key, iv);
+      decipher.setAAD(buffer.subarray(offset + 4, dataStart));
+      decipher.setAuthTag(tag);
+      payload = Buffer.concat([decipher.update(encrypted), decipher.final()]);
+      valid = endMarker;
+    } catch {
+      payload = Buffer.alloc(0);
+    }
+    packets.push({
+      seq: buffer.readUInt32BE(offset + 6),
+      cmd: buffer.readUInt32BE(offset + 10),
+      payload,
+      valid,
+    });
+    offset = end;
+  }
+  return { packets, rest: buffer.subarray(offset) };
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -225,6 +303,20 @@ export function readPayload34(key: Buffer, payload: Buffer): Record<string, unkn
       text = text.subarray(15);
     }
     const parsed: unknown = JSON.parse(text.toString('utf8'));
+    return isRecord(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Protocol 3.5: the decrypted payload may start with a return code and a version header. The JSON starts at the first brace. */
+export function readPayload35(plain: Buffer): Record<string, unknown> | undefined {
+  const start = plain.indexOf(0x7b);
+  if (start < 0) {
+    return undefined;
+  }
+  try {
+    const parsed: unknown = JSON.parse(plain.subarray(start).toString('utf8'));
     return isRecord(parsed) ? parsed : undefined;
   } catch {
     return undefined;
@@ -285,7 +377,7 @@ export interface LocalOptions {
   key: string;
 }
 
-/** Keeps a connection to one device in the local network and reports its data points. Protocols 3.3 and 3.4. */
+/** Keeps a connection to one device in the local network and reports its data points. Protocols 3.3, 3.4 and 3.5. */
 export class LocalLink {
   private readonly key: Buffer;
   private socket: net.Socket | undefined;
@@ -298,7 +390,7 @@ export class LocalLink {
   private stopped = false;
   private answered = false;
   private everAnswered = false;
-  /** Protocol that is tried now. A device that never answered is tried with both. */
+  /** Protocol that is tried now. A device that never answered is tried with all of them. */
   private version: LocalProtocol = '3.3';
   /** True while the plain query is used without the command that asks the device to measure again. */
   private plain = false;
@@ -352,10 +444,10 @@ export class LocalLink {
     });
     socket.on('connect', () => {
       socket.setTimeout(0);
-      if (this.version === '3.4') {
-        this.negotiate(socket);
-      } else {
+      if (this.version === '3.3') {
         this.startPolling();
+      } else {
+        this.negotiate(socket);
       }
     });
     socket.on('data', (data: Buffer) => {
@@ -409,27 +501,31 @@ export class LocalLink {
     this.socket?.destroy();
   }
 
-  private send(socket: net.Socket, cmd: number, body: object): void {
+  /** Packs a message in the format of the protocol in use. */
+  private pack(cmd: number, data: Buffer, key: Buffer): Buffer {
     this.seq += 1;
-    const data = Buffer.from(JSON.stringify(body), 'utf8');
-    if (this.version === '3.4') {
-      const key = this.session ?? this.key;
-      socket.write(frame34(this.seq, cmd, encrypt(key, data), key));
-    } else {
-      socket.write(frame(this.seq, cmd, encrypt(this.key, data)));
+    if (this.version === '3.5') {
+      return frame35(this.seq, cmd, data, key);
     }
+    if (this.version === '3.4') {
+      return frame34(this.seq, cmd, encrypt(key, data), key);
+    }
+    return frame(this.seq, cmd, encrypt(key, data));
   }
 
-  /** Protocol 3.4, step 1: send a random number to the device. */
+  private send(socket: net.Socket, cmd: number, body: object): void {
+    socket.write(this.pack(cmd, Buffer.from(JSON.stringify(body), 'utf8'), this.session ?? this.key));
+  }
+
+  /** Protocols 3.4 and 3.5, step 1: send a random number to the device. */
   private negotiate(socket: net.Socket): void {
     const nonce = crypto.randomBytes(NONCE_BYTES);
     this.localNonce = nonce;
-    this.seq += 1;
-    socket.write(frame34(this.seq, CMD_SESS_KEY_START, encrypt(this.key, nonce), this.key));
+    socket.write(this.pack(CMD_SESS_KEY_START, nonce, this.key));
     this.armAnswer();
   }
 
-  /** Protocol 3.4, steps 2 and 3: check the answer of the device, confirm it and derive the session key. */
+  /** Steps 2 and 3: check the answer of the device, confirm it and derive the session key. */
   private finishNegotiation(packet: Packet): void {
     const socket = this.socket;
     const localNonce = this.localNonce;
@@ -437,11 +533,15 @@ export class LocalLink {
       return;
     }
     let plain: Buffer;
-    try {
-      plain = decryptRaw(this.key, withoutReturnCode(packet.payload));
-    } catch {
-      this.fail('the handshake answer could not be read. Wrong local key');
-      return;
+    if (this.version === '3.5') {
+      plain = packet.payload.length === NONCE_BYTES + HMAC_BYTES + 4 ? packet.payload.subarray(4) : packet.payload;
+    } else {
+      try {
+        plain = decryptRaw(this.key, withoutReturnCode(packet.payload));
+      } catch {
+        this.fail('the handshake answer could not be read. Wrong local key');
+        return;
+      }
     }
     if (plain.length < NONCE_BYTES + HMAC_BYTES) {
       this.fail('the handshake answer is too short');
@@ -453,9 +553,8 @@ export class LocalLink {
       this.fail('the handshake was rejected. Wrong local key');
       return;
     }
-    this.seq += 1;
-    socket.write(frame34(this.seq, CMD_SESS_KEY_FINISH, encrypt(this.key, hmac(this.key, remoteNonce)), this.key));
-    this.session = sessionKey(this.key, localNonce, remoteNonce);
+    socket.write(this.pack(CMD_SESS_KEY_FINISH, hmac(this.key, remoteNonce), this.key));
+    this.session = this.version === '3.5' ? sessionKey35(this.key, localNonce, remoteNonce) : sessionKey(this.key, localNonce, remoteNonce);
     this.startPolling();
   }
 
@@ -465,7 +564,7 @@ export class LocalLink {
       return;
     }
     const id = this.options.deviceId;
-    const modern = this.version === '3.4';
+    const modern = this.version !== '3.3';
     if (modern && !this.session) {
       return;
     }
@@ -488,7 +587,9 @@ export class LocalLink {
       this.fail('too much data that could not be read');
       return;
     }
-    if (this.version === '3.4') {
+    if (this.version === '3.5') {
+      this.receive35();
+    } else if (this.version === '3.4') {
       this.receive34();
     } else {
       this.receive33();
@@ -507,7 +608,7 @@ export class LocalLink {
       const dps = message === undefined ? undefined : dpsOf(message);
       if (dps === undefined) {
         if (!this.answered && packet.cmd === CMD_DP_QUERY) {
-          this.fail('the answer could not be read. Wrong local key, or the device uses protocol 3.4 or 3.5');
+          this.fail('the answer could not be read. Wrong local key, or the device uses a newer protocol');
         }
         continue;
       }
@@ -543,14 +644,44 @@ export class LocalLink {
     }
   }
 
+  private receive35(): void {
+    const { packets, rest } = parseFrames35(this.pending, this.session ?? this.key);
+    this.pending = rest;
+    for (const packet of packets) {
+      this.clearAnswer();
+      if (!packet.valid) {
+        if (!this.answered) {
+          this.fail(this.session ? 'an answer could not be verified' : 'the handshake answer could not be verified. Wrong local key');
+        }
+        continue;
+      }
+      if (!this.session) {
+        this.finishNegotiation(packet);
+        continue;
+      }
+      if (packet.cmd !== CMD_DP_QUERY_NEW && packet.cmd !== CMD_DP_QUERY && packet.cmd !== CMD_STATUS) {
+        continue;
+      }
+      const message = readPayload35(packet.payload);
+      const dps = message === undefined ? undefined : dpsOf(message);
+      if (dps === undefined) {
+        if (!this.answered && packet.cmd === CMD_DP_QUERY_NEW) {
+          this.fail('the answer could not be read after the handshake');
+        }
+        continue;
+      }
+      this.accept(dps);
+    }
+  }
+
   private accept(dps: Record<string, unknown>): void {
     if (!this.answered) {
       this.answered = true;
       this.everAnswered = true;
       this.failures = 0;
       const notes: string[] = [];
-      if (this.version === '3.4') {
-        notes.push('protocol 3.4');
+      if (this.version !== '3.3') {
+        notes.push(`protocol ${this.version}`);
       }
       if (this.plain) {
         notes.push('plain queries, the device is not asked to measure again');
@@ -572,11 +703,11 @@ export class LocalLink {
     }
     this.failures += 1;
     const tried = this.version;
-    // A device that never answered may need another way of querying or the newer protocol. Try all four combinations in turn.
+    // A device that never answered may need another way of querying or a newer protocol. Try all six combinations in turn.
     if (!this.everAnswered) {
       if (this.plain) {
         this.plain = false;
-        this.version = this.version === '3.3' ? '3.4' : '3.3';
+        this.version = this.version === '3.3' ? '3.4' : this.version === '3.4' ? '3.5' : '3.3';
       } else {
         this.plain = true;
       }
