@@ -92,9 +92,25 @@ Add `localIp` and `localKey` to the entry of the device under Single devices. Th
 }
 ```
 
-How to get the local key: sign in to the [Tuya IoT Platform](https://iot.tuya.com), open your cloud project, and use the API Explorer (Cloud, API Explorer) with the device management call that returns the device details. Enter the device ID and read `local_key` from the answer. It has 16 characters. The key changes when you remove the device from the app and add it again. Treat it like a password: it is stored in plain text in the Homebridge `config.json`, and it is a password field in the plugin settings. Do not post it in issues.
+### How to get the local IP address
 
-The log shows `local connection to <IP> established` when it works. If it fails, the log shows the reason and the plugin tries again after 5, 15, 30 and then every 60 seconds.
+Open the device list of your router and look for the outlet. Use the address from your home network, for example `192.168.1.50`. Set a fixed address (DHCP reservation) for the outlet there. Do not use the field `ip` from the Tuya cloud answer. It is the public address of your internet connection, not the address of the outlet.
+
+### How to get the local key
+
+The local key belongs to each device and has 16 characters. You get it from your Tuya cloud project. Use a browser on a computer, because the mobile view of the Tuya developer platform has no cloud tools.
+
+1. Open the [Tuya developer platform](https://platform.tuya.com) and sign in with your developer account (not your Smart Life login). The data center has to be the one of your project. For Central Europe the address is `eu.platform.tuya.com`.
+2. Open Cloud, then your project, then Devices, then All Devices. Copy the Device ID of the outlet. If the list is empty, link your app account first under Devices, Link App Account.
+3. Open Cloud, then API Explorer. At the top check that the project and the data center are the ones you use.
+4. In the left list choose Device Management, then Query Device Details. To read several devices at once, choose Query Device Details in Bulk and enter the Device IDs separated by commas.
+5. Paste the Device ID and send the request. In the answer on the right find `local_key` and copy its 16 characters into `localKey`.
+
+The key changes when you remove the outlet from the app and add it again. Then read it again. Every request in the API Explorer uses a request of your monthly allowance. If the answer contains no key, check that the IoT Core subscription of your project has not expired.
+
+Treat the key like a password. It is stored in plain text in the Homebridge `config.json`, and it is a password field in the plugin settings. Do not post it in issues or screenshots.
+
+The log shows `local connection to <IP> established` when it works. If it fails, the log shows the reason and the plugin tries again after 5, 15, 30 and then every 60 seconds. A reset by the device (`ECONNRESET`) usually means a wrong local key, a wrong IP address, or another program that already uses the local connection of the outlet.
 
 ## Requirements
 
@@ -152,7 +168,7 @@ When you [report an issue](https://github.com/2Qt2beStr8/homebridge-tuya-auto/is
 - Curtain position uses the Tuya convention that 0 means open. Some motors are reversed.
 - The Tuya counter `add_ele` reports small increments instead of a lifetime total, so the plugin does not expose it as total consumption.
 - When you rename a device in the Tuya app, Homebridge shows the new name, but the Apple Home app keeps the name it has stored. Rename the accessory in the Home app once.
-- Single devices are found by their name. If you rename a device in the Tuya app, change its entry too, including `localIp` and `localKey`.
+- Single devices are found by their name. If you rename a device in the Tuya app, change its entry too, including `localIp` and `localKey`. Spaces count: `Backup NAS` and `BackupNAS` are different names.
 
 ## Disclaimer
 
