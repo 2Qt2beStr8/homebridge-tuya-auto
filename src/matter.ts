@@ -42,6 +42,8 @@ export class MatterOutlet {
   private readonly waiting = new Map<ReadingKind, unknown>();
   /** Set by the platform. True while the local connection delivers fresh values, so nothing has to wait. */
   public localActive: () => boolean = () => false;
+  /** Sends a command over the local connection. Resolves to false if the cloud has to be used. Set by the platform. */
+  public localCommand: ((code: string, value: Value) => Promise<boolean>) | undefined;
   private online: boolean;
   private name: string;
 
@@ -249,22 +251,38 @@ export class MatterOutlet {
     }
   }
 
-  private async switchTo(code: string, value: boolean, index: number): Promise<void> {
-    if (!this.online) {
-      this.log.warn('%s: cannot switch, device is offline.', this.label(index));
-      throw new Error('Device is offline');
+  /** Tries the local connection first. If the device does not confirm, the Tuya cloud is used. */
+  private async sendLocally(code: string, value: Value): Promise<boolean> {
+    if (!this.localCommand) {
+      return false;
     }
+    try {
+      return await this.localCommand(code, value);
+    } catch (error) {
+      this.log.debug('%s: local command failed: %s', this.name, describe(error));
+      return false;
+    }
+  }
+
+  private async switchTo(code: string, value: boolean, index: number): Promise<void> {
     const wasOn = this.toggles.some(toggle => this.flag(toggle.code) === true);
     const old = this.snapshot();
-    try {
-      await sendCommands(this.cloud, this.device.id, [{ code, value }]);
-    } catch (error) {
-      this.log.warn('%s: command failed: %s', this.label(index), describe(error));
-      throw new Error('Command failed');
+    const local = await this.sendLocally(code, value);
+    if (!local) {
+      if (!this.online) {
+        this.log.warn('%s: cannot switch, device is offline.', this.label(index));
+        throw new Error('Device is offline');
+      }
+      try {
+        await sendCommands(this.cloud, this.device.id, [{ code, value }]);
+      } catch (error) {
+        this.log.warn('%s: command failed: %s', this.label(index), describe(error));
+        throw new Error('Command failed');
+      }
     }
     this.values.set(code, value);
     this.updateWaiting(wasOn, old);
-    this.log.info('%s: turned %s (Matter)', this.label(index), value ? 'on' : 'off');
+    this.log.info('%s: turned %s (%s)', this.label(index), value ? 'on' : 'off', local ? 'Matter, local' : 'Matter');
     await this.publishMeasurements();
   }
 

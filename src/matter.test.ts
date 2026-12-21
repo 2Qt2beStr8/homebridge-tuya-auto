@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { classify } from './engine/classify.js';
+import { MatterOutlet } from './matter.js';
+import type { MatterApi } from './matter.js';
+import type { Log, TuyaApi } from './tuya/api.js';
+import type { TuyaDevice } from './tuya/types.js';
+
+interface Handlers {
+  handlers: { onOff: { on: () => Promise<void>; off: () => Promise<void> } };
+}
+
+function setup(online: boolean): { handlers: Handlers['handlers']['onOff']; outlet: MatterOutlet; posts: string[] } {
+  const device: TuyaDevice = {
+    id: 'device1',
+    name: 'Test outlet',
+    category: 'cz',
+    online,
+    productId: 'p',
+    productName: 'Plug',
+    ownerId: 'o',
+    schema: [{ code: 'switch_1', mode: 'rw', type: 'Boolean', property: {} }],
+    status: [{ code: 'switch_1', value: false }],
+  };
+  const posts: string[] = [];
+  const cloud = {
+    post: (path: string): Promise<{ success: true; result: boolean }> => {
+      posts.push(path);
+      return Promise.resolve({ success: true, result: true });
+    },
+  } as unknown as TuyaApi;
+  const matter: MatterApi = {
+    deviceTypes: { OnOffOutlet: {} },
+    registerPlatformAccessories: () => Promise.resolve(),
+    unregisterPlatformAccessories: () => Promise.resolve(),
+    updateAccessoryState: () => Promise.resolve(),
+  };
+  const log = { info: () => undefined, warn: () => undefined, error: () => undefined, debug: () => undefined } as unknown as Log;
+  const outlet = new MatterOutlet(matter, cloud, log, device, classify(device), seed => seed);
+  const [first] = outlet.accessories() as Handlers[];
+  if (!first) {
+    throw new Error('no accessory');
+  }
+  return { handlers: first.handlers.onOff, outlet, posts };
+}
+
+void test('a confirmed local command does not use the cloud', async () => {
+  const { handlers, outlet, posts } = setup(true);
+  const sent: [string, unknown][] = [];
+  outlet.localCommand = (code, value) => {
+    sent.push([code, value]);
+    return Promise.resolve(true);
+  };
+  await handlers.on();
+  assert.deepEqual(sent, [['switch_1', true]]);
+  assert.equal(posts.length, 0);
+});
+
+void test('an unconfirmed local command goes through the cloud', async () => {
+  const { handlers, outlet, posts } = setup(true);
+  outlet.localCommand = () => Promise.resolve(false);
+  await handlers.on();
+  assert.equal(posts.length, 1);
+  assert.match(posts[0] ?? '', /\/commands$/);
+});
+
+void test('a failing local command goes through the cloud', async () => {
+  const { handlers, outlet, posts } = setup(true);
+  outlet.localCommand = () => Promise.reject(new Error('socket closed'));
+  await handlers.off();
+  assert.equal(posts.length, 1);
+});
+
+void test('without a local connection the cloud is used', async () => {
+  const { handlers, posts } = setup(true);
+  await handlers.on();
+  assert.equal(posts.length, 1);
+});
+
+void test('an offline device can still be switched locally, but not through the cloud', async () => {
+  const local = setup(false);
+  local.outlet.localCommand = () => Promise.resolve(true);
+  await local.handlers.on();
+  assert.equal(local.posts.length, 0);
+
+  const cloudOnly = setup(false);
+  await assert.rejects(cloudOnly.handlers.on(), /offline/);
+  assert.equal(cloudOnly.posts.length, 0);
+});
