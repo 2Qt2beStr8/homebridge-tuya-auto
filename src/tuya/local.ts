@@ -16,6 +16,7 @@ const MAX_PENDING_BYTES = 64 * 1024;
 const RETRY_MS = [5_000, 15_000, 30_000, 60_000];
 /** Current, power and voltage. Many outlets only measure them again when asked. */
 const MEASUREMENT_DPS = [18, 19, 20];
+const RESET_HINT = 'the device closed the connection. Check the local key and the IP address, and make sure no other app or program uses its local connection';
 
 /** Local settings of an entry under Single devices. */
 export interface LocalSetting {
@@ -196,6 +197,9 @@ export class LocalLink {
   private failures = 0;
   private stopped = false;
   private answered = false;
+  private everAnswered = false;
+  /** True while the plain query is used without the command that asks the device to measure again. */
+  private plain = false;
   private reason: string | undefined;
 
   constructor(
@@ -286,7 +290,9 @@ export class LocalLink {
     }
     const id = this.options.deviceId;
     // Many outlets only measure power again when asked. The device then sends the new values.
-    this.send(socket, CMD_UPDATE_DPS, { dpId: MEASUREMENT_DPS });
+    if (!this.plain) {
+      this.send(socket, CMD_UPDATE_DPS, { dpId: MEASUREMENT_DPS });
+    }
     this.send(socket, CMD_DP_QUERY, { gwId: id, devId: id, uid: id, t: String(Math.floor(Date.now() / 1000)) });
     if (!this.answerTimer) {
       this.answerTimer = setTimeout(() => {
@@ -324,8 +330,10 @@ export class LocalLink {
       }
       if (!this.answered) {
         this.answered = true;
+        this.everAnswered = true;
         this.failures = 0;
-        this.log.info('%s: local connection to %s established.', this.options.name, this.options.ip);
+        const note = this.plain ? ' (plain queries, the device is not asked to measure again)' : '';
+        this.log.info('%s: local connection to %s established%s.', this.options.name, this.options.ip, note);
       }
       this.onDps(dps);
     }
@@ -341,7 +349,12 @@ export class LocalLink {
       return;
     }
     this.failures += 1;
-    const reason = this.reason ?? 'connection closed';
+    // A device that never answered may not understand the command that asks it to measure again. Try both ways.
+    if (!this.everAnswered) {
+      this.plain = !this.plain;
+    }
+    const raw = this.reason ?? 'connection closed';
+    const reason = raw.includes('ECONNRESET') ? `${raw}, ${RESET_HINT}` : raw;
     this.reason = undefined;
     const message = '%s: local connection to %s failed (%s). The cloud is used meanwhile. Trying again.';
     if (this.failures === 1) {
