@@ -3,6 +3,8 @@ import { coalesce } from '../coalesce.js';
 import { convert, isAlarm } from '../engine/classify.js';
 import type { Capability, Classification, LightColor, Range } from '../engine/classify.js';
 import { renamedLabel } from '../naming.js';
+import { isRepeatedCommand } from '../repeat.js';
+import type { LastCommand } from '../repeat.js';
 import type { Log, TuyaApi } from '../tuya/api.js';
 import { sendCommands } from '../tuya/devices.js';
 import type { DeviceState } from '../tuya/devices.js';
@@ -55,6 +57,7 @@ export class DeviceAccessory {
   private readonly valveEnds = new Map<string, number>();
   private readonly valveStarted = new Map<string, number>();
   private readonly valveCalls = new Map<string, Promise<void>>();
+  private readonly valveLast = new Map<string, LastCommand>();
   private name: string;
   private online: boolean;
   private pendingColor: { h?: number; s?: number } = {};
@@ -400,7 +403,23 @@ export class DeviceAccessory {
     return coalesce(this.valveCalls, `${code}:${on ? 'on' : 'off'}`, () => this.applyValve(code, service, on));
   }
 
+  /** A command that repeats the one before within a few seconds is ignored, also when the first one has already finished. */
   private async applyValve(code: string, service: Service, on: boolean): Promise<void> {
+    if (isRepeatedCommand(this.valveLast.get(code), on, Date.now())) {
+      this.log.debug('%s: repeated command ignored', this.label(code));
+      return;
+    }
+    this.valveLast.set(code, { on, at: Date.now() });
+    try {
+      await this.runValve(code, service, on);
+    } catch (error) {
+      this.valveLast.delete(code);
+      throw error;
+    }
+    this.valveLast.set(code, { on, at: Date.now() });
+  }
+
+  private async runValve(code: string, service: Service, on: boolean): Promise<void> {
     const C = this.Characteristic;
     await this.command(code, on);
     if (on) {

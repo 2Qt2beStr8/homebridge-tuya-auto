@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.2.0-beta.20
+
+- Irrigation valve: the Home app can send the same switch command again right after the first one has finished. In your log the plugin then switched the pump up to four times in about three seconds and wrote the run time of the device again each time. Beta.19 only merged commands that run at the same time. A command that goes in the same direction as the one before and arrives within five seconds is now ignored. The debug log says `repeated command ignored`.
+- A command in the other direction is carried out as usual, for example switching off a few seconds after switching on. The same command after more than five seconds is also carried out. Plain switches and lights are not changed.
+- Covered by new tests.
+
 ## 1.2.0-beta.19
 
 - Irrigation valve: the Home app can send the same switch command two or more times in a row. Before, the plugin then switched the pump several times, logged `turned on` or `turned off` several times, and wrote the run time and the countdown of the device again for each command. Commands for the same valve and the same direction that arrive while the first one is still running are now carried out once.
