@@ -60,6 +60,10 @@ test('detects a garage door with contact sensor', () => {
   assert.equal(plan?.door, 'doorcontact_state');
 });
 
+test('does not detect a garage door without a contact sensor', () => {
+  assert.equal(classifyExtra(device('ckmkzq', [entry('switch_1', 'Boolean', 'rw')])), undefined);
+});
+
 test('detects an air quality sensor', () => {
   const plan = classifyExtra(device('hjjcy', [entry('pm25_value', 'Integer', 'ro', { scale: 0 }), entry('co2_value', 'Integer', 'ro', { scale: 0 })]));
   assert.equal(plan?.kind, 'air-quality');

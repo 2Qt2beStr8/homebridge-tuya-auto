@@ -70,6 +70,12 @@
         "default": false,
         "description": "Needs Homebridge 2 with Matter enabled for this bridge. Outlets then appear as new Matter accessories with power, voltage and current instead of as HomeKit outlets. Rooms and automations of these outlets have to be set up again. To try one outlet first, leave this off and add the outlet below."
       },
+      "experimentalDevices": {
+        "title": "Experimental device types",
+        "type": "boolean",
+        "default": false,
+        "description": "Shows fans, thermostats and air conditioners, humidifiers and dehumidifiers, air purifiers, garage doors with a door contact and air quality sensors. These types are built from the Tuya documentation and have not been tested on real devices. A device that was shown as a plain switch is replaced, so its rooms and automations have to be set up again. With this off, such devices stay as they are."
+      },
       "devices": {
         "title": "Single devices",
         "type": "array",
@@ -153,6 +159,14 @@
           "items": ["devices[].name", "devices[].shownThrough", "devices[].shownAs", "devices[].localIp", "devices[].localKey"]
         }
       ]
+    },
+    {
+      "type": "fieldset",
+      "title": "Experimental",
+      "description": "New device types that have not been tested on real devices.",
+      "expandable": true,
+      "expanded": false,
+      "items": ["experimentalDevices"]
     },
     {
       "type": "fieldset",

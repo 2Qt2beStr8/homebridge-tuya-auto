@@ -136,6 +136,7 @@ function airSensors(schema: SchemaEntry[]): AirSensor[] {
  * Detects devices that the basic classification does not cover: fans, thermostats, air conditioners,
  * humidifiers, dehumidifiers, air purifiers, garage doors and air quality sensors.
  * Returns undefined for everything else, so other devices keep their behaviour.
+ * A garage door is only detected with a door contact, because without it the state would only be a guess.
  */
 export function classifyExtra(device: TuyaDevice): ExtraPlan | undefined {
   const { schema, category } = device;
@@ -153,7 +154,8 @@ export function classifyExtra(device: TuyaDevice): ExtraPlan | undefined {
   };
 
   if (category === 'ckmkzq' && power) {
-    return { ...base, kind: 'garage', door: pick(schema, ['doorcontact_state'], ['Boolean'])?.code };
+    const door = pick(schema, ['doorcontact_state'], ['Boolean'])?.code;
+    return door ? { ...base, kind: 'garage', door } : undefined;
   }
 
   const tempSet = pick(schema, ['temp_set'], ['Integer'], true);
