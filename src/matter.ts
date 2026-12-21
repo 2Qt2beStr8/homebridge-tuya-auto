@@ -1,6 +1,6 @@
 import { convert } from './engine/classify.js';
 import type { Capability, Classification } from './engine/classify.js';
-import { effectiveReading, isSwitchedOff } from './readings.js';
+import { effectiveReading, isNewReading, isSwitchedOff } from './readings.js';
 import type { ReadingKind } from './readings.js';
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
 import type { Log, TuyaApi } from './tuya/api.js';
@@ -28,6 +28,9 @@ export interface MatterApi {
 // Matter electrical measurements use milli-units: mW, mV, mA.
 const milli = (value: number): number => Math.round(value * 1000);
 
+// Power and current can be old right after switching on. Voltage is present at the plug anyway.
+const WAITING_KINDS: ReadingKind[] = ['power', 'current'];
+
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -35,6 +38,8 @@ function describe(error: unknown): string {
 export class MatterOutlet {
   private readonly values = new Map<string, Value>();
   private readonly toggles: Of<'switch'>[];
+  /** Readings that wait for a new value from Tuya after switch-on, with the old stored value. */
+  private readonly waiting = new Map<ReadingKind, unknown>();
   private online: boolean;
   private name: string;
 
@@ -84,8 +89,53 @@ export class MatterOutlet {
     return typeof value === 'number' ? convert(value, scaled.divisor) : undefined;
   }
 
+  private scaledFor(kind: ReadingKind): Scaled | undefined {
+    if (kind === 'power') {
+      return this.find('power');
+    }
+    if (kind === 'current') {
+      return this.find('current');
+    }
+    return this.find('voltage');
+  }
+
+  private snapshot(): Map<ReadingKind, unknown> {
+    const result = new Map<ReadingKind, unknown>();
+    for (const kind of WAITING_KINDS) {
+      const scaled = this.scaledFor(kind);
+      if (scaled) {
+        result.set(kind, this.values.get(scaled.code));
+      }
+    }
+    return result;
+  }
+
+  /**
+   * After switch-on, power and current stay unknown until Tuya delivers a value
+   * that differs from the one stored at switch-on. The stored value is often the
+   * 0 from the time the outlet was off. While off, power and current are 0.
+   */
+  private updateWaiting(wasOn: boolean, old: Map<ReadingKind, unknown>): void {
+    const states = this.toggles.map(toggle => this.flag(toggle.code));
+    if (isSwitchedOff(states)) {
+      this.waiting.clear();
+      return;
+    }
+    if (!wasOn) {
+      for (const [kind, value] of old) {
+        this.waiting.set(kind, value);
+      }
+    }
+    for (const [kind, value] of [...this.waiting]) {
+      const scaled = this.scaledFor(kind);
+      if (!scaled || isNewReading(value, this.values.get(scaled.code))) {
+        this.waiting.delete(kind);
+      }
+    }
+  }
+
   private reading(kind: ReadingKind, scaled: Scaled | undefined): number | undefined {
-    if (!scaled) {
+    if (!scaled || this.waiting.has(kind)) {
       return undefined;
     }
     const off = isSwitchedOff(this.toggles.map(toggle => this.flag(toggle.code)));
@@ -96,7 +146,10 @@ export class MatterOutlet {
     return this.toggles.length > 1 ? `${this.name} ${index + 1}` : this.name;
   }
 
-  /** Matter attributes in milli-units. Unknown values are null at registration (feature stays enabled) and left out of updates. */
+  /**
+   * Matter attributes in milli-units. Unknown values are null at registration (feature stays enabled)
+   * and left out of updates. Readings that wait for a new value after switch-on are always null.
+   */
   private measurements(initial: boolean): Attributes {
     const result: Attributes = {};
     const entries: [string, ReadingKind, Scaled | undefined][] = [
@@ -106,6 +159,10 @@ export class MatterOutlet {
     ];
     for (const [attribute, kind, scaled] of entries) {
       if (!scaled) {
+        continue;
+      }
+      if (this.waiting.has(kind)) {
+        result[attribute] = null;
         continue;
       }
       const value = this.reading(kind, scaled);
@@ -132,7 +189,8 @@ export class MatterOutlet {
     if (amperes !== undefined) {
       parts.push(`${amperes.toFixed(3)} A`);
     }
-    this.log.debug('%s (Matter): %s', this.name, parts.length > 0 ? parts.join(', ') : 'no measurement values from Tuya yet');
+    const note = this.waiting.size > 0 ? ' (power and current wait for a new value from Tuya)' : '';
+    this.log.debug('%s (Matter): %s%s', this.name, parts.length > 0 ? parts.join(', ') : 'no measurement values from Tuya yet', note);
   }
 
   accessories(): object[] {
@@ -191,6 +249,8 @@ export class MatterOutlet {
       this.log.warn('%s: cannot switch, device is offline.', this.label(index));
       throw new Error('Device is offline');
     }
+    const wasOn = this.toggles.some(toggle => this.flag(toggle.code) === true);
+    const old = this.snapshot();
     try {
       await sendCommands(this.cloud, this.device.id, [{ code, value }]);
     } catch (error) {
@@ -198,6 +258,7 @@ export class MatterOutlet {
       throw new Error('Command failed');
     }
     this.values.set(code, value);
+    this.updateWaiting(wasOn, old);
     this.log.info('%s: turned %s (Matter)', this.label(index), value ? 'on' : 'off');
     await this.publishMeasurements();
   }
@@ -240,6 +301,8 @@ export class MatterOutlet {
 
   async update(state: DeviceState): Promise<void> {
     const before = this.toggles.map(toggle => this.flag(toggle.code));
+    const wasOn = before.some(flag => flag === true);
+    const old = this.snapshot();
     this.online = state.online;
     this.apply(state.status);
     this.toggles.forEach((toggle, index) => {
@@ -249,6 +312,7 @@ export class MatterOutlet {
         this.log.info('%s: turned %s (changed outside Matter)', this.label(index), after ? 'on' : 'off');
       }
     });
+    this.updateWaiting(wasOn, old);
     await this.publish();
   }
 }

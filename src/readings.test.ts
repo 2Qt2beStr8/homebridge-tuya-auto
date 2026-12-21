@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { effectiveReading, isSwitchedOff } from './readings.js';
+import { effectiveReading, isNewReading, isSwitchedOff } from './readings.js';
 
 describe('effectiveReading', () => {
   it('shows 0 for power and current while switched off', () => {
@@ -27,5 +27,19 @@ describe('isSwitchedOff', () => {
     assert.equal(isSwitchedOff([false, true]), false);
     assert.equal(isSwitchedOff([false, undefined]), false);
     assert.equal(isSwitchedOff([]), false);
+  });
+});
+
+describe('isNewReading', () => {
+  it('is new when the value differs from the old one', () => {
+    assert.equal(isNewReading(0, 1500), true);
+    assert.equal(isNewReading(undefined, 12), true);
+  });
+
+  it('is not new while the value is unchanged or missing', () => {
+    assert.equal(isNewReading(0, 0), false);
+    assert.equal(isNewReading(31, 31), false);
+    assert.equal(isNewReading(undefined, undefined), false);
+    assert.equal(isNewReading(31, undefined), false);
   });
 });
