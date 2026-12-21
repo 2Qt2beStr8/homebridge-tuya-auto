@@ -64,6 +64,10 @@ function parseValues(values: string): Record<string, unknown> {
   }
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 export function buildSchema(spec: RawSpec): SchemaEntry[] {
   const status = spec.status ?? [];
   const functions = spec.functions ?? [];
@@ -90,6 +94,66 @@ export function buildSchema(spec: RawSpec): SchemaEntry[] {
     });
   }
   return [...entries.values()].sort((a, b) => a.code.localeCompare(b.code));
+}
+
+/** Data point numbers from the answer of the shadow properties request. */
+export function parseShadowDpIds(result: unknown): Map<string, number> {
+  const ids = new Map<string, number>();
+  const properties = isRecord(result) ? result['properties'] : undefined;
+  if (!Array.isArray(properties)) {
+    return ids;
+  }
+  for (const item of properties as unknown[]) {
+    if (isRecord(item) && typeof item['code'] === 'string' && typeof item['dp_id'] === 'number') {
+      ids.set(item['code'], item['dp_id']);
+    }
+  }
+  return ids;
+}
+
+/** Data point numbers from the answer of the thing model request. The model is a JSON text with services and properties. */
+export function parseModelDpIds(result: unknown): Map<string, number> {
+  const ids = new Map<string, number>();
+  const text = isRecord(result) ? result['model'] : undefined;
+  if (typeof text !== 'string') {
+    return ids;
+  }
+  let model: unknown;
+  try {
+    model = JSON.parse(text);
+  } catch {
+    return ids;
+  }
+  const services = isRecord(model) ? model['services'] : undefined;
+  if (!Array.isArray(services)) {
+    return ids;
+  }
+  for (const service of services as unknown[]) {
+    const properties = isRecord(service) ? service['properties'] : undefined;
+    if (!Array.isArray(properties)) {
+      continue;
+    }
+    for (const item of properties as unknown[]) {
+      if (isRecord(item) && typeof item['code'] === 'string' && typeof item['abilityId'] === 'number') {
+        ids.set(item['code'], item['abilityId']);
+      }
+    }
+  }
+  return ids;
+}
+
+/** Asks Tuya for the data point numbers of a device. Returns an empty map if Tuya does not tell them. */
+export async function fetchDpIds(api: TuyaApi, deviceId: string): Promise<Map<string, number>> {
+  const id = encodeURIComponent(deviceId);
+  const shadow = await api.get<unknown>(`/v2.0/cloud/thing/${id}/shadow/properties`);
+  if (shadow.success) {
+    const ids = parseShadowDpIds(shadow.result);
+    if (ids.size > 0) {
+      return ids;
+    }
+  }
+  const model = await api.get<unknown>(`/v2.0/cloud/thing/${id}/model`);
+  return model.success ? parseModelDpIds(model.result) : new Map<string, number>();
 }
 
 async function listHomeIds(api: TuyaApi): Promise<string[]> {

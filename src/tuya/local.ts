@@ -10,8 +10,10 @@ const SUFFIX_35 = 0x00009966;
 const CMD_SESS_KEY_START = 0x03;
 const CMD_SESS_KEY_RESPONSE = 0x04;
 const CMD_SESS_KEY_FINISH = 0x05;
+const CMD_CONTROL = 0x07;
 const CMD_STATUS = 0x08;
 const CMD_DP_QUERY = 0x0a;
+const CMD_CONTROL_NEW = 0x0d;
 const CMD_UPDATE_DPS = 0x12;
 const CMD_DP_QUERY_NEW = 0x10;
 const HMAC_BYTES = 32;
@@ -28,6 +30,7 @@ const RETRY_MS = [5_000, 15_000, 30_000, 60_000];
 /** Three protocols, each with and without the command that asks the outlet to measure again. */
 const SEARCH_ROUNDS = 6;
 /** Current, power and voltage. Many outlets only measure them again when asked. */
+const MEASUREMENT_CODES = ['cur_current', 'cur_power', 'cur_voltage'];
 const MEASUREMENT_DPS = [18, 19, 20];
 const RESET_HINT = 'the device closed the connection. Check the local key and the IP address, and make sure no other app or program uses its local connection';
 
@@ -40,8 +43,9 @@ export interface LocalSetting {
   localKey?: string;
 }
 
-/** Usual data point numbers of Tuya outlets. */
+/** Usual data point numbers of Tuya outlets. They are used when Tuya does not tell the numbers of a device. */
 const DEFAULT_DPS: Record<string, number> = {
+  switch: 1,
   switch_1: 1,
   switch_2: 2,
   switch_3: 3,
@@ -340,16 +344,37 @@ export function dpsOf(message: Record<string, unknown>): Record<string, unknown>
   return undefined;
 }
 
-/** Data point number to Tuya code, for the codes that the device has in its schema. */
-export function dpCodes(codes: string[]): Map<string, string> {
-  const result = new Map<string, string>();
+/**
+ * Data point number of every code. If Tuya told the numbers of the device, only those are used.
+ * Otherwise the usual numbers of Tuya outlets are used for the codes that the device has.
+ */
+export function resolveDpIds(codes: string[], ids?: Map<string, number>): Map<string, number> {
+  const result = new Map<string, number>();
+  const known = ids !== undefined && ids.size > 0;
   for (const code of codes) {
-    const id = DEFAULT_DPS[code];
+    const id = known ? ids.get(code) : DEFAULT_DPS[code];
     if (id !== undefined) {
-      result.set(String(id), code);
+      result.set(code, id);
     }
   }
   return result;
+}
+
+/** Data point number to Tuya code. */
+export function dpCodes(codes: string[], ids?: Map<string, number>): Map<string, string> {
+  const result = new Map<string, string>();
+  for (const [code, id] of resolveDpIds(codes, ids)) {
+    result.set(String(id), code);
+  }
+  return result;
+}
+
+/** Data point numbers of current, power and voltage, for the command that asks the device to measure again. */
+export function measureIds(ids: Map<string, number>): number[] {
+  return MEASUREMENT_CODES.flatMap(code => {
+    const id = ids.get(code);
+    return id === undefined ? [] : [id];
+  });
 }
 
 export function toStatus(dps: Record<string, unknown>, codes: Map<string, string>): DeviceStatus[] {
@@ -380,11 +405,18 @@ export function describeEnd(connectedMs: number | undefined, sent: number, recei
   return `the connection ended ${connectedMs} ms after it was established, ${sent} bytes sent, ${received} bytes received`;
 }
 
+/** The version header that protocols 3.3, 3.4 and 3.5 put in front of a command: the version and 12 zero bytes. */
+export function versionHeader(version: LocalProtocol): Buffer {
+  return Buffer.concat([Buffer.from(version, 'latin1'), Buffer.alloc(12)]);
+}
+
 export interface LocalOptions {
   deviceId: string;
   name: string;
   ip: string;
   key: string;
+  /** Data point numbers of current, power and voltage. Without them the usual numbers are used. An empty list means the device has none. */
+  measure?: number[];
 }
 
 /** Keeps a connection to one device in the local network and reports its data points. Protocols 3.3, 3.4 and 3.5. */
@@ -410,6 +442,7 @@ export class LocalLink {
   private connectedAt: number | undefined;
   private sentBytes = 0;
   private receivedBytes = 0;
+  private lastDataAt = 0;
 
   constructor(
     private readonly options: LocalOptions,
@@ -421,6 +454,11 @@ export class LocalLink {
 
   get connected(): boolean {
     return this.answered && this.socket !== undefined && !this.socket.destroyed;
+  }
+
+  /** Time of the last data points that the device sent. */
+  get dataAt(): number {
+    return this.lastDataAt;
   }
 
   start(): void {
@@ -436,6 +474,34 @@ export class LocalLink {
       this.retryTimer = undefined;
     }
     this.socket?.destroy();
+  }
+
+  /** Sends new values to the device. Returns false if the connection cannot take commands now. */
+  setDps(dps: Record<string, string | number | boolean>): boolean {
+    const socket = this.socket;
+    if (!socket || socket.destroyed || !this.answered) {
+      return false;
+    }
+    const id = this.options.deviceId;
+    const t = Math.floor(Date.now() / 1000);
+    if (this.version === '3.3') {
+      const body = Buffer.from(JSON.stringify({ devId: id, uid: id, t: String(t), dps }), 'utf8');
+      this.seq += 1;
+      this.write(socket, frame(this.seq, CMD_CONTROL, Buffer.concat([versionHeader('3.3'), encrypt(this.key, body)])));
+    } else {
+      const session = this.session;
+      if (!session) {
+        return false;
+      }
+      const body = Buffer.concat([versionHeader(this.version), Buffer.from(JSON.stringify({ protocol: 5, t, data: { dps } }), 'utf8')]);
+      this.write(socket, this.pack(CMD_CONTROL_NEW, body, session));
+    }
+    this.query();
+    return true;
+  }
+
+  private get measures(): boolean {
+    return (this.options.measure ?? MEASUREMENT_DPS).length > 0;
   }
 
   private open(): void {
@@ -592,8 +658,9 @@ export class LocalLink {
       return;
     }
     // Many outlets only measure power again when asked. The device then sends the new values.
-    if (!this.plain) {
-      this.send(socket, CMD_UPDATE_DPS, { dpId: MEASUREMENT_DPS });
+    const measure = this.options.measure ?? MEASUREMENT_DPS;
+    if (!this.plain && measure.length > 0) {
+      this.send(socket, CMD_UPDATE_DPS, { dpId: measure });
     }
     if (modern) {
       this.send(socket, CMD_DP_QUERY_NEW, {});
@@ -698,6 +765,7 @@ export class LocalLink {
   }
 
   private accept(dps: Record<string, unknown>): void {
+    this.lastDataAt = Date.now();
     if (!this.answered) {
       this.answered = true;
       this.everAnswered = true;
@@ -727,9 +795,10 @@ export class LocalLink {
     this.failures += 1;
     const tried = this.version;
     const searching = !this.everAnswered;
-    // A device that never answered may need another way of querying or a newer protocol. Try all six combinations in turn.
+    const rounds = this.measures ? SEARCH_ROUNDS : SEARCH_ROUNDS / 2;
+    // A device that never answered may need another way of querying or a newer protocol. Try every combination in turn.
     if (searching) {
-      if (this.plain) {
+      if (this.plain || !this.measures) {
         this.plain = false;
         this.version = this.version === '3.3' ? '3.4' : this.version === '3.4' ? '3.5' : '3.3';
       } else {
@@ -747,7 +816,7 @@ export class LocalLink {
       this.log.info('%s: no local answer from %s yet (%s). Other protocols are tried now. This can take a few minutes.', name, ip, reason);
     }
     const failedMessage = '%s: local connection to %s failed (%s; protocol %s). The cloud is used meanwhile. Trying again.';
-    if (searching && this.failures === SEARCH_ROUNDS) {
+    if (searching && this.failures === rounds) {
       this.log.warn('%s: local connection to %s failed with protocols 3.3, 3.4 and 3.5 (last attempt: %s). The cloud is used meanwhile. Trying again.', name, ip, reason);
     } else if (!searching && this.failures === 1) {
       this.log.warn(failedMessage, name, ip, reason, tried);
