@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.2.0-beta.13
+
+- Debug log: for devices whose schema has only one or two entries and no countdown, for example a pump with a timer, the plugin now lists the data points that Tuya reports (code, value, number and type) and the thing model with access mode and range. This shows how a device calls its own run time, so the plugin can set it in a later version.
+- No other changes.
+
 ## 1.2.0-beta.12
 
 - New setting `experimentalDevices` (Experimental device types), off by default. The device types from beta.11 (fans, thermostats and air conditioners, humidifiers and dehumidifiers, air purifiers, garage doors and air quality sensors) are only shown when it is on. With it off, such a device stays as it was before beta.11: a plain switch, or not shown at all. The log names a device that would be recognised and points to the setting.
