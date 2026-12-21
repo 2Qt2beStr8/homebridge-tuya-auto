@@ -73,7 +73,7 @@
       "devices": {
         "title": "Single devices",
         "type": "array",
-        "description": "Choose how a single outlet is shown, and optionally read it over the local network. An entry here overrides the setting above for that outlet.",
+        "description": "Choose how a single device is shown, and optionally read it over the local network. An entry here overrides the setting above for that device.",
         "items": {
           "type": "object",
           "properties": {
@@ -86,15 +86,25 @@
               "title": "Shown through",
               "type": "string",
               "default": "matter",
+              "description": "Matter works for outlets only. For all other devices choose HomeKit.",
               "oneOf": [
                 { "title": "HomeKit", "enum": ["homekit"] },
                 { "title": "Matter (outlets only)", "enum": ["matter"] }
               ]
             },
+            "shownAs": {
+              "title": "Shown as",
+              "type": "string",
+              "description": "Only for devices with a simple on/off switch, for example a pump. As an irrigation valve, the Home app offers a timer, and the plugin switches the device off when the time is over. Water valves are shown as valves without this setting. Rooms and automations of the device have to be set up again after a change.",
+              "oneOf": [
+                { "title": "Switch", "enum": ["switch"] },
+                { "title": "Irrigation valve with timer", "enum": ["valve"] }
+              ]
+            },
             "localIp": {
               "title": "Local IP address (optional)",
               "type": "string",
-              "description": "IP address of the device in your network. Reserve it in your router. Together with the local key, power, voltage and current are read directly from the device (protocol 3.3). Switching still goes through the Tuya Cloud."
+              "description": "IP address of the device in your network. Reserve it in your router. Together with the local key, power, voltage and current are read directly from the device (protocols 3.3, 3.4 and 3.5). Switching still goes through the Tuya Cloud."
             },
             "localKey": {
               "title": "Local key (optional)",
@@ -130,8 +140,8 @@
     },
     {
       "type": "fieldset",
-      "title": "Matter and local connection (experimental)",
-      "description": "Optional. Matter shows power, voltage and current of outlets in the Apple Home app. The local connection reads these values directly from a device in your network. Everything else stays in HomeKit.",
+      "title": "Single devices, Matter and local connection",
+      "description": "Optional. Matter shows power, voltage and current of outlets in the Apple Home app. The local connection reads these values directly from a device in your network. A pump or valve can be shown as an irrigation valve with a timer. Everything else stays in HomeKit.",
       "expandable": true,
       "expanded": false,
       "items": [
@@ -140,7 +150,7 @@
           "key": "devices",
           "type": "array",
           "buttonText": "Add device",
-          "items": ["devices[].name", "devices[].shownThrough", "devices[].localIp", "devices[].localKey"]
+          "items": ["devices[].name", "devices[].shownThrough", "devices[].shownAs", "devices[].localIp", "devices[].localKey"]
         }
       ]
     },

@@ -8,7 +8,7 @@ import type {
   Service,
 } from 'homebridge';
 import { DeviceAccessory } from './accessories/device-accessory.js';
-import { carryOverMessage, checkSettings, normalizeName, placeOutlets, unmatchedMatterEntries } from './device-settings.js';
+import { carryOverMessage, checkSettings, findSetting, normalizeName, placeOutlets, unmatchedMatterEntries } from './device-settings.js';
 import type { DeviceSetting, Placement } from './device-settings.js';
 import { classify, summarize } from './engine/classify.js';
 import type { DeviceKind } from './engine/classify.js';
@@ -24,6 +24,7 @@ import type { LocalSetting } from './tuya/local.js';
 import { TuyaMqtt } from './tuya/mqtt.js';
 import type { MqttUpdate } from './tuya/mqtt.js';
 import type { DeviceStatus, TuyaDevice } from './tuya/types.js';
+import { wantsValve } from './valve.js';
 
 const DEFAULT_ENDPOINT = 'https://openapi.tuyaeu.com';
 const REFRESH_INTERVAL_MS = 120_000;
@@ -369,7 +370,8 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         continue;
       }
       const result = classify(device);
-      this.log.info('%s: %s', device.name, result.kind);
+      const valve = result.kind === 'switch' && wantsValve(findSetting(this.config.devices, device.name)?.shownAs, device.category);
+      this.log.info('%s: %s', device.name, valve ? 'valve' : result.kind);
       log.debug('%s: capabilities: %s', device.name, summarize(result));
       if (result.unhandled.length > 0) {
         log.debug('%s: not handled yet: %s', device.name, result.unhandled.join(', '));
@@ -403,7 +405,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       }
       accessory.context['deviceId'] = device.id;
       this.states.set(device.id, { online: device.online, status: device.status });
-      const handler = new DeviceAccessory(this.api, cloud, log, accessory, device, result);
+      const handler = new DeviceAccessory(this.api, cloud, log, accessory, device, result, valve);
       handler.rename(device.name);
       this.handlers.set(device.id, handler);
     }
