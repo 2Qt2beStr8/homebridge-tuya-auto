@@ -734,11 +734,13 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
           continue;
         }
       }
+
       seen.add(uuid);
       if (extra === undefined && !EXPOSED_KINDS.includes(result.kind)) {
         this.log.warn('%s: %s devices are not available in HomeKit yet.', device.name, result.kind);
         continue;
       }
+
       let accessory = this.cached.get(uuid);
       if (!accessory) {
         accessory = new this.api.platformAccessory(device.name, uuid);
@@ -758,22 +760,26 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       }
       this.handlers.set(device.id, handler);
     }
+
     this.startLocal(devices, log);
     if (devices.length > 0) {
       this.stopRemovedLinks(devices);
     }
+
     if (added.length > 0) {
       this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, added);
     }
     if (first || added.length > 0) {
       this.log.info('%d accessory(ies) active, %d newly added.', this.handlers.size, added.length);
     }
+
     if (devices.length === 0) {
       if (this.cached.size > 0) {
         this.log.warn('Tuya returned no devices. Keeping %d cached accessory(ies) unchanged.', this.cached.size);
       }
       return;
     }
+
     this.matter
       .sync(matterBatch, new Set(devices.map(device => device.id)), log)
       .then(removed => {
@@ -784,6 +790,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       .catch((error: unknown) => {
         this.log.warn('Matter setup failed: %s', describe(error));
       });
+
     const stale = [...this.cached.values()].filter(accessory => !seen.has(accessory.UUID));
     if (stale.length > 0) {
       this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, stale);
