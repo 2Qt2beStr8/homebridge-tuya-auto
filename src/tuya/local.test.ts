@@ -129,3 +129,10 @@ test('resynchronizes after a frame with an impossible payload length', () => {
   assert.equal(packets[0]?.seq, 8);
   assert.equal(packets[0]?.valid, true);
 });
+
+
+test('a frame with a damaged end marker is invalid', () => {
+  const damaged = frame(2, 10, Buffer.from('abc'));
+  damaged[damaged.length - 1] = (damaged[damaged.length - 1] ?? 0) ^ 0xff;
+  assert.equal(parseFrames(damaged).packets[0]?.valid, false);
+});
