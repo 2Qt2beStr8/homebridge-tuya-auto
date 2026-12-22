@@ -950,7 +950,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     }
     this.refreshing = true;
     try {
-      const states = await fetchStatuses(cloud, homeIds);
+      const states = await fetchStatuses(cloud, homeIds, this.states);
       if (this.stopped) return;
       const added = [...states.keys()].some(id => !this.known.has(id));
       const removed = states.size > 0 && [...this.known].some(id => !states.has(id));
