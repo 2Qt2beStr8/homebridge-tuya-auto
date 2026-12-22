@@ -195,7 +195,7 @@ export function parseFrames(buffer: Buffer): { packets: Packet[]; rest: Buffer }
       seq: buffer.readUInt32BE(offset + 4),
       cmd: buffer.readUInt32BE(offset + 8),
       payload: buffer.subarray(offset + 16, end - 8),
-      valid: crc32(buffer.subarray(offset, end - 8)) === buffer.readUInt32BE(end - 8),
+      valid: crc32(buffer.subarray(offset, end - 8)) === buffer.readUInt32BE(end - 8) && buffer.readUInt32BE(end - 4) === SUFFIX,
     });
     offset = end;
   }
