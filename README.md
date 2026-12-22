@@ -181,7 +181,7 @@ Per-device properties:
 | `localIp` | Optional IPv4 address of the device on your LAN. |
 | `localKey` | Optional 16-character local key. If omitted while `localIp` is set, the plugin tries to read it from Tuya Cloud. |
 
-An entry's `shownThrough` overrides the global `matter` setting for that device. A device shown through Matter is not also exposed as a HomeKit accessory.
+An entry's `shownThrough` overrides the global `matter` setting for that device. A device shown through Matter is not also exposed as a HomeKit accessory. If a Matter accessory is renamed, update the corresponding Matter entry as needed; otherwise the previous outlet entry may remain visible.
 
 ## Optional features
 
@@ -222,10 +222,10 @@ Reserve a fixed IP address for manually configured devices (DHCP reservation). D
 **Local command behaviour:**
 
 - Supported Boolean and numeric commands are tried locally first. Text values (for example operating modes and fan steps) use the cloud.
-- The plugin waits up to four seconds for the device to report the requested value. If it does not, the command is sent through Tuya Cloud. Colour changes are always sent through the cloud. Colour changes are always sent through the cloud.
+- The plugin waits up to four seconds for the device to report the requested value. If it does not, the command is sent through Tuya Cloud. Colour changes are always sent through the cloud. Local discovery uses UDP announcements; if no announcement arrives, a manually configured IP avoids depending on discovery. Colour changes are always sent through the cloud.
 - After two consecutive unconfirmed local commands, switching for that device uses the cloud until Homebridge restarts.
 - If Tuya does not provide data-point IDs, the plugin falls back to the usual outlet IDs.
-- The local key is treated as a password and is never written to the log. It is stored in Homebridge configuration, so protect that file.
+- The local key is treated as a password and is never written to the log. It is stored in Homebridge configuration, so protect that file. For manual retrieval, open Tuya IoT Platform → Cloud → API Explorer → Device Management → Query Device Details and copy `local_key`. The key is specific to the device and may change after removing and re-adding it in the app.
 
 > [!WARNING]
 > Many Tuya devices allow only one or a few simultaneous LAN clients. Do not connect another local integration to the same device at the same time (for example Home Assistant, ioBroker or another Tuya plugin). A competing connection can interrupt local control.
@@ -253,11 +253,11 @@ A new turn-on starts a new run and invalidates outstanding off attempts from the
 > [!CAUTION]
 > If a device has no built-in countdown and Homebridge is stopped or unavailable, the plugin cannot send its own timed off command while it is not running. The saved timer is resumed when Homebridge starts again. A device-side countdown is preferable where available.
 
-**Device-specific run times:** if the device exposes a supported `Duration` property, the plugin writes the selected duration before turning it on. The plugin's HomeKit duration characteristic has a 60-minute maximum; whether the device accepts a particular preset depends on its own schema and limits. The pump's other settings, such as `Interval` and `AutoRun`, are not changed.
+**Device-specific run times:** if the device exposes a supported `Duration` property, the plugin writes the selected duration before turning it on. The plugin's HomeKit duration characteristic has a 60-minute maximum. The tested Home app presented its first duration option at five minutes; this is observed UI behaviour, not a one-minute minimum enforced by the plugin. The pump's other settings, such as `Interval` and `AutoRun`, are not changed.
 
 **Important behaviour in the Tuya app:** switching the device off in Tuya ends the plugin's timer. Switching it on in Tuya does not start a HomeKit timer, so it can continue running without the plugin's timed shutoff. Use the Home app to start timed runs.
 
-The valve replaces the device's switch service in HomeKit. Rooms and automations may need to be configured again. If a device is renamed in the Tuya app, update its matching device entry in Homebridge; an ID-based entry continues to match after a rename. The valve feature does not create daily schedules; use Home or Tuya app automations for schedules.
+The valve replaces the device's switch service in HomeKit. Rooms and automations may need to be configured again. In the Tuya app, switching the device off ends the plugin timer; switching it on does not start a plugin timer and can leave the pump running without a timed shutoff. A water valve set to `shownAs: "switch"` remains a normal switch. If a device is renamed in the Tuya app, update its matching device entry in Homebridge; an ID-based entry continues to match after a rename. The valve feature does not create daily schedules; use Home or Tuya app automations for schedules.
 
 ### Experimental device types
 
