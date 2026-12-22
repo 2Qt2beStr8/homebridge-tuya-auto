@@ -169,6 +169,8 @@ Add `localKey` and, if you like, `localIp` to the entry of the device under Sing
 
 The log shows `local connection to <IP> established` when it works, and names the protocol if it is 3.4 or 3.5.
 
+The local key is optional. Without `localKey`, the plugin reads the key of the device from the Tuya cloud by itself and writes `local key read from the Tuya Cloud` to the log. The key is never written to the log. A key that you enter by hand has priority, also when it is wrong. In that case the local connection fails and the device stays on the cloud. A key that is too short or masked gives a warning, and the device stays on the cloud.
+
 **How it behaves**
 
 - **Protocols.** 3.3, 3.4 and 3.5 are supported. The plugin finds out by itself which one a device speaks: a device that does not answer is tried with all three in turn. If the plugin cannot get an answer, for example because the local key is wrong, it logs a warning once and keeps using the cloud for that device.
@@ -200,6 +202,8 @@ Open the device list of your router and look for the device. Use the address fro
 
 <details>
 <summary><b>How to get the local key</b></summary>
+
+You only need these steps if you want to enter the key by hand. Without it, the plugin reads the key from the Tuya cloud by itself.
 
 The local key belongs to each device and has 16 characters. You get it from your Tuya cloud project. Use a browser on a computer, because the mobile view of the Tuya developer platform has no cloud tools.
 
@@ -275,7 +279,7 @@ With the setting on, the types are detected from the data points of the device. 
 | `devices` | Optional. List of single devices with `name` (as in the Tuya app) and `shownThrough` (`homekit` or `matter`). Overrides `matter` for that outlet |
 | `devices[].shownAs` | Optional. `switch` or `valve`. `valve` shows a device with an on/off switch as an irrigation valve with timer. Water valves are valves without this setting |
 | `devices[].localIp` | Optional. IP address of the device in your network, for the local connection. Without it the plugin looks for the device by itself |
-| `devices[].localKey` | Optional. Local key of the device (16 characters). Turns on the local connection |
+| `devices[].localKey` | Optional. Local key of the device (16 characters). Without it, the plugin reads the key from the Tuya cloud. A key entered here has priority |
 | `debug` | Show debug messages in the normal log, including detected data points and power, voltage and current of outlets |
 
 Credentials are never written to the log.
