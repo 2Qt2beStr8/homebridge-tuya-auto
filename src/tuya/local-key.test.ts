@@ -10,6 +10,11 @@ test('a masked key is not used', () => {
   assert.equal(usableKey('9bf919751d59****'), undefined);
 });
 
+test('a key with a star inside is used', () => {
+  assert.equal(usableKey('ab*defghij012345'), 'ab*defghij012345');
+  assert.equal(usableKey('*bcdefghij01234*'), '*bcdefghij01234*');
+});
+
 test('a missing or short key is not used', () => {
   assert.equal(usableKey(undefined), undefined);
   assert.equal(usableKey(''), undefined);

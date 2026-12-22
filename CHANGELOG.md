@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.3.1
+
+- Local key from the Tuya Cloud: a key with a `*` inside is now accepted. Before, every key with a `*` was treated as masked and rejected, and the log asked you to enter the key by hand. Now only a key that ends with `****` counts as masked.
+- Covered by new tests.
+
 ## 1.3.0
 
 Changes since 1.2.0. The code is the same as in 1.3.0-beta.1.
