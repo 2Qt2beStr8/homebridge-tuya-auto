@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildSchema, fetchDeviceStatus, fetchStatuses } from './devices.js';
+import { buildSchema, fetchDeviceStatus, fetchDevices, fetchStatuses } from './devices.js';
 import type { TuyaApi } from './api.js';
 
 test('schema merges status and functions into one entry per code', () => {
@@ -120,4 +120,50 @@ test('keeps valid schema entries when Tuya omits optional values metadata', () =
   assert.equal(schema[0]?.code, 'switch_1');
   assert.equal(schema[0]?.mode, 'rw');
   assert.deepEqual(schema[0]?.property, {});
+});
+
+
+test('ignores malformed home and device entries while preserving valid devices', async () => {
+  const api = {
+    uid: 'user',
+    get: async (path: string) => {
+      if (path === '/v1.0/users/user/homes') {
+        return { success: true, result: [{ home_id: 1 }, null, { home_id: {} }, { home_id: '1' }] };
+      }
+      if (path === '/v1.0/homes/1/devices') {
+        return {
+          success: true,
+          result: [
+            null,
+            { id: 42, name: 'Invalid ID' },
+            {
+              id: 'device-1',
+              name: '',
+              category: 42,
+              online: 'yes',
+              product_id: null,
+              product_name: 5,
+              owner_id: {},
+              status: [null, { code: 'switch_1', value: true }, { code: '', value: false }],
+            },
+          ],
+        };
+      }
+      if (path === '/v1.0/devices/device-1/specifications') {
+        return { success: true, result: { status: [{ code: 'switch_1', type: 'Boolean', values: '{}' }] } };
+      }
+      return { success: false, code: -1, msg: 'unexpected request' };
+    },
+  } as unknown as TuyaApi;
+  const log = { info: () => undefined, warn: () => undefined, error: () => undefined, debug: () => undefined } as unknown as import('./api.js').Log;
+
+  const result = await fetchDevices(api, log);
+
+  assert.deepEqual(result.homeIds, ['1']);
+  assert.equal(result.devices.length, 1);
+  assert.equal(result.devices[0]?.id, 'device-1');
+  assert.equal(result.devices[0]?.name, 'device-1');
+  assert.equal(result.devices[0]?.category, '');
+  assert.equal(result.devices[0]?.online, false);
+  assert.deepEqual(result.devices[0]?.status, [{ code: 'switch_1', value: true }]);
 });
