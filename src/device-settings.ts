@@ -13,9 +13,9 @@ export interface DeviceInfo {
 }
 
 export interface SettingProblem {
-  /** What the entry is called in messages: its name, or its ID if it has no name. */
+  /** What the entry is called in messages: its name, or its ID if it has no name. An empty entry is called by its position, for example #2. */
   name: string;
-  reason: 'unknown' | 'not-outlet';
+  reason: 'unknown' | 'not-outlet' | 'empty';
 }
 
 export interface PlacementDevice {
@@ -123,11 +123,13 @@ export function placeOutlets(
   return result;
 }
 
+/** An entry with neither a name nor a device ID can match no device. It is reported by its position, counted from 1. */
 export function checkSettings(settings: DeviceSetting[] | undefined, devices: DeviceInfo[]): SettingProblem[] {
   const problems: SettingProblem[] = [];
-  for (const entry of settings ?? []) {
+  for (const [index, entry] of (settings ?? []).entries()) {
     const label = entryLabel(entry);
     if (!label) {
+      problems.push({ name: `#${index + 1}`, reason: 'empty' });
       continue;
     }
     const device = devices.find(item => findSetting([entry], item.name, item.id));

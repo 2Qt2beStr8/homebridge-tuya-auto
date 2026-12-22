@@ -286,6 +286,21 @@ async function fetchStatusOf(api: TuyaApi, deviceId: string): Promise<DeviceStat
 }
 
 /**
+ * Reads the data points that Tuya has for one device. Unlike fetchStatusOf it throws if Tuya refuses or the answer is not a list,
+ * so a caller can tell "the device says off" from "not known".
+ */
+export async function fetchDeviceStatus(api: TuyaApi, deviceId: string): Promise<DeviceStatus[]> {
+  const res = await api.get<DeviceStatus[]>(`/v1.0/devices/${encodeURIComponent(deviceId)}/status`);
+  if (!res.success) {
+    throw new TuyaCloudError(`Reading the status failed: ${res.msg}`, res.code);
+  }
+  if (!Array.isArray(res.result)) {
+    throw new TuyaCloudError('Reading the status failed: the answer is not a list.', -1);
+  }
+  return res.result;
+}
+
+/**
  * Reads the devices of all homes with their schema and status.
  * `wantsModel` says if the thing model of a device with a very short schema is read too (a pump with a timer). Without it, every such device is read.
  */
