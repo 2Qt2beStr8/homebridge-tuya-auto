@@ -86,12 +86,16 @@ function enumValues(entry: SchemaEntry): string[] {
 
 function scaledOf(entry: SchemaEntry): Scaled {
   const divisor = divisorOf(entry);
+  const rawMin = num(entry.property['min'], 0);
+  const rawMax = num(entry.property['max'], 100 * divisor);
+  const validRange = rawMax > rawMin;
+  const rawStep = Math.abs(num(entry.property['step'], 1));
   return {
     code: entry.code,
-    min: num(entry.property['min'], 0) / divisor,
-    max: num(entry.property['max'], 100 * divisor) / divisor,
+    min: (validRange ? rawMin : 0) / divisor,
+    max: (validRange ? rawMax : 100 * divisor) / divisor,
     divisor,
-    step: num(entry.property['step'], 1) / divisor,
+    step: (rawStep > 0 ? rawStep : 1) / divisor,
   };
 }
 
