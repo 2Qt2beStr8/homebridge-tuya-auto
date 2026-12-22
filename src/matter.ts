@@ -350,6 +350,7 @@ export class MatterOutlet {
 export class MatterBridge {
   private readonly outlets = new Map<string, MatterOutlet>();
   private cached = new Set<string>();
+  private syncQueue: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly matter: MatterApi | undefined,
@@ -394,7 +395,13 @@ export class MatterBridge {
     return new MatterOutlet(this.matter, cloud, log, device, classification, this.uuidFor);
   }
 
-  async sync(batch: MatterOutlet[], currentIds: Set<string>, log: Log): Promise<string[]> {
+  sync(batch: MatterOutlet[], currentIds: Set<string>, log: Log): Promise<string[]> {
+    const result = this.syncQueue.then(() => this.syncNow(batch, currentIds, log));
+    this.syncQueue = result.then(() => undefined, () => undefined);
+    return result;
+  }
+
+  private async syncNow(batch: MatterOutlet[], currentIds: Set<string>, log: Log): Promise<string[]> {
     const matter = this.matter;
     if (!matter) {
       return [];
