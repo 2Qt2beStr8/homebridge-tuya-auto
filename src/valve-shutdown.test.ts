@@ -17,16 +17,16 @@ void test('offRetryDelay is 30 seconds for ten attempts, then five minutes', () 
   assert.equal(offRetryDelay(1000), 300_000);
 });
 
-void test('resumeAction: a reached end time always gives an attempt to switch off, also if the device says off', () => {
-  assert.equal(act(NOW - 1, false, false), 'turn-off-once');
-  assert.equal(act(NOW, false, false), 'turn-off-once');
+void test('resumeAction: a reached end time always gives an attempt to switch off, whatever the device says', () => {
+  assert.equal(act(NOW - 1, false, false), 'turn-off');
+  assert.equal(act(NOW, false, false), 'turn-off');
   assert.equal(act(NOW - 5000, false, true), 'turn-off');
   assert.equal(act(NOW - 5000, false, undefined), 'turn-off');
   assert.equal(act(NOW, false, true), 'turn-off');
 });
 
 void test('resumeAction: the reached end time decides before the open order', () => {
-  assert.equal(act(NOW - 1, true, false), 'turn-off-once');
+  assert.equal(act(NOW - 1, true, false), 'turn-off');
   assert.equal(act(NOW - 1, true, true), 'turn-off');
   assert.equal(act(NOW - 1, true, undefined), 'turn-off');
 });
@@ -320,4 +320,54 @@ void test('mayClearAfterCheck: the timer is cleared only if every condition hold
   assert.equal(mayClearAfterCheck({ ...ok, onUnderway: true }), false);
   assert.equal(mayClearAfterCheck({ ...ok, offPending: true }), false);
   assert.equal(mayClearAfterCheck({ ...ok, sameEnd: false }), false);
+});
+
+type Stage = 'none' | 'send' | 'wait' | 'read';
+
+/** An attempt to turn off whose run is checked against a real RunCounter. A command to turn on starts its run at the given step. */
+function racing(stage: Stage, delivery: Delivery): { steps: OffSteps; runs: RunCounter } {
+  const runs = new RunCounter();
+  const run = runs.next('switch_1');
+  const turnOnAt = (at: Stage): void => {
+    if (at === stage) {
+      runs.next('switch_1');
+    }
+  };
+  const steps: OffSteps = {
+    send: () => {
+      turnOnAt('send');
+      return Promise.resolve(delivery);
+    },
+    wait: () => {
+      turnOnAt('wait');
+      return Promise.resolve();
+    },
+    read: () => {
+      turnOnAt('read');
+      return Promise.resolve(OFF);
+    },
+    isCurrent: () => runs.isCurrent('switch_1', run),
+  };
+  return { steps, runs };
+}
+
+void test('race: without a turn-on, the cloud confirms and the run stays the same', async () => {
+  const cloud = racing('none', 'cloud');
+  assert.equal(await attemptOff(cloud.steps, 'switch_1'), 'confirmed');
+  assert.equal(cloud.runs.current('switch_1'), 1);
+  assert.equal(await attemptOff(racing('none', 'local').steps, 'switch_1'), 'confirmed');
+});
+
+void test('race: a turn-on that starts while the cloud answer is awaited makes the old turn-off stale at every step', async () => {
+  for (const stage of ['send', 'wait', 'read'] as const) {
+    const { steps, runs } = racing(stage, 'cloud');
+    assert.equal(await attemptOff(steps, 'switch_1'), 'stale', stage);
+    assert.equal(runs.current('switch_1'), 2, stage);
+  }
+});
+
+void test('race: a turn-on that starts while a local turn-off is sent makes it stale, so a confirmation cannot clear the new run', async () => {
+  const { steps, runs } = racing('send', 'local');
+  assert.equal(await attemptOff(steps, 'switch_1'), 'stale');
+  assert.equal(runs.isCurrent('switch_1', 2), true);
 });

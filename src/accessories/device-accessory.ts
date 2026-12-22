@@ -453,15 +453,23 @@ export class DeviceAccessory {
     this.valveLast.set(code, { on, at: Date.now() });
   }
 
+  /**
+   * A command to turn on starts its run before it sends anything. From then on, every older attempt to turn off is out of date.
+   * It can no longer confirm anything, clear the timer or change the state that the new run sets.
+   */
   private async runValve(code: string, service: Service, on: boolean): Promise<void> {
     const C = this.Characteristic;
     if (!on) {
       await this.switchOff(code, service);
       return;
     }
+    this.valveRuns.next(code);
     this.onUnderway.add(code);
     try {
       await this.command(code, true);
+    } catch (error) {
+      this.resumeOffAfterFailedOn(code, service);
+      throw error;
     } finally {
       this.onUnderway.delete(code);
     }
@@ -471,6 +479,15 @@ export class DeviceAccessory {
     this.log.info('%s: valve opened for %d seconds (HomeKit)', this.label(code), seconds);
     await this.sendCountdown(code, seconds);
     service.updateCharacteristic(C.InUse, C.InUse.IN_USE);
+  }
+
+  /** The command to turn on failed. An open order to turn off must not be lost, so its attempts start again with the new run. */
+  private resumeOffAfterFailedOn(code: string, service: Service): void {
+    if (!readShutdown(this.accessory.context, code).offPending) {
+      return;
+    }
+    this.stopValveTimers(code);
+    this.retryOff(code, service, 1, this.valveRuns.current(code));
   }
 
   /** Saves the cache of the accessory. Homebridge does not report if the file was written, so only an error that is thrown is found. */

@@ -18,7 +18,7 @@ export interface PersistResult {
   error?: string;
 }
 
-export type ResumeAction = 'resume' | 'turn-off' | 'turn-off-once' | 'drop';
+export type ResumeAction = 'resume' | 'turn-off' | 'drop';
 
 export interface ResumeInput {
   endsAt: number | undefined;
@@ -35,7 +35,7 @@ export function offRetryDelay(attempt: number): number {
 
 /**
  * What to do with a stored shutdown after a start of Homebridge. The first rule that fits decides:
- * 1. The end time is reached: switch off, also if the device says it is off. A device that says it is off gets one attempt only.
+ * 1. The end time is reached: switch off, whatever the state of the device says.
  * 2. An order to switch off is open: switch off, unless the device says it is off.
  * 3. No end time is stored, or the device says it is off: nothing to do.
  * 4. Otherwise the timer continues, also if the state of the device is not known.
@@ -43,7 +43,7 @@ export function offRetryDelay(attempt: number): number {
 export function resumeAction(input: ResumeInput): ResumeAction {
   const { endsAt, offPending, on, now } = input;
   if (endsAt !== undefined && endsAt <= now) {
-    return on === false ? 'turn-off-once' : 'turn-off';
+    return 'turn-off';
   }
   if (offPending) {
     return on === false ? 'drop' : 'turn-off';
@@ -129,6 +129,7 @@ export function restartProtectionMessage(name: string, reason: string): string {
 /**
  * Counts the runs of every switch. An attempt to switch off remembers the number of its run.
  * If a new run has started in the meantime, the attempt is out of date and must not touch the new run.
+ * A command to switch on starts its run before it sends anything, so an older attempt to switch off is out of date from then on.
  */
 export class RunCounter {
   private readonly counts = new Map<string, number>();
