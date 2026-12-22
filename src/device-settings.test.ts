@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { carryOverMessage, checkSettings, placeOutlets, unmatchedMatterEntries, wantsMatter } from './device-settings.js';
+import { carryOverMessage, checkSettings, findSetting, placeOutlets, unmatchedMatterEntries, wantsMatter } from './device-settings.js';
 
 describe('wantsMatter', () => {
   it('uses the general setting without an entry', () => {
@@ -42,13 +42,13 @@ describe('checkSettings', () => {
 describe('unmatchedMatterEntries', () => {
   it('lists Matter entries that match no device', () => {
     const settings = [{ name: ' Alt ', shownThrough: 'matter' as const }, { name: 'Neu', shownThrough: 'matter' as const }];
-    assert.deepEqual(unmatchedMatterEntries(settings, ['neu', 'Pumpe']), ['Alt']);
+    assert.deepEqual(unmatchedMatterEntries(settings, [{ name: 'neu' }, { name: 'Pumpe' }]), ['Alt']);
   });
 
   it('ignores HomeKit entries, empty names and missing settings', () => {
     const settings = [{ name: 'Alt', shownThrough: 'homekit' as const }, { name: ' ', shownThrough: 'matter' as const }, { shownThrough: 'matter' as const }];
-    assert.deepEqual(unmatchedMatterEntries(settings, ['Neu']), []);
-    assert.deepEqual(unmatchedMatterEntries(undefined, ['Neu']), []);
+    assert.deepEqual(unmatchedMatterEntries(settings, [{ name: 'Neu' }]), []);
+    assert.deepEqual(unmatchedMatterEntries(undefined, [{ name: 'Neu' }]), []);
   });
 });
 
@@ -109,5 +109,37 @@ describe('placeOutlets', () => {
   it('never places devices that are not outlets in Matter', () => {
     const result = placeOutlets([{ name: 'Alt', shownThrough: 'matter' }], true, [{ id: '3', name: 'Pumpe', isOutlet: false, wasMatter: true }]);
     assert.deepEqual(result.get('3'), { matter: false, carriedOver: false });
+  });
+});
+
+describe('entries with a device ID', () => {
+  const devices = [{ id: 'abc123', name: 'Neuer Name', isOutlet: true, wasMatter: false }];
+
+  it('finds the device by its ID, whatever the name is', () => {
+    const settings = [{ id: 'ABC123 ', name: 'Alter Name', shownThrough: 'matter' as const }];
+    assert.equal(findSetting(settings, 'Neuer Name', 'abc123'), settings[0]);
+    assert.equal(wantsMatter(settings, false, 'Neuer Name', 'abc123'), true);
+  });
+
+  it('does not match another device with the same name', () => {
+    const settings = [{ id: 'abc123', name: 'Lampe', shownThrough: 'matter' as const }];
+    assert.equal(findSetting(settings, 'Lampe', 'other'), undefined);
+  });
+
+  it('works with an ID and no name', () => {
+    const settings = [{ id: 'abc123', shownThrough: 'matter' as const }];
+    assert.equal(wantsMatter(settings, false, 'Neuer Name', 'abc123'), true);
+    assert.deepEqual(checkSettings(settings, devices), []);
+    assert.deepEqual(unmatchedMatterEntries(settings, devices), []);
+    assert.equal(placeOutlets(settings, false, devices).get('abc123')?.matter, true);
+  });
+
+  it('reports an ID that matches no device, with the name if there is one', () => {
+    assert.deepEqual(checkSettings([{ id: 'zzz', name: 'Lampe' }], devices), [{ name: 'Lampe', reason: 'unknown' }]);
+    assert.deepEqual(checkSettings([{ id: 'zzz' }], devices), [{ name: 'zzz', reason: 'unknown' }]);
+  });
+
+  it('keeps matching entries without an ID by name', () => {
+    assert.equal(findSetting([{ name: ' neuer name' }], 'Neuer Name', 'abc123')?.name, ' neuer name');
   });
 });
