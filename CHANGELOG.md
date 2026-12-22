@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.4.0-beta.2
+
+Beta. Please test it before it becomes 1.4.0.
+
+- Irrigation valve: a valve counts as off only after the device has confirmed it, locally or through the Tuya Cloud. A failed or unconfirmed turn-off is tried again.
+- Irrigation valve: no turn-off is sent while a turn-on is under way. A new turn-on starts its own run first, so an older turn-off check cannot clear the timer or change the state of the new run.
+- Local commands count as confirmed only after the device has reported exactly that data point after the command.
+- New retry helper for requests to the Tuya Cloud.
+- Covered by new tests.
+
 ## 1.4.0-beta.1
 
 Beta. Please test it before it becomes 1.4.0.
