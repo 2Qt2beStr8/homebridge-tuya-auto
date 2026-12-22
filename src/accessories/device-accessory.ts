@@ -3,6 +3,7 @@ import { coalesce } from '../coalesce.js';
 import { convert, isAlarm } from '../engine/classify.js';
 import type { Capability, Classification, LightColor, Range } from '../engine/classify.js';
 import { renamedLabel } from '../naming.js';
+import { parseHsv, type Hsv } from '../light-color.js';
 import { pruneServices, serviceKey } from './service-prune.js';
 import { isRepeatedCommand } from '../repeat.js';
 import type { LastCommand } from '../repeat.js';
@@ -27,12 +28,6 @@ type Of<K extends Capability['kind']> = Extract<Capability, { kind: K }>;
 type Read = () => CharacteristicValue | undefined;
 type LightCapability = Of<'light'>;
 type CoverCapability = Of<'cover'>;
-interface Hsv {
-  h: number;
-  s: number;
-  v: number;
-}
-
 const BATTERY_LEVEL_BY_STATE: Record<string, number> = { low: 10, middle: 50, high: 100 };
 const LOW_BATTERY_PERCENT = 20;
 const MIRED_MIN = 140;
@@ -823,23 +818,8 @@ export class DeviceAccessory {
     }
   }
 
-  private colorValue(color: LightColor): Hsv | undefined {
-    const raw = this.text(color.code);
-    if (raw === undefined) {
-      return undefined;
-    }
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      if (typeof parsed === 'object' && parsed !== null) {
-        const { h, s, v } = parsed as Record<string, unknown>;
-        if (typeof h === 'number' && typeof s === 'number' && typeof v === 'number') {
-          return { h, s, v };
-        }
-      }
-    } catch {
-      return undefined;
-    }
-    return undefined;
+  private colorValue(color: LightColor): { h: number; s: number; v: number } | undefined {
+    return parseHsv(this.text(color.code));
   }
 
   private inColourMode(light: LightCapability): boolean {
