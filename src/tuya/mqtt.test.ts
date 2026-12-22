@@ -197,3 +197,10 @@ test('parses a message with an out-of-range timestamp without throwing', () => {
   const raw = `{"protocol":4,"t":1e309,"data":"${encrypt(inner)}"}`;
   assert.deepEqual(parseMessage(raw, PASSWORD), { deviceId: 'dev1', status: [{ code: 'switch_1', value: true }] });
 });
+
+
+test('ignores non-finite numeric datapoint values', () => {
+  const inner = '{"devId":"dev1","status":[{"code":"switch_1","value":true},{"code":"cur_power","value":1e309}]}';
+  const raw = JSON.stringify({ protocol: 4, t: 1, data: encrypt(inner) });
+  assert.deepEqual(parseMessage(raw, PASSWORD), { deviceId: 'dev1', status: [{ code: 'switch_1', value: true }] });
+});
