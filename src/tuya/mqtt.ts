@@ -54,9 +54,12 @@ function decryptGcm(raw: Buffer, key: Buffer, t: number): string | undefined {
   const iv = raw.subarray(4, 4 + ivLength);
   const body = raw.subarray(4 + ivLength, raw.length - GCM_TAG_LENGTH);
   const tag = raw.subarray(raw.length - GCM_TAG_LENGTH);
-  const timestamp = Buffer.alloc(6);
-  timestamp.writeUIntBE(t, 0, 6);
-  const aadCandidates: (Buffer | undefined)[] = [undefined, Buffer.from(String(t)), timestamp];
+  const aadCandidates: (Buffer | undefined)[] = [undefined];
+  if (Number.isSafeInteger(t) && t >= 0 && t <= 0xffffffffffff) {
+    const timestamp = Buffer.alloc(6);
+    timestamp.writeUIntBE(t, 0, 6);
+    aadCandidates.push(Buffer.from(String(t)), timestamp);
+  }
   for (const aad of aadCandidates) {
     try {
       const decipher = createDecipheriv('aes-128-gcm', key, iv);
@@ -100,7 +103,7 @@ function parseStatus(value: unknown): DeviceStatus[] {
       continue;
     }
     const entry = item['value'];
-    if (typeof entry === 'string' || typeof entry === 'number' || typeof entry === 'boolean') {
+    if (typeof entry === 'string' || (typeof entry === 'number' && Number.isFinite(entry)) || typeof entry === 'boolean') {
       result.push({ code: item['code'], value: entry });
     }
   }
