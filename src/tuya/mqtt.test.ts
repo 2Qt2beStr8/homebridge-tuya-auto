@@ -86,7 +86,11 @@ test('does not open MQTT after shutdown while access config is pending', async (
 
 
 class FakeMqttClient extends EventEmitter {
-  end(): this { return this; }
+  emitOnEnd: Buffer | undefined;
+  end(): this {
+    if (this.emitOnEnd) this.emit('message', 'topic', this.emitOnEnd);
+    return this;
+  }
   subscribe(_topic: string, callback: (error?: Error | null) => void): this {
     callback(null);
     return this;
@@ -126,5 +130,39 @@ test('ignores messages from an MQTT client that has been replaced', async () => 
   clients[1]?.emit('message', 'topic', payload);
   assert.equal(updates.length, 1);
 
+  mqtt.stop();
+});
+
+
+void test('ignores a queued MQTT message emitted while an old client is ending', async () => {
+  const config = {
+    url: 'ssl://localhost',
+    client_id: 'client',
+    username: 'user',
+    password: PASSWORD,
+    source_topic: { device: 'topic' },
+  };
+  const cloud = {
+    uid: 'user',
+    post: async () => ({ success: true, result: config }),
+  } as unknown as TuyaApi;
+  const clients: FakeMqttClient[] = [];
+  const connectClient = (() => {
+    const client = new FakeMqttClient();
+    clients.push(client);
+    return client as unknown as MqttClient;
+  }) as unknown as typeof connect;
+  const log = { info: () => undefined, warn: () => undefined, error: () => undefined, debug: () => undefined } as unknown as Log;
+  const updates: unknown[] = [];
+  const mqtt = new TuyaMqtt(cloud, log, update => updates.push(update), connectClient);
+
+  await mqtt.start();
+  const inner = JSON.stringify({ devId: 'dev1', status: [{ code: 'switch_1', value: true, t: 1 }] });
+  const previous = clients[0];
+  assert.ok(previous);
+  previous.emitOnEnd = Buffer.from(JSON.stringify({ protocol: 4, t: 1, data: encrypt(inner) }));
+  await mqtt.start();
+
+  assert.equal(updates.length, 0);
   mqtt.stop();
 });
