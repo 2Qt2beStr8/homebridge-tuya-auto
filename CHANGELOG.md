@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.3.0-beta.1
+
+- Local key from the Tuya Cloud: if a device under Single devices has no `localKey`, the plugin reads the key from the Tuya Cloud and connects locally. The log says `local key read from the Tuya Cloud`. The key is never written to the log.
+- A key entered by hand has priority. If it is wrong, the local connection fails and the device stays on the cloud.
+- A key that is too short or masked gives a warning, and the device stays on the cloud.
+- The settings page explains the empty Local key field.
+
 ## 1.2.0
 
 Changes since 1.1.0. The code is the same as in 1.2.0-beta.20.
