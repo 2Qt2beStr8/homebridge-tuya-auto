@@ -245,11 +245,11 @@ A new turn-on starts a new run and invalidates outstanding off attempts from the
 > [!CAUTION]
 > If a device has no built-in countdown and Homebridge is stopped or unavailable, the plugin cannot send its own timed off command while it is not running. The saved timer is resumed when Homebridge starts again. A device-side countdown is preferable where available.
 
-**Device-specific run times:** if the device exposes a supported `Duration` property, the plugin writes the selected duration before turning it on. The selected duration is written to a supported device `Duration` property before switching it on. The Home app duration is limited to the lower of 60 minutes and the device's reported maximum; for the tested pump, the range is 1–30 minutes. The pump's other settings, such as `Interval` and `AutoRun`, are not changed.
+**Device-specific run times:** if the device exposes a supported `Duration` property, the plugin writes the selected duration before switching it on. The Home app duration is limited to the lower of 60 minutes and the device's reported maximum; for the tested pump, the range is 1–30 minutes. The pump's other settings, such as `Interval` and `AutoRun`, are not changed.
 
 
 
-The valve replaces the device's switch service in HomeKit. Rooms and automations may need to be configured again. A water valve set to `shownAs: "switch"` remains a normal switch. If a device is renamed in the Tuya app, update its matching device entry in Homebridge; an ID-based entry continues to match after a rename. The valve feature does not create daily schedules; use Home or Tuya app automations for schedules.
+The valve replaces the device's switch service in HomeKit. Rooms and automations may need to be configured again. A water valve set to `shownAs: "switch"` remains a normal switch. The valve feature does not create daily schedules; use Home or Tuya app automations for schedules.
 
 ### Experimental device types
 
