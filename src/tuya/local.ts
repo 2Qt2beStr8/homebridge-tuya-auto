@@ -183,7 +183,7 @@ export function parseFrames(buffer: Buffer): { packets: Packet[]; rest: Buffer }
       continue;
     }
     const payloadLength = buffer.readUInt32BE(offset + 12);
-    if (payloadLength < 8) {
+    if (payloadLength < 8 || payloadLength > MAX_PENDING_BYTES - 16) {
       offset += 1;
       continue;
     }
@@ -212,11 +212,12 @@ export function parseFrames34(buffer: Buffer, key?: Buffer): { packets: Packet[]
       offset += 1;
       continue;
     }
-    const end = offset + 16 + buffer.readUInt32BE(offset + 12);
-    if (end - offset < minimum) {
+    const length = buffer.readUInt32BE(offset + 12);
+    if (length < HMAC_BYTES + 4 || length > MAX_PENDING_BYTES - 16) {
       offset += 1;
       continue;
     }
+    const end = offset + 16 + length;
     if (end > buffer.length) {
       break;
     }
@@ -246,7 +247,7 @@ export function parseFrames35(buffer: Buffer, key: Buffer): { packets: Packet[];
       continue;
     }
     const length = buffer.readUInt32BE(offset + 14);
-    if (length < IV_BYTES + GCM_TAG_BYTES) {
+    if (length < IV_BYTES + GCM_TAG_BYTES || length > MAX_PENDING_BYTES - HEADER_35_BYTES - 4) {
       offset += 1;
       continue;
     }
