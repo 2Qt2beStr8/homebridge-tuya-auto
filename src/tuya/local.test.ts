@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import type net from 'node:net';
+import type { Log } from './api.js';
 import { test } from 'node:test';
-import { crc32, dpCodes, dpsOf, encrypt, frame, localKeyValid, overlayStatus, parseFrames, readPayload, toStatus } from './local.js';
+import { crc32, dpCodes, dpsOf, encrypt, frame, LocalLink, localKeyValid, overlayStatus, parseFrames, readPayload, toStatus, versionHeader } from './local.js';
 
 const key = Buffer.from('107849d94b35efcd', 'utf8');
 
@@ -67,4 +70,50 @@ test('local values replace cloud values', () => {
 test('a local key needs 16 characters', () => {
   assert.equal(localKeyValid('107849d94b35efcd'), true);
   assert.equal(localKeyValid('short'), false);
+});
+
+
+class FakeSocket extends EventEmitter {
+  destroyed = false;
+
+  setNoDelay(): this { return this; }
+  setKeepAlive(): this { return this; }
+  setTimeout(): this { return this; }
+  write(): boolean { return true; }
+  destroy(): this {
+    this.destroyed = true;
+    return this;
+  }
+}
+
+test('a delayed close from the previous socket cannot reset a restarted connection', () => {
+  const sockets: FakeSocket[] = [];
+  const link = new LocalLink(
+    { deviceId: 'device', name: 'Device', ip: '127.0.0.1', key: key.toString('utf8'), measure: [] },
+    { info: () => undefined, warn: () => undefined, debug: () => undefined, error: () => undefined } as unknown as Log,
+    () => {},
+    (() => {
+      const socket = new FakeSocket();
+      sockets.push(socket);
+      return socket as unknown as net.Socket;
+    }),
+  );
+
+  link.start();
+  const previous = sockets[0];
+  assert.ok(previous);
+  link.stop();
+
+  link.start();
+  const current = sockets[1];
+  assert.ok(current);
+  current.emit('connect');
+  const json = Buffer.from(JSON.stringify({ dps: { '1': true } }), 'utf8');
+  current.emit('data', frame(1, 0x0a, Buffer.concat([versionHeader('3.3'), encrypt(key, json)])));
+  assert.equal(link.connected, true);
+
+  previous.emit('close');
+  assert.equal(link.connected, true);
+
+  link.stop();
 });
