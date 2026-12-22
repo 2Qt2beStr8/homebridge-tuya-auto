@@ -206,7 +206,7 @@ Matter support is optional and experimental. The plugin is not a certified Matte
 
 ### Local connection
 
-The optional LAN connection lets the plugin read and switch supported outlets and switches directly, rather than relying only on the Tuya cloud. It supports Tuya protocols **3.3, 3.4 and 3.5**. This feature is new and has had limited real-device testing. This feature is new and has had limited real-device testing.
+The optional LAN connection lets the plugin read and switch supported outlets and switches directly, rather than relying only on the Tuya cloud. It supports Tuya protocols **3.3, 3.4 and 3.5**. This feature is new and has had limited testing; initial local-connection tests used simulated devices, so behaviour with physical devices may vary. This feature is new and has had limited real-device testing.
 
 You can enable `localConnection` for all outlets and switches, or configure a device individually:
 
