@@ -69,6 +69,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function isDeviceStatus(value: unknown): value is DeviceStatus {
+  if (!isRecord(value) || typeof value['code'] !== 'string' || value['code'].trim() === '') {
+    return false;
+  }
+  const entry = value['value'];
+  return typeof entry === 'string' || typeof entry === 'boolean' || (typeof entry === 'number' && Number.isFinite(entry));
+}
+
+function parseDeviceStatus(value: unknown): DeviceStatus[] {
+  return Array.isArray(value) ? value.filter(isDeviceStatus) : [];
+}
+
 function isRawSpecEntry(value: unknown): value is RawSpecEntry {
   return isRecord(value)
     && typeof value['code'] === 'string'
@@ -290,7 +302,7 @@ async function listHomeDevices(api: TuyaApi, homeId: string): Promise<RawDevice[
 
 async function fetchStatusOf(api: TuyaApi, deviceId: string): Promise<DeviceStatus[]> {
   const res = await api.get<DeviceStatus[]>(`/v1.0/devices/${encodeURIComponent(deviceId)}/status`);
-  return res.success ? res.result : [];
+  return res.success ? parseDeviceStatus(res.result) : [];
 }
 
 /**
@@ -305,7 +317,7 @@ export async function fetchDeviceStatus(api: TuyaApi, deviceId: string): Promise
   if (!Array.isArray(res.result)) {
     throw new TuyaCloudError('Reading the status failed: the answer is not a list.', -1);
   }
-  return res.result;
+  return parseDeviceStatus(res.result);
 }
 
 /**
@@ -322,7 +334,8 @@ export async function fetchDevices(api: TuyaApi, log: Log, wantsModel?: (name: s
       if (!spec.success) {
         log.warn('Fetching the schema of %s failed (code %s): %s', raw.name, spec.code, spec.msg);
       }
-      const status = raw.status && raw.status.length > 0 ? raw.status : await fetchStatusOf(api, raw.id);
+      const listedStatus = parseDeviceStatus(raw.status);
+      const status = listedStatus.length > 0 ? listedStatus : await fetchStatusOf(api, raw.id);
       let schema = spec.success ? buildSchema(spec.result) : [];
       if (lacksCountdown(schema) && (wantsModel?.(raw.name, raw.category, raw.id) ?? true)) {
         if (shouldReadModel(modelCountdowns.has(raw.id), modelFailedAt.get(raw.id), Date.now())) {
@@ -362,7 +375,8 @@ export async function fetchStatuses(api: TuyaApi, homeIds: string[]): Promise<Ma
   const states = new Map<string, DeviceState>();
   for (const homeId of homeIds) {
     for (const raw of await listHomeDevices(api, homeId)) {
-      const status = raw.status && raw.status.length > 0 ? raw.status : await fetchStatusOf(api, raw.id);
+      const listedStatus = parseDeviceStatus(raw.status);
+      const status = listedStatus.length > 0 ? listedStatus : await fetchStatusOf(api, raw.id);
       states.set(raw.id, { online: raw.online, status, name: raw.name });
     }
   }
