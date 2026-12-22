@@ -90,6 +90,8 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private readonly valveIds = new Set<string>();
   private readonly matter: MatterBridge;
   private discovery: Discovery | undefined;
+  private readonly discoveryWatches = new Map<string, () => void>();
+  private readonly discoveryHints = new Map<string, NodeJS.Timeout>();
   private known = new Set<string>();
   private timer: NodeJS.Timeout | undefined;
   private readonly startPlan = new RetryPlan();
@@ -135,6 +137,14 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       }
       this.keyRetryTimers.clear();
       this.mqtt?.stop();
+      for (const timer of this.discoveryHints.values()) {
+        clearTimeout(timer);
+      }
+      this.discoveryHints.clear();
+      for (const unwatch of this.discoveryWatches.values()) {
+        unwatch();
+      }
+      this.discoveryWatches.clear();
       this.discovery?.stop();
       for (const link of this.links.values()) {
         link.stop();
@@ -513,7 +523,15 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     if (!everyDevice) {
       this.log.info('%s: no IP address in the settings. Looking for the device in the network.', device.name);
     }
+    this.discoveryWatches.get(device.id)?.();
+    this.discoveryWatches.delete(device.id);
+    const previousHint = this.discoveryHints.get(device.id);
+    if (previousHint) {
+      clearTimeout(previousHint);
+      this.discoveryHints.delete(device.id);
+    }
     const hint = setTimeout(() => {
+      this.discoveryHints.delete(device.id);
       // With "local connection for all devices" a device that does not answer is normal (for example one that is switched off), so only the debug log says it.
       if (everyDevice) {
         log.debug('%s: not found in the network yet.', device.name);
@@ -522,11 +540,25 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       this.log.warn('%s: not found in the network yet. Is Homebridge in the same network as the device? You can enter the IP address of the device in the settings instead.', device.name);
     }, DISCOVERY_WARNING_MS);
     hint.unref();
-    this.discovery.watch(device.id, ip => {
-      clearTimeout(hint);
+    this.discoveryHints.set(device.id, hint);
+    let resolved = false;
+    const unwatch = this.discovery.watch(device.id, ip => {
+      resolved = true;
+      this.discoveryWatches.delete(device.id);
+      const pendingHint = this.discoveryHints.get(device.id);
+      if (pendingHint) {
+        clearTimeout(pendingHint);
+        this.discoveryHints.delete(device.id);
+      }
+      if (this.stopped || !this.known.has(device.id)) {
+        return;
+      }
       this.log.info('%s: found in the network at %s.', device.name, ip);
       this.beginLink(device, ip, key, log);
     });
+    if (!resolved) {
+      this.discoveryWatches.set(device.id, unwatch);
+    }
   }
 
   /** Asks Tuya for the data point numbers of the device and opens the local connection. */
@@ -678,6 +710,17 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         this.clearKeyRetry(id);
         this.localPending.delete(id);
         this.localSkipped.delete(id);
+      }
+    }
+    for (const [id, unwatch] of this.discoveryWatches) {
+      if (!current.has(id)) {
+        unwatch();
+        this.discoveryWatches.delete(id);
+        const hint = this.discoveryHints.get(id);
+        if (hint) {
+          clearTimeout(hint);
+          this.discoveryHints.delete(id);
+        }
       }
     }
   }
