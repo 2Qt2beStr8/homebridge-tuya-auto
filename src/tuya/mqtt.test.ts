@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createCipheriv, randomBytes } from 'node:crypto';
 import { test } from 'node:test';
 import { EventEmitter } from 'node:events';
+import { connect } from 'mqtt';
 import type { MqttClient } from 'mqtt';
 import type { Log, TuyaApi } from './api.js';
 import { decryptPayload, parseMessage, TuyaMqtt } from './mqtt.js';
@@ -63,7 +64,7 @@ test('does not open MQTT after shutdown while access config is pending', async (
   let connections = 0;
   const connectClient = (() => {
     connections += 1;
-    return new EventEmitter() as MqttClient;
+    return new EventEmitter() as unknown as MqttClient;
   }) as typeof connect;
   const log = { info() {}, warn() {}, error() {}, debug() {} } as unknown as Log;
   const mqtt = new TuyaMqtt(cloud, log, () => {}, connectClient);
