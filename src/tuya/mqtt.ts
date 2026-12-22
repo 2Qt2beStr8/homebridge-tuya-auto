@@ -103,7 +103,7 @@ function parseStatus(value: unknown): DeviceStatus[] {
       continue;
     }
     const entry = item['value'];
-    if (typeof entry === 'string' || typeof entry === 'number' || typeof entry === 'boolean') {
+    if (typeof entry === 'string' || (typeof entry === 'number' && Number.isFinite(entry)) || typeof entry === 'boolean') {
       result.push({ code: item['code'], value: entry });
     }
   }
