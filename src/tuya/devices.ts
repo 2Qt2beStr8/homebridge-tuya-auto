@@ -41,6 +41,9 @@ export interface DeviceList {
   devices: TuyaDevice[];
 }
 
+const STATUS_FALLBACK_INTERVAL_MS = 10 * 60_000;
+const statusFallbackAttempts = new WeakMap<TuyaApi, Map<string, number>>();
+
 export interface Command {
   code: string;
   value: string | number | boolean;
@@ -305,6 +308,21 @@ async function fetchStatusOf(api: TuyaApi, deviceId: string): Promise<DeviceStat
   return res.success ? parseDeviceStatus(res.result) : [];
 }
 
+async function fetchStatusFallback(api: TuyaApi, deviceId: string, previous: DeviceStatus[] = [], now = Date.now()): Promise<DeviceStatus[]> {
+  let attempts = statusFallbackAttempts.get(api);
+  if (!attempts) {
+    attempts = new Map<string, number>();
+    statusFallbackAttempts.set(api, attempts);
+  }
+  const lastAttempt = attempts.get(deviceId);
+  if (lastAttempt !== undefined && now - lastAttempt < STATUS_FALLBACK_INTERVAL_MS) {
+    return previous;
+  }
+  attempts.set(deviceId, now);
+  const status = await fetchStatusOf(api, deviceId);
+  return status.length > 0 ? status : previous;
+}
+
 /**
  * Reads the data points that Tuya has for one device. Unlike fetchStatusOf it throws if Tuya refuses or the answer is not a list,
  * so a caller can tell "the device says off" from "not known".
@@ -335,7 +353,7 @@ export async function fetchDevices(api: TuyaApi, log: Log, wantsModel?: (name: s
         log.warn('Fetching the schema of %s failed (code %s): %s', raw.name, spec.code, spec.msg);
       }
       const listedStatus = parseDeviceStatus(raw.status);
-      const status = listedStatus.length > 0 ? listedStatus : await fetchStatusOf(api, raw.id);
+      const status = listedStatus.length > 0 ? listedStatus : await fetchStatusFallback(api, raw.id);
       let schema = spec.success ? buildSchema(spec.result) : [];
       if (lacksCountdown(schema) && (wantsModel?.(raw.name, raw.category, raw.id) ?? true)) {
         if (shouldReadModel(modelCountdowns.has(raw.id), modelFailedAt.get(raw.id), Date.now())) {
@@ -371,13 +389,22 @@ export async function fetchDevices(api: TuyaApi, log: Log, wantsModel?: (name: s
   return { homeIds, devices };
 }
 
-export async function fetchStatuses(api: TuyaApi, homeIds: string[]): Promise<Map<string, DeviceState>> {
+export async function fetchStatuses(api: TuyaApi, homeIds: string[], previousStates?: ReadonlyMap<string, DeviceState>, now = Date.now()): Promise<Map<string, DeviceState>> {
   const states = new Map<string, DeviceState>();
+  const knownIds = new Set<string>();
   for (const homeId of homeIds) {
     for (const raw of await listHomeDevices(api, homeId)) {
+      knownIds.add(raw.id);
       const listedStatus = parseDeviceStatus(raw.status);
-      const status = listedStatus.length > 0 ? listedStatus : await fetchStatusOf(api, raw.id);
+      const previous = previousStates?.get(raw.id)?.status ?? [];
+      const status = listedStatus.length > 0 ? listedStatus : await fetchStatusFallback(api, raw.id, previous, now);
       states.set(raw.id, { online: raw.online, status, name: raw.name });
+    }
+  }
+  const attempts = statusFallbackAttempts.get(api);
+  if (attempts) {
+    for (const id of attempts.keys()) {
+      if (!knownIds.has(id)) attempts.delete(id);
     }
   }
   return states;
