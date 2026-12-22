@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { createCipheriv, randomBytes } from 'node:crypto';
 import { test } from 'node:test';
-import { decryptPayload, parseMessage } from './mqtt.js';
+import { EventEmitter } from 'node:events';
+import { connect } from 'mqtt';
+import type { MqttClient } from 'mqtt';
+import type { Log, TuyaApi } from './api.js';
+import { decryptPayload, parseMessage, TuyaMqtt } from './mqtt.js';
 
 const PASSWORD = 'abcdefghKEY0123456789xyz';
 
@@ -45,4 +49,37 @@ test('parses an offline message', () => {
 
 test('ignores garbage', () => {
   assert.equal(parseMessage('not json', PASSWORD), undefined);
+});
+
+
+test('does not open MQTT after shutdown while access config is pending', async () => {
+  let resolve!: (value: { success: true; result: { url: string; client_id: string; username: string; password: string; source_topic: { device: string } } }) => void;
+  const pending = new Promise<{ success: true; result: { url: string; client_id: string; username: string; password: string; source_topic: { device: string } } }>(r => {
+    resolve = r;
+  });
+  const cloud = {
+    uid: 'user',
+    post: () => pending,
+  } as unknown as TuyaApi;
+  let connections = 0;
+  const connectClient = (() => {
+    connections += 1;
+    return new EventEmitter() as unknown as MqttClient;
+  }) as unknown as typeof connect;
+  const log = { info() {}, warn() {}, error() {}, debug() {} } as unknown as Log;
+  const mqtt = new TuyaMqtt(cloud, log, () => {}, connectClient);
+  const starting = mqtt.start();
+  mqtt.stop();
+  resolve({
+    success: true,
+    result: {
+      url: 'ssl://localhost',
+      client_id: 'client',
+      username: 'user',
+      password: PASSWORD,
+      source_topic: { device: 'topic' },
+    },
+  });
+  await starting;
+  assert.equal(connections, 0);
 });
