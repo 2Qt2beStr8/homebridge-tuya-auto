@@ -117,3 +117,15 @@ test('a delayed close from the previous socket cannot reset a restarted connecti
 
   link.stop();
 });
+
+
+test('resynchronizes after a frame with an impossible payload length', () => {
+  const malformed = Buffer.alloc(16);
+  malformed.writeUInt32BE(0x000055aa, 0);
+  malformed.writeUInt32BE(7, 12);
+  const valid = frame(8, 10, Buffer.from('ok'));
+  const { packets } = parseFrames(Buffer.concat([malformed, valid]));
+  assert.equal(packets.length, 1);
+  assert.equal(packets[0]?.seq, 8);
+  assert.equal(packets[0]?.valid, true);
+});
