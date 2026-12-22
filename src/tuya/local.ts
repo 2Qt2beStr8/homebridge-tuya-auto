@@ -182,7 +182,12 @@ export function parseFrames(buffer: Buffer): { packets: Packet[]; rest: Buffer }
       offset += 1;
       continue;
     }
-    const end = offset + 16 + buffer.readUInt32BE(offset + 12);
+    const payloadLength = buffer.readUInt32BE(offset + 12);
+    if (payloadLength < 8) {
+      offset += 1;
+      continue;
+    }
+    const end = offset + 16 + payloadLength;
     if (end > buffer.length) {
       break;
     }
