@@ -355,6 +355,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
 
   private applyLocal(deviceId: string, incoming: DeviceStatus[]): void {
     if (this.stopped) return;
+    // A fresh report proves the local link has recovered, so cloud fallback is no longer needed.
+    this.localSwitchFailures.delete(deviceId);
+    this.localSwitchOff.delete(deviceId);
     this.localReports.record(deviceId, incoming.map(item => item.code), Date.now());
     const latest = this.localLatest.get(deviceId) ?? new Map<string, DeviceStatus>();
     const changed = incoming.filter(item => latest.get(item.code)?.value !== item.value);
