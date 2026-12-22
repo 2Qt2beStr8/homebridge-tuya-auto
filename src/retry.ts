@@ -18,6 +18,12 @@ export function nextDelay(kind: FailureKind, attempt: number): number {
   return TEMPORARY_DELAYS_MS[index] ?? LONGEST_DELAY_MS;
 }
 
+/** Text for the log: how long the plugin waits until the next attempt. */
+export function formatWait(ms: number): string {
+  const seconds = Math.max(1, Math.round(ms / 1000));
+  return seconds < 120 ? `${seconds} seconds` : `${Math.round(seconds / 60)} minutes`;
+}
+
 /**
  * Codes that Tuya answers to a wrong account or project, and all codes that are not known, are tried again slowly.
  * A network error (-1) and an HTTP error status (400 to 599) are tried again soon.

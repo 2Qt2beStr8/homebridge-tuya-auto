@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CREDENTIALS_DELAY_MS, RetryPlan, errorKind, loginFailureKind, nextDelay } from './retry.js';
+import { CREDENTIALS_DELAY_MS, RetryPlan, errorKind, formatWait, loginFailureKind, nextDelay } from './retry.js';
 import { TuyaCloudError } from './tuya/devices.js';
 
 void test('nextDelay for a network problem grows and stops at ten minutes', () => {
@@ -20,6 +20,21 @@ void test('nextDelay after a refused login is always fifteen minutes', () => {
   for (const attempt of [1, 2, 10, 1000]) {
     assert.equal(nextDelay('credentials', attempt), 900_000);
   }
+});
+
+void test('formatWait names seconds below two minutes and minutes above', () => {
+  assert.equal(formatWait(30_000), '30 seconds');
+  assert.equal(formatWait(60_000), '60 seconds');
+  assert.equal(formatWait(119_000), '119 seconds');
+  assert.equal(formatWait(120_000), '2 minutes');
+  assert.equal(formatWait(300_000), '5 minutes');
+  assert.equal(formatWait(600_000), '10 minutes');
+  assert.equal(formatWait(900_000), '15 minutes');
+});
+
+void test('formatWait never says zero seconds', () => {
+  assert.equal(formatWait(0), '1 seconds');
+  assert.equal(formatWait(400), '1 seconds');
 });
 
 void test('loginFailureKind separates a wrong account from a network problem', () => {

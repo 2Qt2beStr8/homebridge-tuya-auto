@@ -14,8 +14,11 @@ import type { DeviceSetting, Placement } from './device-settings.js';
 import { classify, summarize } from './engine/classify.js';
 import type { DeviceKind } from './engine/classify.js';
 import { classifyExtra } from './engine/extra.js';
+import { planLocal } from './local-plan.js';
 import { MatterBridge } from './matter.js';
 import type { MatterApi, MatterOutlet } from './matter.js';
+import { RetryPlan, errorKind, formatWait, loginFailureKind } from './retry.js';
+import type { FailureKind } from './retry.js';
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
 import { LOGIN_HINTS, TuyaApi } from './tuya/api.js';
 import type { Log } from './tuya/api.js';
@@ -29,6 +32,7 @@ import { TuyaMqtt } from './tuya/mqtt.js';
 import type { MqttUpdate } from './tuya/mqtt.js';
 import type { DeviceStatus, TuyaDevice } from './tuya/types.js';
 import { VALVE_DEFAULT_SECONDS, VALVE_MAX_SECONDS, VALVE_MIN_SECONDS, clampDuration, countdownFor, countdownValue, limitStoredDuration, wantsValve, withoutPresetRunTime } from './valve.js';
+import { runTimeFailureMessage } from './valve-shutdown.js';
 
 const DEFAULT_ENDPOINT = 'https://openapi.tuyaeu.com';
 const REFRESH_INTERVAL_MS = 120_000;
@@ -83,6 +87,10 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private discovery: Discovery | undefined;
   private known = new Set<string>();
   private timer: NodeJS.Timeout | undefined;
+  private readonly startPlan = new RetryPlan();
+  private startTimer: NodeJS.Timeout | undefined;
+  private stopped = false;
+  private matterWarned = false;
   private mqtt: TuyaMqtt | undefined;
   private cloud: TuyaApi | undefined;
   private cloudLog: Log | undefined;
@@ -106,12 +114,14 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     }
 
     this.api.on('didFinishLaunching', () => {
-      this.start().catch((error: unknown) => {
-        this.log.error('Startup failed: %s', describe(error));
-      });
+      this.begin();
     });
 
     this.api.on('shutdown', () => {
+      this.stopped = true;
+      if (this.startTimer) {
+        clearTimeout(this.startTimer);
+      }
       if (this.timer) {
         clearInterval(this.timer);
       }
@@ -148,7 +158,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     this.settingsChecked = true;
     const info = devices.map(device => ({ id: device.id, name: device.name, isOutlet: classify(device).kind === 'outlet' }));
     for (const problem of checkSettings(this.config.devices, info)) {
-      if (problem.reason === 'unknown') {
+      if (problem.reason === 'empty') {
+        this.log.warn('Single devices: entry %s has neither a device name nor a device ID, so it is ignored.', problem.name);
+      } else if (problem.reason === 'unknown') {
         this.log.warn('Single devices: no device "%s" in your Tuya account. Check the spelling. If you renamed the device in the Tuya app, change the entry to the new name, or enter the device ID instead: an entry with the ID keeps working after a rename.', problem.name);
       } else {
         this.log.warn('Single devices: "%s" is not an outlet. Only outlets can be shown through Matter, so the entry is ignored.', problem.name);
@@ -192,17 +204,67 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     };
   }
 
-  private async start(): Promise<void> {
+  /** Starts the connection to the Tuya Cloud. If that fails, it is tried again later, one try at a time. */
+  private begin(): void {
+    if (this.stopped || !this.startPlan.begin()) {
+      return;
+    }
+    this.start()
+      .then(failure => {
+        if (failure === undefined) {
+          this.startPlan.succeeded();
+        } else {
+          this.scheduleStart(failure);
+        }
+      })
+      .catch((error: unknown) => {
+        if (this.stopped) {
+          return;
+        }
+        this.log.error('Startup failed: %s', describe(error));
+        this.scheduleStart(errorKind(error));
+      });
+  }
+
+  private scheduleStart(kind: FailureKind): void {
+    if (this.stopped) {
+      return;
+    }
+    const delay = this.startPlan.failed(kind);
+    if (kind === 'credentials') {
+      this.log.warn('Trying to log in again in %s, in case the settings or the Tuya project were corrected.', formatWait(delay));
+    } else {
+      this.log.warn('Trying to connect to the Tuya Cloud again in %s.', formatWait(delay));
+    }
+    if (this.startTimer) {
+      clearTimeout(this.startTimer);
+    }
+    this.startTimer = setTimeout(() => {
+      this.startTimer = undefined;
+      this.begin();
+    }, delay);
+    this.startTimer.unref();
+  }
+
+  /** Returns what kind of failure to wait for, or undefined if the start worked, there is nothing to start, or Homebridge is shutting down. */
+  private async start(): Promise<FailureKind | undefined> {
     const { accessId, accessKey, username, password } = this.config;
     if (!accessId || !accessKey || !username || !password) {
-      return;
+      return undefined;
     }
 
     const log = this.createLog();
-    if (this.anyMatterSetting() && !this.matter.available) {
+    if (this.anyMatterSetting() && !this.matter.available && !this.matterWarned) {
+      this.matterWarned = true;
       this.log.warn('Matter is not available. Use Homebridge 2 and enable Matter for this bridge. Outlets stay in HomeKit.');
     }
-    const cloud = new TuyaApi({ endpoint: this.config.endpoint ?? DEFAULT_ENDPOINT, accessId, accessKey }, log);
+    let cloud: TuyaApi;
+    try {
+      cloud = new TuyaApi({ endpoint: this.config.endpoint ?? DEFAULT_ENDPOINT, accessId, accessKey }, log);
+    } catch (error) {
+      this.log.error('The Tuya Cloud settings cannot be used: %s', describe(error));
+      return 'credentials';
+    }
     this.cloud = cloud;
     this.cloudLog = log;
 
@@ -212,28 +274,37 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       password,
       appSchema: this.config.appSchema ?? 'smartlife',
     });
+    if (this.stopped) {
+      return undefined;
+    }
     if (!login.success) {
       this.log.error('Login to Tuya Cloud failed (code %s): %s', login.code, LOGIN_HINTS[login.code] ?? login.msg);
-      return;
+      return loginFailureKind(login.code);
     }
     this.log.info('Logged in to Tuya Cloud.');
 
     const { devices, homeIds } = await fetchDevices(cloud, log, (name, category, id) => this.wantsModel(name, category, id));
+    if (this.stopped) {
+      return undefined;
+    }
     this.log.info('Found %d device(s). %d cached accessories.', devices.length, this.cached.size);
     this.checkDeviceSettings(devices);
     this.sync(cloud, log, devices);
 
-    this.timer = setInterval(() => {
-      this.refresh(cloud, log, homeIds).catch((error: unknown) => {
-        log.warn('Status update failed: %s', describe(error));
-      });
-    }, REFRESH_INTERVAL_MS);
-    this.timer.unref();
+    if (this.timer === undefined && !this.stopped) {
+      this.timer = setInterval(() => {
+        this.refresh(cloud, log, homeIds).catch((error: unknown) => {
+          log.warn('Status update failed: %s', describe(error));
+        });
+      }, REFRESH_INTERVAL_MS);
+      this.timer.unref();
 
-    this.mqtt = new TuyaMqtt(cloud, log, update => this.applyLiveUpdate(update));
-    this.mqtt.start().catch((error: unknown) => {
-      log.warn('Live updates unavailable: %s', describe(error));
-    });
+      this.mqtt = new TuyaMqtt(cloud, log, update => this.applyLiveUpdate(update));
+      this.mqtt.start().catch((error: unknown) => {
+        log.warn('Live updates unavailable: %s', describe(error));
+      });
+    }
+    return undefined;
   }
 
   private applyLiveUpdate(update: MqttUpdate): void {
@@ -292,27 +363,23 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         continue;
       }
       const entry = findSetting(this.config.devices, device.name, device.id) as (DeviceSetting & LocalSetting) | undefined;
-      const ip = entry?.localIp?.trim();
-      const key = entry?.localKey?.trim();
-      if (!ip && !key) {
-        if (this.config.localConnection === true && this.canLinkLocally(device)) {
+      const plan = planLocal({ entry, everyDevice: this.config.localConnection === true, linkable: this.canLinkLocally(device), keyValid: localKeyValid });
+      switch (plan.kind) {
+        case 'none':
+          break;
+        case 'cloud-key':
           this.localPending.add(device.id);
-          this.readKeyFromCloud(device, undefined, log);
-        }
-        continue;
+          this.readKeyFromCloud(device, plan.ip, log);
+          break;
+        case 'invalid-key':
+          this.localSkipped.add(device.id);
+          this.log.warn('%s: the local connection needs a local key with 16 characters. The device stays on the cloud.', device.name);
+          break;
+        case 'link':
+          this.localPending.add(device.id);
+          this.connectLocal(device, plan.ip, plan.key, log);
+          break;
       }
-      if (!key) {
-        this.localPending.add(device.id);
-        this.readKeyFromCloud(device, ip, log);
-        continue;
-      }
-      if (!key || !localKeyValid(key)) {
-        this.localSkipped.add(device.id);
-        this.log.warn('%s: the local connection needs a local key with 16 characters. The device stays on the cloud.', device.name);
-        continue;
-      }
-      this.localPending.add(device.id);
-      this.connectLocal(device, ip, key, log);
     }
   }
 
@@ -517,7 +584,8 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       await issueProperty(cloud, device.id, countdown.code, value).catch(() => sendCommands(cloud, device.id, [{ code: countdown.code, value }]));
       this.log.info('%s: run time of the device (%s) set to %d seconds.', device.name, countdown.code, value * countdown.unitSeconds);
     } catch (error) {
-      this.log.warn('%s: the run time of the device (%s) could not be set: %s', device.name, countdown.code, describe(error));
+      const longest = countdown.max * countdown.unitSeconds;
+      this.log.warn('%s', runTimeFailureMessage(device.name, countdown.code, describe(error), longest, seconds));
     }
   }
 
@@ -666,13 +734,11 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
           continue;
         }
       }
-
       seen.add(uuid);
       if (extra === undefined && !EXPOSED_KINDS.includes(result.kind)) {
         this.log.warn('%s: %s devices are not available in HomeKit yet.', device.name, result.kind);
         continue;
       }
-
       let accessory = this.cached.get(uuid);
       if (!accessory) {
         accessory = new this.api.platformAccessory(device.name, uuid);
@@ -692,26 +758,22 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       }
       this.handlers.set(device.id, handler);
     }
-
     this.startLocal(devices, log);
     if (devices.length > 0) {
       this.stopRemovedLinks(devices);
     }
-
     if (added.length > 0) {
       this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, added);
     }
     if (first || added.length > 0) {
       this.log.info('%d accessory(ies) active, %d newly added.', this.handlers.size, added.length);
     }
-
     if (devices.length === 0) {
       if (this.cached.size > 0) {
         this.log.warn('Tuya returned no devices. Keeping %d cached accessory(ies) unchanged.', this.cached.size);
       }
       return;
     }
-
     this.matter
       .sync(matterBatch, new Set(devices.map(device => device.id)), log)
       .then(removed => {
@@ -722,7 +784,6 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       .catch((error: unknown) => {
         this.log.warn('Matter setup failed: %s', describe(error));
       });
-
     const stale = [...this.cached.values()].filter(accessory => !seen.has(accessory.UUID));
     if (stale.length > 0) {
       this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, stale);
