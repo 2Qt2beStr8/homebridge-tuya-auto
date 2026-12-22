@@ -65,7 +65,7 @@ test('does not open MQTT after shutdown while access config is pending', async (
   const connectClient = (() => {
     connections += 1;
     return new EventEmitter() as unknown as MqttClient;
-  }) as typeof connect;
+  }) as unknown as typeof connect;
   const log = { info() {}, warn() {}, error() {}, debug() {} } as unknown as Log;
   const mqtt = new TuyaMqtt(cloud, log, () => {}, connectClient);
   const starting = mqtt.start();
