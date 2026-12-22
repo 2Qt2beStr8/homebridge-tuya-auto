@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildSchema, fetchStatuses } from './devices.js';
+import { buildSchema, fetchDeviceStatus, fetchStatuses } from './devices.js';
 import type { TuyaApi } from './api.js';
 
 test('schema merges status and functions into one entry per code', () => {
@@ -58,4 +58,21 @@ test('status refresh falls back to the device status endpoint when the home list
   const states = await fetchStatuses(api, ['home']);
   assert.deepEqual(states.get('device')?.status, [{ code: 'switch_1', value: true }]);
   assert.ok(calls.includes('/v1.0/devices/device/status'));
+});
+
+
+test('device status responses ignore malformed and non-finite entries', async () => {
+  const api = {
+    get: async () => ({
+      success: true,
+      result: [
+        null,
+        { code: '', value: true },
+        { code: 'cur_power', value: Number.POSITIVE_INFINITY },
+        { code: 'switch_1', value: true },
+      ],
+    }),
+  } as unknown as TuyaApi;
+  const status = await fetchDeviceStatus(api, 'device');
+  assert.deepEqual(status, [{ code: 'switch_1', value: true }]);
 });
