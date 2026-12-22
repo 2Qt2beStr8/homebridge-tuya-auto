@@ -99,13 +99,25 @@ export class Discovery {
   }
 
   /** Calls back once with the IP address of the device, as soon as it is heard. */
-  watch(deviceId: string, found: (ip: string) => void): void {
+  watch(deviceId: string, found: (ip: string) => void): () => void {
     const ip = this.seen.get(deviceId);
     if (ip) {
       found(ip);
-      return;
+      return () => {};
     }
     this.watchers.set(deviceId, [...(this.watchers.get(deviceId) ?? []), found]);
+    return () => {
+      const callbacks = this.watchers.get(deviceId);
+      if (!callbacks) {
+        return;
+      }
+      const remaining = callbacks.filter(callback => callback !== found);
+      if (remaining.length === 0) {
+        this.watchers.delete(deviceId);
+      } else {
+        this.watchers.set(deviceId, remaining);
+      }
+    };
   }
 
   stop(): void {
@@ -117,6 +129,8 @@ export class Discovery {
       }
     }
     this.sockets.length = 0;
+    this.watchers.clear();
+    this.seen.clear();
   }
 
   private handle(message: Buffer): void {
