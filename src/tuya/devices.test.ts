@@ -23,3 +23,16 @@ test('invalid values JSON becomes an empty property object', () => {
   const schema = buildSchema({ status: [{ code: 'x', type: 'String', values: 'not json' }] });
   assert.deepEqual(schema[0]?.property, {});
 });
+
+
+test('malformed schema collections and entries are ignored safely', () => {
+  assert.deepEqual(buildSchema({ status: 'not an array' } as unknown as Parameters<typeof buildSchema>[0]), []);
+  assert.deepEqual(
+    buildSchema({
+      status: [null, { code: 'missing-type' }, { code: 'switch', type: 'Boolean', values: '{}' }],
+      functions: {},
+    } as unknown as Parameters<typeof buildSchema>[0]).map(entry => entry.code),
+    ['switch'],
+  );
+  assert.deepEqual(buildSchema(null as unknown as Parameters<typeof buildSchema>[0]), []);
+});
