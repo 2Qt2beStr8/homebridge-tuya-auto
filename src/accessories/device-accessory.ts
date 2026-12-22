@@ -1051,6 +1051,7 @@ export class DeviceAccessory {
     const C = this.Characteristic;
     const service = this.accessory.getService(this.Service.Battery) ?? this.accessory.addService(this.Service.Battery, `${this.name} Battery`);
     service.setCharacteristic(C.ChargingState, C.ChargingState.NOT_CHARGEABLE);
+
     const percent = (): number | undefined => {
       if (level) {
         const value = this.number(level.code, level.divisor);
@@ -1059,6 +1060,7 @@ export class DeviceAccessory {
       const text = state ? this.text(state.code) : undefined;
       return text === undefined ? undefined : BATTERY_LEVEL_BY_STATE[text];
     };
+
     this.bind(service.getCharacteristic(C.BatteryLevel), percent);
     this.bind(service.getCharacteristic(C.StatusLowBattery), () => {
       if (state) {
