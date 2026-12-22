@@ -6,12 +6,11 @@ import { renamedLabel } from '../naming.js';
 import { isRepeatedCommand } from '../repeat.js';
 import type { LastCommand } from '../repeat.js';
 import type { Log, TuyaApi } from '../tuya/api.js';
-import { sendCommands } from '../tuya/devices.js';
+import { fetchDeviceStatus, sendCommands } from '../tuya/devices.js';
 import type { DeviceState } from '../tuya/devices.js';
 import type { DeviceStatus, SchemaEntry, TuyaDevice } from '../tuya/types.js';
 import {
   VALVE_DEFAULT_SECONDS,
-  VALVE_GRACE_MS,
   VALVE_MAX_SECONDS,
   VALVE_OFF_ATTEMPTS,
   clampDuration,
@@ -19,8 +18,8 @@ import {
   countdownValue,
   remainingSeconds,
 } from '../valve.js';
-import { RunCounter, clearShutdown, offRetryDelay, readShutdown, replaceShutdown, restartProtectionMessage, resumeAction, saveOffPending, tryPersist } from '../valve-shutdown.js';
-import type { PersistResult } from '../valve-shutdown.js';
+import { RunCounter, attemptOff, clearShutdown, mayClearAfterCheck, needsOffCheck, offRetryDelay, readShutdown, replaceShutdown, restartProtectionMessage, resumeAction, saveOffPending, switchReading, tryPersist, verifyDelivered } from '../valve-shutdown.js';
+import type { Delivery, OffOutcome, OffSteps, PersistResult } from '../valve-shutdown.js';
 
 type Value = string | number | boolean;
 type Of<K extends Capability['kind']> = Extract<Capability, { kind: K }>;
@@ -45,6 +44,12 @@ const EVE = {
   watts: 'E863F10D-079E-48FF-8F27-9C2605A29F52',
 } as const;
 
+function pause(ms: number): Promise<void> {
+  return new Promise<void>(resolve => {
+    setTimeout(resolve, ms).unref();
+  });
+}
+
 export class DeviceAccessory {
   /** Sends a command over the local connection. Resolves to false if the cloud has to be used. Set by the platform. */
   public localCommand: ((code: string, value: Value) => Promise<boolean>) | undefined;
@@ -61,6 +66,10 @@ export class DeviceAccessory {
   private readonly valveLast = new Map<string, LastCommand>();
   private readonly valveRuns = new RunCounter();
   private readonly valveSaved = new Map<string, boolean>();
+  /** When the Tuya Cloud was last asked because a state said "off" while the timer ran. */
+  private readonly valveChecked = new Map<string, number>();
+  /** Switches for which a command to turn on is under way. An attempt to turn off sends nothing meanwhile. */
+  private readonly onUnderway = new Set<string>();
   private name: string;
   private online: boolean;
   private pendingColor: { h?: number; s?: number } = {};
@@ -259,10 +268,22 @@ export class DeviceAccessory {
     }
   }
 
-  /** With force, the cloud is tried even if it reports the device as offline. The plugin uses that to switch a valve off. */
-  private async command(code: string, value: Value, options: { force?: boolean } = {}): Promise<void> {
+  /**
+   * With force, the cloud is tried even if it reports the device as offline. The plugin uses that to switch a valve off.
+   * With proceed, nothing is sent if proceed says no. It is checked before the local try and again right before the cloud command.
+   * With optimistic set to false, the stored value stays as it is until the device reports a new one.
+   * Resolves with how the command was delivered: 'local' means the device confirmed it, 'cloud' means the Tuya Cloud only accepted it.
+   */
+  private async command(code: string, value: Value, options: { force?: boolean; optimistic?: boolean; proceed?: () => boolean } = {}): Promise<Delivery> {
+    const dropped = 'the command was dropped because a newer run has started';
+    if (options.proceed && !options.proceed()) {
+      throw new Error(dropped);
+    }
     const local = await this.sendLocally(code, value);
     if (!local) {
+      if (options.proceed && !options.proceed()) {
+        throw new Error(dropped);
+      }
       if (!this.online) {
         if (options.force !== true) {
           this.log.warn('%s: cannot send %s, device is offline.', this.name, code);
@@ -277,13 +298,18 @@ export class DeviceAccessory {
         throw this.failure();
       }
     }
-    this.values.set(code, value);
+    if (options.optimistic !== false) {
+      this.values.set(code, value);
+    }
     const source = local ? 'HomeKit, local' : 'HomeKit';
-    if (typeof value === 'boolean') {
+    if (options.optimistic === false && !local) {
+      this.log.info('%s: the Tuya Cloud accepted the command to turn off. Waiting for the device to confirm it.', this.label(code));
+    } else if (typeof value === 'boolean') {
       this.log.info('%s: turned %s (%s)', this.label(code), value ? 'on' : 'off', source);
     } else {
       this.log.info('%s: set %s to %s (%s)', this.name, code, String(value), source);
     }
+    return local ? 'local' : 'cloud';
   }
 
   private setupInformation(device: TuyaDevice): void {
@@ -429,17 +455,22 @@ export class DeviceAccessory {
 
   private async runValve(code: string, service: Service, on: boolean): Promise<void> {
     const C = this.Characteristic;
-    await this.command(code, on);
-    if (on) {
-      const seconds = this.valveDuration(code);
-      this.valveStarted.set(code, Date.now());
-      this.startValveTimer(code, service, seconds);
-      this.log.info('%s: valve opened for %d seconds (HomeKit)', this.label(code), seconds);
-      await this.sendCountdown(code, seconds);
-    } else {
-      this.clearValveTimer(code, service);
+    if (!on) {
+      await this.switchOff(code, service);
+      return;
     }
-    service.updateCharacteristic(C.InUse, on ? C.InUse.IN_USE : C.InUse.NOT_IN_USE);
+    this.onUnderway.add(code);
+    try {
+      await this.command(code, true);
+    } finally {
+      this.onUnderway.delete(code);
+    }
+    const seconds = this.valveDuration(code);
+    this.valveStarted.set(code, Date.now());
+    this.startValveTimer(code, service, seconds);
+    this.log.info('%s: valve opened for %d seconds (HomeKit)', this.label(code), seconds);
+    await this.sendCountdown(code, seconds);
+    service.updateCharacteristic(C.InUse, C.InUse.IN_USE);
   }
 
   /** Saves the cache of the accessory. Homebridge does not report if the file was written, so only an error that is thrown is found. */
@@ -527,18 +558,12 @@ export class DeviceAccessory {
    * If that fails, it tries again, so that a pump never keeps running. An attempt of an older run does nothing.
    */
   private finishValve(code: string, service: Service, attempt: number, run = this.valveRuns.current(code)): void {
-    const C = this.Characteristic;
     if (!this.valveRuns.isCurrent(code, run)) {
       return;
     }
     if (attempt === 1) {
       this.log.info('%s: the timer ended, turning off.', this.label(code));
-      this.reportProtection(
-        code,
-        saveOffPending(this.accessory.context, code, Date.now(), () => {
-          this.store();
-        }),
-      );
+      this.markOffOpen(code);
     } else if (this.valveSaved.get(code) === false) {
       this.reportProtection(
         code,
@@ -547,56 +572,143 @@ export class DeviceAccessory {
         }),
       );
     }
-    this.command(code, false, { force: true })
-      .then(() => {
-        if (!this.valveRuns.isCurrent(code, run)) {
+    this.settleOff(code, service, attempt, run, attemptOff(this.offSteps(code, run), code));
+  }
+
+  /** Marks the order to turn off as open and saves it. The end time stays stored. */
+  private markOffOpen(code: string): void {
+    this.reportProtection(
+      code,
+      saveOffPending(this.accessory.context, code, Date.now(), () => {
+        this.store();
+      }),
+    );
+  }
+
+  /** The steps of one attempt to turn off. Nothing is sent if the run is outdated or a command to turn on is under way. */
+  private offSteps(code: string, run: number): OffSteps {
+    return {
+      send: () => this.command(code, false, { force: true, optimistic: false, proceed: () => this.valveRuns.isCurrent(code, run) && !this.onUnderway.has(code) }),
+      wait: pause,
+      read: () => fetchDeviceStatus(this.cloud, this.deviceId),
+      isCurrent: () => this.valveRuns.isCurrent(code, run),
+    };
+  }
+
+  /** Acts on the result of an attempt. The run is checked again right before anything stored changes. */
+  private settleOff(code: string, service: Service, attempt: number, run: number, outcome: Promise<OffOutcome>): void {
+    outcome
+      .then(result => {
+        if (result === 'stale' || !this.valveRuns.isCurrent(code, run)) {
           return;
         }
-        this.clearValveTimer(code, service);
-        service.updateCharacteristic(C.Active, C.Active.INACTIVE);
-        service.updateCharacteristic(C.InUse, C.InUse.NOT_IN_USE);
+        if (result === 'confirmed') {
+          this.confirmOff(code, service, run);
+        } else {
+          this.retryOff(code, service, attempt, run);
+        }
       })
-      .catch(() => {
-        if (!this.valveRuns.isCurrent(code, run)) {
-          return;
-        }
-        if (attempt === VALVE_OFF_ATTEMPTS) {
-          this.log.error('%s: could not turn off after %d attempts. The plugin keeps trying every 5 minutes until the device is off. Please check the device.', this.label(code), attempt);
-        } else if (attempt > VALVE_OFF_ATTEMPTS && (attempt - VALVE_OFF_ATTEMPTS) % 12 === 0) {
-          this.log.warn('%s: the device is still not confirmed off after %d attempts. The plugin keeps trying every 5 minutes.', this.label(code), attempt);
-        }
-        const retry = setTimeout(() => {
-          this.valveTimers.delete(code);
-          this.finishValve(code, service, attempt + 1, run);
-        }, offRetryDelay(attempt));
-        retry.unref();
-        this.valveTimers.set(code, retry);
+      .catch((error: unknown) => {
+        this.log.debug('%s: the attempt to turn off ended with an error: %s', this.label(code), error instanceof Error ? error.message : String(error));
       });
   }
 
-  /** The stored end time is over and the device says it is off. One attempt to switch it off, and no more. */
-  private async turnOffOnce(code: string, service: Service): Promise<void> {
-    const run = this.valveRuns.current(code);
-    this.log.info('%s: the stored end time of the valve is over. Making sure the device is off.', this.label(code));
-    try {
-      await this.command(code, false, { force: true });
-    } catch {
-      this.log.warn('%s: the device says it is off, but the one attempt to switch it off failed. There is no further attempt.', this.label(code));
+  /** The device is confirmed off, by its own local report or by the Tuya Cloud when asked. Only then the order ends. */
+  private confirmOff(code: string, service: Service, run: number): void {
+    if (!this.valveRuns.isCurrent(code, run)) {
+      return;
     }
-    if (this.valveRuns.isCurrent(code, run)) {
-      this.clearValveTimer(code, service);
+    const C = this.Characteristic;
+    this.values.set(code, false);
+    this.log.debug('%s: the device is confirmed off.', this.label(code));
+    this.clearValveTimer(code, service);
+    service.updateCharacteristic(C.Active, C.Active.INACTIVE);
+    service.updateCharacteristic(C.InUse, C.InUse.NOT_IN_USE);
+  }
+
+  /** The device is not confirmed off: the order stays stored and the plugin tries again. */
+  private retryOff(code: string, service: Service, attempt: number, run: number): void {
+    if (!this.valveRuns.isCurrent(code, run)) {
+      return;
+    }
+    if (attempt === VALVE_OFF_ATTEMPTS) {
+      this.log.error('%s: could not turn off after %d attempts. The plugin keeps trying every 5 minutes until the device is off. Please check the device.', this.label(code), attempt);
+    } else if (attempt > VALVE_OFF_ATTEMPTS && (attempt - VALVE_OFF_ATTEMPTS) % 12 === 0) {
+      this.log.warn('%s: the device is still not confirmed off after %d attempts. The plugin keeps trying every 5 minutes.', this.label(code), attempt);
+    }
+    const delay = offRetryDelay(attempt);
+    this.log.debug('%s: the device is not confirmed off. The next attempt is in %d seconds.', this.label(code), Math.round(delay / 1000));
+    const retry = setTimeout(() => {
+      this.valveTimers.delete(code);
+      this.finishValve(code, service, attempt + 1, run);
+    }, delay);
+    retry.unref();
+    this.valveTimers.set(code, retry);
+  }
+
+  /** The Home app stores the value it wrote. As long as the device has not confirmed off, the valve is shown as active. */
+  private showActive(code: string, service: Service, run: number): void {
+    if (this.valveRuns.isCurrent(code, run) && readShutdown(this.accessory.context, code).offPending) {
+      service.updateCharacteristic(this.Characteristic.Active, this.Characteristic.Active.ACTIVE);
     }
   }
 
-  /** A status that says "off" ends the timer, for example when the device was switched off in the Tuya app. */
+  /** Turning the valve off in the Home app. The order stays open until the device has confirmed it. A failed command is tried again. */
+  private async switchOff(code: string, service: Service): Promise<void> {
+    const run = this.valveRuns.next(code);
+    this.stopValveTimers(code);
+    this.markOffOpen(code);
+    const steps = this.offSteps(code, run);
+    let delivery: Delivery;
+    try {
+      delivery = await steps.send();
+    } catch (error) {
+      this.retryOff(code, service, 1, run);
+      throw error;
+    }
+    this.settleOff(code, service, 1, run, verifyDelivered(steps, code, delivery));
+    const shown = setTimeout(() => {
+      this.showActive(code, service, run);
+    }, 0);
+    shown.unref();
+  }
+
+  /**
+   * A state "off" never ends a running timer by itself, because it can be old or come from a snapshot. It only makes the plugin ask the Tuya Cloud.
+   * When the answer comes back, every condition is checked again right before the timer is cleared.
+   */
   private syncValve(code: string, service: Service): void {
-    if (this.flag(code) !== false || !this.valveEnds.has(code)) {
+    const now = Date.now();
+    const asked = {
+      reading: this.flag(code),
+      hasEnd: this.valveEnds.has(code),
+      offPending: readShutdown(this.accessory.context, code).offPending,
+      startedAt: this.valveStarted.get(code) ?? 0,
+      lastCheck: this.valveChecked.get(code) ?? 0,
+      now,
+    };
+    if (!needsOffCheck(asked)) {
       return;
     }
-    const started = this.valveStarted.get(code) ?? 0;
-    if (Date.now() - started > VALVE_GRACE_MS) {
-      this.clearValveTimer(code, service);
-    }
+    this.valveChecked.set(code, now);
+    const run = this.valveRuns.current(code);
+    const ends = this.valveEnds.get(code);
+    fetchDeviceStatus(this.cloud, this.deviceId)
+      .then(status => {
+        const clear = mayClearAfterCheck({
+          reading: switchReading(status, code),
+          runCurrent: this.valveRuns.isCurrent(code, run),
+          onUnderway: this.onUnderway.has(code),
+          offPending: readShutdown(this.accessory.context, code).offPending,
+          sameEnd: this.valveEnds.get(code) === ends,
+        });
+        if (clear) {
+          this.clearValveTimer(code, service);
+        }
+      })
+      .catch((error: unknown) => {
+        this.log.debug('%s: the state of the device could not be read: %s', this.label(code), error instanceof Error ? error.message : String(error));
+      });
   }
 
   /**
@@ -605,15 +717,12 @@ export class DeviceAccessory {
    */
   private resumeValve(code: string, service: Service): void {
     const { endsAt, offPending } = readShutdown(this.accessory.context, code);
-    const action = resumeAction({ endsAt, offPending, on: this.flag(code), now: Date.now() });
+    // The state read at the start is a snapshot. It never ends a stored shutdown, so it is given as not known.
+    const action = resumeAction({ endsAt, offPending, on: undefined, now: Date.now() });
     if (action === 'drop') {
       if (endsAt !== undefined || offPending) {
         this.clearValveTimer(code, service);
       }
-      return;
-    }
-    if (action === 'turn-off-once') {
-      this.turnOffOnce(code, service).catch(() => undefined);
       return;
     }
     if (action === 'turn-off') {
@@ -942,7 +1051,6 @@ export class DeviceAccessory {
     const C = this.Characteristic;
     const service = this.accessory.getService(this.Service.Battery) ?? this.accessory.addService(this.Service.Battery, `${this.name} Battery`);
     service.setCharacteristic(C.ChargingState, C.ChargingState.NOT_CHARGEABLE);
-
     const percent = (): number | undefined => {
       if (level) {
         const value = this.number(level.code, level.divisor);
@@ -951,7 +1059,6 @@ export class DeviceAccessory {
       const text = state ? this.text(state.code) : undefined;
       return text === undefined ? undefined : BATTERY_LEVEL_BY_STATE[text];
     };
-
     this.bind(service.getCharacteristic(C.BatteryLevel), percent);
     this.bind(service.getCharacteristic(C.StatusLowBattery), () => {
       if (state) {
