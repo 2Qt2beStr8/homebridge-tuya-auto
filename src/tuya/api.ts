@@ -46,6 +46,22 @@ const ALLOWED_HOST = /(^|\.)tuya(eu|us|cn|in)\.com$/;
 const TOKEN_PATH = '/v1.0/token';
 const TOKEN_ERROR_CODES = new Set([1010, 1011]);
 
+function isTokenResult(value: unknown): value is TokenResult {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const token = value as Record<string, unknown>;
+  return typeof token['access_token'] === 'string'
+    && token['access_token'].length > 0
+    && typeof token['refresh_token'] === 'string'
+    && token['refresh_token'].length > 0
+    && typeof token['uid'] === 'string'
+    && token['uid'].length > 0
+    && typeof token['expire_time'] === 'number'
+    && Number.isFinite(token['expire_time'])
+    && token['expire_time'] > 0;
+}
+
 export const LOGIN_HINTS: Record<number, string> = {
   1004: 'Check the data center, Access ID and Access Secret.',
   1106: 'Check country code, app account, password and app type. The app account must be linked to the cloud project.',
@@ -155,6 +171,9 @@ export class TuyaApi {
       password,
       schema: credentials.appSchema,
     }, true);
+    if (res.success && !isTokenResult(res.result)) {
+      return { success: false, code: -1, msg: 'Invalid token response from Tuya Cloud.' };
+    }
     if (res.success) {
       this.storeToken(res.result);
       if (res.result.platform_url) {
@@ -185,12 +204,12 @@ export class TuyaApi {
 
   private async refresh(): Promise<void> {
     const res = await this.send<TokenResult>('GET', `${TOKEN_PATH}/${this.refreshToken}`);
-    if (res.success) {
+    if (res.success && isTokenResult(res.result)) {
       this.storeToken(res.result);
       this.log.debug('Access token refreshed.');
       return;
     }
-    this.log.warn('Token refresh failed (code %s). Logging in again.', res.code);
+    this.log.warn('Token refresh failed (code %s). Logging in again.', res.success ? -1 : res.code);
     if (this.credentials) {
       const again = await this.login(this.credentials);
       if (!again.success) {

@@ -48,3 +48,27 @@ test('read-only POST requests can explicitly opt into transient network retries'
   assert.equal(result.success, false);
   assert.equal(calls.count, 3);
 });
+
+
+test('rejects successful login responses without a complete token', async () => {
+  const log = { info() {}, warn() {}, error() {}, debug() {} } as unknown as Log;
+  const api = new TuyaApi(
+    { endpoint: 'https://openapi.tuyaeu.com', accessId: 'test-id', accessKey: 'test-secret' },
+    log,
+    async () => new Response(JSON.stringify({
+      success: true,
+      result: { access_token: 'access', refresh_token: '', uid: 'user', expire_time: 7200 },
+    }), { status: 200 }),
+  );
+
+  const result = await api.login({
+    countryCode: 49,
+    username: 'user',
+    password: 'password',
+    appSchema: 'smartlife',
+  });
+
+  assert.equal(result.success, false);
+  assert.equal(result.code, -1);
+  assert.equal(api.uid, '');
+});
