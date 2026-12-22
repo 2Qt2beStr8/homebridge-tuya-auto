@@ -3,7 +3,7 @@ import { coalesce } from '../coalesce.js';
 import { convert, isAlarm } from '../engine/classify.js';
 import type { Capability, Classification, LightColor, Range } from '../engine/classify.js';
 import { renamedLabel } from '../naming.js';
-import { parseHsv } from '../light-color.js';
+import { parseHsv, type Hsv } from '../light-color.js';
 import { pruneServices, serviceKey } from './service-prune.js';
 import { isRepeatedCommand } from '../repeat.js';
 import type { LastCommand } from '../repeat.js';
