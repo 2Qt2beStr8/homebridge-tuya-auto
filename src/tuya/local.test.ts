@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import type net from 'node:net';
+import type { Log } from './api.js';
 import { test } from 'node:test';
 import { crc32, dpCodes, dpsOf, encrypt, frame, LocalLink, localKeyValid, overlayStatus, parseFrames, readPayload, toStatus, versionHeader } from './local.js';
 
@@ -89,7 +90,7 @@ test('a delayed close from the previous socket cannot reset a restarted connecti
   const sockets: FakeSocket[] = [];
   const link = new LocalLink(
     { deviceId: 'device', name: 'Device', ip: '127.0.0.1', key: key.toString('utf8'), measure: [] },
-    { info() {}, warn() {}, debug() {}, error() } as unknown as import('./api.js').Log,
+    { info() {}, warn() {}, debug() {}, error() } as unknown as Log,
     () => {},
     (() => {
       const socket = new FakeSocket();
