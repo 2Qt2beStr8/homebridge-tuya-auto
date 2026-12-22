@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.4.0-beta.3
+
+Beta. Please test it before it becomes 1.4.0.
+
+- Tuya Cloud responses are validated before device lists, schemas or login tokens are used. Invalid responses no longer silently create incomplete device state or store malformed credentials.
+- Device schema entries remain available when Tuya omits optional `values` metadata.
+- Local switching can recover after a local connection becomes available again. Stale discovery IP addresses are cleared when devices are removed.
+- Missing device-status fallbacks are limited to one request per device every ten minutes. The regular two-minute refresh and latest known status are retained.
+- Invalid Tuya characteristic ranges are sanitized before they are exposed to HomeKit.
+- Covered by regression tests.
+
 ## 1.4.0-beta.2
 
 Beta. Please test it before it becomes 1.4.0.
