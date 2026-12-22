@@ -133,6 +133,7 @@ export class TuyaApi {
   constructor(
     private readonly options: TuyaApiOptions,
     private readonly log: Log,
+    private readonly fetchClient: typeof fetch = fetch,
   ) {
     this.base = parseEndpoint(options.endpoint);
   }
@@ -153,7 +154,7 @@ export class TuyaApi {
       username: credentials.username,
       password,
       schema: credentials.appSchema,
-    });
+    }, true);
     if (res.success) {
       this.storeToken(res.result);
       if (res.result.platform_url) {
@@ -168,11 +169,11 @@ export class TuyaApi {
   }
 
   get<T>(path: string, query?: Query): Promise<ApiResponse<T>> {
-    return this.request<T>('GET', path, query);
+    return this.request<T>('GET', path, query, undefined, true);
   }
 
-  post<T>(path: string, body?: unknown): Promise<ApiResponse<T>> {
-    return this.request<T>('POST', path, undefined, body);
+  post<T>(path: string, body?: unknown, retryNetwork = false): Promise<ApiResponse<T>> {
+    return this.request<T>('POST', path, undefined, body, retryNetwork);
   }
 
   private storeToken(token: TokenResult): void {
@@ -214,24 +215,24 @@ export class TuyaApi {
     return this.relogging;
   }
 
-  private async request<T>(method: Method, path: string, query?: Query, body?: unknown): Promise<ApiResponse<T>> {
+  private async request<T>(method: Method, path: string, query?: Query, body?: unknown, retryNetwork = method === 'GET'): Promise<ApiResponse<T>> {
     if (this.accessToken && !path.startsWith(TOKEN_PATH) && Date.now() >= this.expiresAt - 60_000) {
       this.refreshing ??= this.refresh().finally(() => {
         this.refreshing = undefined;
       });
       await this.refreshing;
     }
-    const response = await this.send<T>(method, path, query, body);
+    const response = await this.send<T>(method, path, query, body, retryNetwork);
     if (!response.success && !path.startsWith(TOKEN_PATH) && isTokenError(response)) {
       this.log.warn('Tuya rejected the access token (code %s). Logging in again.', response.code);
       if (await this.relogin()) {
-        return this.send<T>(method, path, query, body);
+        return this.send<T>(method, path, query, body, retryNetwork);
       }
     }
     return response;
   }
 
-  private async send<T>(method: Method, path: string, query?: Query, body?: unknown): Promise<ApiResponse<T>> {
+  private async send<T>(method: Method, path: string, query?: Query, body?: unknown, retryNetwork = method === 'GET'): Promise<ApiResponse<T>> {
     const signQuery = buildQuery(query, false);
     const signPath = signQuery ? `${path}?${signQuery}` : path;
     const bodyText = body === undefined ? '' : JSON.stringify(body);
@@ -262,9 +263,10 @@ export class TuyaApi {
     this.log.debug('%s %s', method, safePath(path));
 
     let lastError = 'unknown error';
-    for (let attempt = 0; attempt < 3; attempt++) {
+    const maxAttempts = retryNetwork ? 3 : 1;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
       try {
-        const response = await fetch(url, {
+        const response = await this.fetchClient(url, {
           method,
           headers,
           ...(bodyText ? { body: bodyText } : {}),
@@ -283,7 +285,7 @@ export class TuyaApi {
       } catch (error) {
         lastError = error instanceof Error ? error.message : String(error);
         this.log.debug('Network error (attempt %d): %s', attempt + 1, lastError);
-        if (attempt < 2) {
+        if (attempt + 1 < maxAttempts) {
           await sleep(250 * 2 ** attempt);
         }
       }

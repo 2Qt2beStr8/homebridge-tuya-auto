@@ -173,7 +173,7 @@ export class TuyaMqtt {
       link_type: 'mqtt',
       topics: 'device',
       msg_encrypted_version: '2.0',
-    });
+    }, true);
     if (this.stopped || generation !== this.generation) {
       return;
     }
