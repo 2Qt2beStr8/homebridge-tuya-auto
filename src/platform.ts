@@ -24,6 +24,7 @@ import type { DeviceState } from './tuya/devices.js';
 import { Discovery } from './tuya/discovery.js';
 import { LocalLink, dpCodes, localKeyValid, measureIds, overlayStatus, resolveDpIds, toStatus } from './tuya/local.js';
 import type { LocalSetting } from './tuya/local.js';
+import { fetchLocalKey } from './tuya/local-key.js';
 import { TuyaMqtt } from './tuya/mqtt.js';
 import type { MqttUpdate } from './tuya/mqtt.js';
 import type { DeviceStatus, TuyaDevice } from './tuya/types.js';
@@ -291,6 +292,11 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       if (!ip && !key) {
         continue;
       }
+      if (ip && !key) {
+        this.localPending.add(device.id);
+        this.readKeyFromCloud(device, ip, log);
+        continue;
+      }
       if (!key || !localKeyValid(key)) {
         this.localSkipped.add(device.id);
         this.log.warn('%s: the local connection needs a local key with 16 characters. The device stays on the cloud.', device.name);
@@ -303,6 +309,30 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         this.findAndLink(device, key, log);
       }
     }
+  }
+
+  /** An entry has an IP address but no local key: read the key from the Tuya Cloud. The key is never logged. */
+  private readKeyFromCloud(device: TuyaDevice, ip: string, log: Log): void {
+    const cloud = this.cloud;
+    if (!cloud) {
+      this.localPending.delete(device.id);
+      return;
+    }
+    fetchLocalKey(cloud, device.id)
+      .then(key => {
+        if (key === undefined) {
+          this.localPending.delete(device.id);
+          this.localSkipped.add(device.id);
+          this.log.warn('%s: the Tuya Cloud did not return a usable local key. Enter the local key in the settings. The device stays on the cloud.', device.name);
+          return;
+        }
+        this.log.info('%s: local key read from the Tuya Cloud.', device.name);
+        this.beginLink(device, ip, key, log);
+      })
+      .catch((error: unknown) => {
+        this.localPending.delete(device.id);
+        this.log.warn('%s: the local key could not be read from the Tuya Cloud: %s', device.name, describe(error));
+      });
   }
 
   /** Without an IP address in the settings: listen for the announcement of the device in the network. */
