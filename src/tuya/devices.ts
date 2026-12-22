@@ -69,9 +69,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function isRawSpecEntry(value: unknown): value is RawSpecEntry {
+  return isRecord(value)
+    && typeof value['code'] === 'string'
+    && typeof value['type'] === 'string'
+    && typeof value['values'] === 'string';
+}
+
 export function buildSchema(spec: RawSpec): SchemaEntry[] {
-  const status = spec.status ?? [];
-  const functions = spec.functions ?? [];
+  const raw = isRecord(spec) ? spec : {};
+  const status = Array.isArray(raw['status']) ? raw['status'].filter(isRawSpecEntry) : [];
+  const functions = Array.isArray(raw['functions']) ? raw['functions'].filter(isRawSpecEntry) : [];
   const entries = new Map<string, SchemaEntry>();
   for (const item of [...status, ...functions]) {
     if (entries.has(item.code)) {
