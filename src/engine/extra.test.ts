@@ -86,3 +86,15 @@ test('extreme extra-device scales stay finite and non-zero', () => {
   assert.equal(plan?.sensors[0]?.divisor, 1e6);
   assert.ok(Number.isFinite(plan?.speed?.percent?.step));
 });
+
+
+test('reversed extra-device ranges and zero steps use safe defaults', () => {
+  const plan = classifyExtra(device('bad-fan-range', [
+    entry('switch', 'Boolean', 'rw'),
+    entry('fan_speed_percent', 'Integer', 'rw', { min: 100, max: 0, scale: 0, step: 0 }),
+  ]));
+  assert.equal(plan?.kind, 'fan');
+  assert.equal(plan?.speed?.percent?.min, 0);
+  assert.equal(plan?.speed?.percent?.max, 100);
+  assert.equal(plan?.speed?.percent?.step, 1);
+});
