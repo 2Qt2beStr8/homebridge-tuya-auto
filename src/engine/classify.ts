@@ -105,7 +105,7 @@ function num(value: unknown, fallback: number): number {
 }
 
 function scaleOf(entry: SchemaEntry): number {
-  return num(entry.property['scale'], 0);
+  return Math.min(6, Math.max(-6, Math.trunc(num(entry.property['scale'], 0))));
 }
 
 function unitOf(entry: SchemaEntry): string {

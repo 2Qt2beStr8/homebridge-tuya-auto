@@ -208,3 +208,16 @@ test('values are converted with the divisor from the schema', () => {
 test('summary lists kinds and codes', () => {
   assert.equal(summarize(classify(sensorTdq())), 'temperature(temp_current), humidity(humidity_value), battery-state(battery_state)');
 });
+
+
+test('extreme schema scales stay within finite conversion bounds', () => {
+  const result = classify(device('scaled-socket', 'cz', [
+    entry('switch_1', 'Boolean', 'rw'),
+    int('cur_power', 'ro', -1000, 0, 500),
+    int('cur_voltage', 'ro', 1000, 0, 5000),
+  ]));
+  assert.equal(pick(result, 'power')?.divisor, 1e-6);
+  assert.equal(pick(result, 'voltage')?.divisor, 1e6);
+  assert.ok(Number.isFinite(pick(result, 'power')?.divisor));
+  assert.ok(Number.isFinite(pick(result, 'voltage')?.divisor));
+});

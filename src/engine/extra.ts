@@ -74,13 +74,18 @@ function num(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
 
+function divisorOf(entry: SchemaEntry): number {
+  const scale = Math.min(6, Math.max(-6, Math.trunc(num(entry.property['scale'], 0))));
+  return 10 ** scale;
+}
+
 function enumValues(entry: SchemaEntry): string[] {
   const range = entry.property['range'];
   return Array.isArray(range) ? range.filter((value): value is string => typeof value === 'string') : [];
 }
 
 function scaledOf(entry: SchemaEntry): Scaled {
-  const divisor = 10 ** num(entry.property['scale'], 0);
+  const divisor = divisorOf(entry);
   return {
     code: entry.code,
     min: num(entry.property['min'], 0) / divisor,
@@ -126,7 +131,7 @@ function airSensors(schema: SchemaEntry[]): AirSensor[] {
   for (const sensor of SENSOR_CODES) {
     const entry = pick(schema, [sensor.code], ['Integer']);
     if (entry) {
-      result.push({ kind: sensor.kind, code: entry.code, divisor: 10 ** num(entry.property['scale'], 0) });
+      result.push({ kind: sensor.kind, code: entry.code, divisor: divisorOf(entry) });
     }
   }
   return result;
