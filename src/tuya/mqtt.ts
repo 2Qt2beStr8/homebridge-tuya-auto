@@ -243,8 +243,9 @@ export class TuyaMqtt {
   }
 
   private closeClient(): void {
-    this.client?.end(true);
+    const client = this.client;
     this.client = undefined;
+    client?.end(true);
   }
 
   private open(config: AccessConfig, url: string, topic: string): void {
