@@ -486,7 +486,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     known.checkedAt = Date.now();
     fetchLocalKey(cloud, device.id)
       .then(key => {
-        if (key === undefined || key === known.key || this.links.get(device.id) !== link) {
+        if (this.stopped || !this.known.has(device.id) || key === undefined || key === known.key || this.links.get(device.id) !== link) {
           return;
         }
         this.log.info('%s: the Tuya Cloud has a new local key. The local connection is built again.', device.name);
