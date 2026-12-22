@@ -152,13 +152,15 @@ void test('ignores a queued MQTT message emitted while an old client is ending',
     clients.push(client);
     return client as unknown as MqttClient;
   }) as unknown as typeof connect;
-  const log = { info() {}, warn() {}, error() {}, debug() {} } as unknown as Log;
+  const log = { info: () => undefined, warn: () => undefined, error: () => undefined, debug: () => undefined } as unknown as Log;
   const updates: unknown[] = [];
   const mqtt = new TuyaMqtt(cloud, log, update => updates.push(update), connectClient);
 
   await mqtt.start();
   const inner = JSON.stringify({ devId: 'dev1', status: [{ code: 'switch_1', value: true, t: 1 }] });
-  clients[0]!.emitOnEnd = Buffer.from(JSON.stringify({ protocol: 4, t: 1, data: encrypt(inner) }));
+  const previous = clients[0];
+  assert.ok(previous);
+  previous.emitOnEnd = Buffer.from(JSON.stringify({ protocol: 4, t: 1, data: encrypt(inner) }));
   await mqtt.start();
 
   assert.equal(updates.length, 0);
