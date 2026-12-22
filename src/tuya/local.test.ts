@@ -68,3 +68,52 @@ test('a local key needs 16 characters', () => {
   assert.equal(localKeyValid('107849d94b35efcd'), true);
   assert.equal(localKeyValid('short'), false);
 });
+
+import { EventEmitter } from 'node:events';
+import type net from 'node:net';
+import { LocalLink, versionHeader } from './local.js';
+
+class FakeSocket extends EventEmitter {
+  destroyed = false;
+
+  setNoDelay(): this { return this; }
+  setKeepAlive(): this { return this; }
+  setTimeout(): this { return this; }
+  write(): boolean { return true; }
+  destroy(): this {
+    this.destroyed = true;
+    return this;
+  }
+}
+
+test('a delayed close from the previous socket cannot reset a restarted connection', () => {
+  const sockets: FakeSocket[] = [];
+  const link = new LocalLink(
+    { deviceId: 'device', name: 'Device', ip: '127.0.0.1', key: key.toString('utf8'), measure: [] },
+    { info() {}, warn() {}, debug() {}, error() } as unknown as import('./api.js').Log,
+    () => {},
+    (() => {
+      const socket = new FakeSocket();
+      sockets.push(socket);
+      return socket as unknown as net.Socket;
+    }),
+  );
+
+  link.start();
+  const previous = sockets[0];
+  assert.ok(previous);
+  link.stop();
+
+  link.start();
+  const current = sockets[1];
+  assert.ok(current);
+  current.emit('connect');
+  const json = Buffer.from(JSON.stringify({ dps: { '1': true } }), 'utf8');
+  current.emit('data', frame(1, 0x0a, Buffer.concat([versionHeader('3.3'), encrypt(key, json)])));
+  assert.equal(link.connected, true);
+
+  previous.emit('close');
+  assert.equal(link.connected, true);
+
+  link.stop();
+});
