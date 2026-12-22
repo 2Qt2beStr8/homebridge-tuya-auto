@@ -2,7 +2,7 @@
   "pluginAlias": "TuyaAuto",
   "pluginType": "platform",
   "singular": true,
-  "headerDisplay": "Tuya devices are detected automatically from the device schema. No overrides needed.\n\nSomething does not work? Please [open an issue](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new/choose) and fill in the form. Never post your Access Secret, password or local keys.",
+  "headerDisplay": "Tuya devices are detected automatically from the device schema. No overrides needed.\n\n[Setup guide](https://github.com/2Qt2beStr8/homebridge-tuya-auto#quick-start) · [Local connection and local key](https://github.com/2Qt2beStr8/homebridge-tuya-auto#local-connection-optional) · [Open an issue](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new/choose)\n\nNever post your Access Secret, password or local keys.",
   "schema": {
     "type": "object",
     "properties": {
@@ -10,7 +10,7 @@
         "title": "Name",
         "type": "string",
         "default": "Tuya Auto",
-        "description": "Name of the platform in the Homebridge log."
+        "description": "Name of the platform in the Homebridge log. You normally do not need to change it."
       },
       "accessId": {
         "title": "Access ID",
@@ -21,7 +21,9 @@
         "title": "Access Secret",
         "type": "string",
         "description": "Access Secret (Client Secret) of the same cloud project.",
-        "x-schema-form": { "type": "password" }
+        "x-schema-form": {
+          "type": "password"
+        }
       },
       "endpoint": {
         "title": "Data center",
@@ -29,12 +31,42 @@
         "default": "https://openapi.tuyaeu.com",
         "description": "Choose the data center that your cloud project uses.",
         "oneOf": [
-          { "title": "Central Europe", "enum": ["https://openapi.tuyaeu.com"] },
-          { "title": "Western Europe", "enum": ["https://openapi-weaz.tuyaeu.com"] },
-          { "title": "Western America", "enum": ["https://openapi.tuyaus.com"] },
-          { "title": "Eastern America", "enum": ["https://openapi-ueaz.tuyaus.com"] },
-          { "title": "China", "enum": ["https://openapi.tuyacn.com"] },
-          { "title": "India", "enum": ["https://openapi.tuyain.com"] }
+          {
+            "title": "Central Europe",
+            "enum": [
+              "https://openapi.tuyaeu.com"
+            ]
+          },
+          {
+            "title": "Western Europe",
+            "enum": [
+              "https://openapi-weaz.tuyaeu.com"
+            ]
+          },
+          {
+            "title": "Western America",
+            "enum": [
+              "https://openapi.tuyaus.com"
+            ]
+          },
+          {
+            "title": "Eastern America",
+            "enum": [
+              "https://openapi-ueaz.tuyaus.com"
+            ]
+          },
+          {
+            "title": "China",
+            "enum": [
+              "https://openapi.tuyacn.com"
+            ]
+          },
+          {
+            "title": "India",
+            "enum": [
+              "https://openapi.tuyain.com"
+            ]
+          }
         ]
       },
       "countryCode": {
@@ -52,7 +84,9 @@
         "title": "App password",
         "type": "string",
         "description": "Password of the app account. The MD5 hash of the password also works.",
-        "x-schema-form": { "type": "password" }
+        "x-schema-form": {
+          "type": "password"
+        }
       },
       "appSchema": {
         "title": "App",
@@ -60,8 +94,18 @@
         "default": "smartlife",
         "description": "The app that your account belongs to.",
         "oneOf": [
-          { "title": "Smart Life", "enum": ["smartlife"] },
-          { "title": "Tuya Smart", "enum": ["tuyaSmart"] }
+          {
+            "title": "Smart Life",
+            "enum": [
+              "smartlife"
+            ]
+          },
+          {
+            "title": "Tuya Smart",
+            "enum": [
+              "tuyaSmart"
+            ]
+          }
         ]
       },
       "matter": {
@@ -79,7 +123,7 @@
       "devices": {
         "title": "Single devices",
         "type": "array",
-        "description": "Choose how a single device is shown, and optionally connect to it over the local network. An entry here overrides the setting above for that device.",
+        "description": "Choose how a single device is shown, and optionally connect to it over the local network. An entry here overrides the setting above for that device. Use this for a pump or valve with a timer too.",
         "items": {
           "type": "object",
           "properties": {
@@ -91,11 +135,20 @@
             "shownThrough": {
               "title": "Shown through",
               "type": "string",
-              "default": "matter",
-              "description": "Matter works for outlets only. For all other devices choose HomeKit.",
+              "description": "Leave empty to follow the setting above. Matter works for outlets only. For all other devices choose HomeKit.",
               "oneOf": [
-                { "title": "HomeKit", "enum": ["homekit"] },
-                { "title": "Matter (outlets only)", "enum": ["matter"] }
+                {
+                  "title": "HomeKit",
+                  "enum": [
+                    "homekit"
+                  ]
+                },
+                {
+                  "title": "Matter (outlets only)",
+                  "enum": [
+                    "matter"
+                  ]
+                }
               ]
             },
             "shownAs": {
@@ -103,23 +156,39 @@
               "type": "string",
               "description": "Only for devices with a simple on/off switch, for example a pump. As an irrigation valve, the Home app offers a timer, and the plugin switches the device off when the time is over. Water valves are shown as valves without this setting. Rooms and automations of the device have to be set up again after a change.",
               "oneOf": [
-                { "title": "Switch", "enum": ["switch"] },
-                { "title": "Irrigation valve with timer", "enum": ["valve"] }
+                {
+                  "title": "Switch",
+                  "enum": [
+                    "switch"
+                  ]
+                },
+                {
+                  "title": "Irrigation valve with timer",
+                  "enum": [
+                    "valve"
+                  ]
+                }
               ]
             },
             "localIp": {
               "title": "Local IP address (optional)",
               "type": "string",
-              "description": "IP address of the device in your network. Leave it empty to let the plugin find the device by itself. Reserve the address in your router in any case. With the local key, the device is read and switched directly (protocols 3.3, 3.4 and 3.5). If it does not confirm a command, the Tuya Cloud is used."
+              "description": "IP address of the device in your network. Leave it empty to let the plugin find the device by itself. Reserve the address in your router in any case. With the local key, the device is read and switched directly (protocols 3.3, 3.4 and 3.5). If it does not confirm a command, the Tuya Cloud is used.",
+              "pattern": "^$|^(\\d{1,3}\\.){3}\\d{1,3}$"
             },
             "localKey": {
               "title": "Local key (optional)",
               "type": "string",
-              "description": "The 16-character local key of the device. Never post it publicly.",
-              "x-schema-form": { "type": "password" }
+              "description": "The 16-character local key of the device. Never post it publicly. How to get it: see the README, section Local connection.",
+              "x-schema-form": {
+                "type": "password"
+              },
+              "pattern": "^$|^.{16}$"
             }
           },
-          "required": ["name"]
+          "required": [
+            "name"
+          ]
         }
       },
       "debug": {
@@ -129,34 +198,74 @@
         "description": "Shows detected data points and the power, voltage and current of outlets in the log. IDs are masked."
       }
     },
-    "required": ["name", "accessId", "accessKey", "countryCode", "username", "password"]
+    "required": [
+      "name",
+      "accessId",
+      "accessKey",
+      "countryCode",
+      "username",
+      "password"
+    ]
   },
   "layout": [
     {
       "type": "fieldset",
       "title": "Tuya Cloud project",
       "description": "Create a cloud project on the Tuya IoT Platform and copy its keys here.",
-      "items": ["name", "accessId", "accessKey", "endpoint"]
+      "items": [
+        "accessId",
+        "accessKey",
+        "endpoint"
+      ]
     },
     {
       "type": "fieldset",
       "title": "App account",
-      "description": "The account that you use in the Smart Life or Tuya Smart app.",
-      "items": ["username", "password", "countryCode", "appSchema"]
+      "description": "The account that you use in the Smart Life or Tuya Smart app, not your Tuya IoT Platform login.",
+      "items": [
+        "username",
+        "password",
+        "countryCode",
+        "appSchema"
+      ]
     },
     {
       "type": "fieldset",
-      "title": "Single devices, Matter and local connection",
-      "description": "Optional. Matter shows power, voltage and current of outlets in the Apple Home app. The local connection reads and switches a device directly in your network. A pump or valve can be shown as an irrigation valve with a timer. Everything else stays in HomeKit.",
+      "title": "Matter for outlets (optional)",
+      "description": "Matter shows power, voltage and current of outlets in the Apple Home app (iOS 27 and later). To try one outlet first, leave this off and add the outlet under Single devices.",
       "expandable": true,
       "expanded": false,
       "items": [
-        "matter",
+        "matter"
+      ]
+    },
+    {
+      "type": "fieldset",
+      "title": "Single devices (optional)",
+      "description": "Show a device through Matter or HomeKit, show a pump as an irrigation valve with a timer, or read and switch a device directly in your network (local connection).",
+      "expandable": true,
+      "expanded": false,
+      "items": [
         {
           "key": "devices",
           "type": "array",
           "buttonText": "Add device",
-          "items": ["devices[].name", "devices[].shownThrough", "devices[].shownAs", "devices[].localIp", "devices[].localKey"]
+          "items": [
+            {
+              "key": "devices[].name",
+              "placeholder": "Name as in the Tuya app"
+            },
+            "devices[].shownThrough",
+            "devices[].shownAs",
+            {
+              "key": "devices[].localIp",
+              "placeholder": "192.168.178.50"
+            },
+            {
+              "key": "devices[].localKey",
+              "placeholder": "16 characters"
+            }
+          ]
         }
       ]
     },
@@ -166,14 +275,19 @@
       "description": "New device types that have not been tested on real devices.",
       "expandable": true,
       "expanded": false,
-      "items": ["experimentalDevices"]
+      "items": [
+        "experimentalDevices"
+      ]
     },
     {
       "type": "fieldset",
-      "title": "Troubleshooting",
+      "title": "Advanced",
       "expandable": true,
       "expanded": false,
-      "items": ["debug"]
+      "items": [
+        "name",
+        "debug"
+      ]
     }
   ]
 }
