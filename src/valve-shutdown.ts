@@ -1,4 +1,4 @@
-import { VALVE_OFF_ATTEMPTS, VALVE_RETRY_MS } from './valve.js';
+import { VALVE_GRACE_MS, VALVE_OFF_ATTEMPTS, VALVE_RETRY_MS } from './valve.js';
 
 /** After ten quick attempts to switch the device off, the plugin keeps trying every five minutes. */
 export const VALVE_RETRY_SLOW_MS = 300_000;
@@ -147,4 +147,107 @@ export class RunCounter {
   isCurrent(key: string, run: number): boolean {
     return this.current(key) === run;
   }
+}
+
+/** After the Tuya Cloud accepted the command to turn off, the plugin waits this long before it asks for the state of the device. */
+export const VALVE_VERIFY_MS = 8_000;
+
+/** How a command was delivered. 'local': the device itself confirmed it. 'cloud': the Tuya Cloud only accepted it. */
+export type Delivery = 'local' | 'cloud';
+
+/** A data point as read from the Tuya Cloud. Only the code and the value matter here. */
+export interface Reading {
+  code: string;
+  value: unknown;
+}
+
+/** The value of a switch in a list of data points. Undefined if the entry is missing or its value is not true or false. */
+export function switchReading(status: readonly Reading[], code: string): boolean | undefined {
+  const entry = status.find(item => item.code === code);
+  return typeof entry?.value === 'boolean' ? entry.value : undefined;
+}
+
+export type OffOutcome = 'confirmed' | 'unconfirmed' | 'stale';
+
+/** The steps of one attempt to turn off. The accessory provides them, tests use fakes. */
+export interface OffSteps {
+  send: () => Promise<Delivery>;
+  wait: (ms: number) => Promise<void>;
+  read: () => Promise<readonly Reading[]>;
+  /** False as soon as a new run of the switch has started. An outdated attempt must do nothing more. */
+  isCurrent: () => boolean;
+}
+
+/**
+ * After a command that was delivered. 'local' counts as confirmed. After 'cloud' the plugin waits, asks the Tuya Cloud and
+ * counts only an answer "off" as confirmed. That Tuya accepted the command is not enough, and neither is an unknown state.
+ * The run is checked at the start and after every wait.
+ */
+export async function verifyDelivered(steps: OffSteps, code: string, delivery: Delivery): Promise<OffOutcome> {
+  if (!steps.isCurrent()) {
+    return 'stale';
+  }
+  if (delivery === 'local') {
+    return 'confirmed';
+  }
+  await steps.wait(VALVE_VERIFY_MS);
+  if (!steps.isCurrent()) {
+    return 'stale';
+  }
+  let reading: boolean | undefined;
+  try {
+    reading = switchReading(await steps.read(), code);
+  } catch {
+    reading = undefined;
+  }
+  if (!steps.isCurrent()) {
+    return 'stale';
+  }
+  return reading === false ? 'confirmed' : 'unconfirmed';
+}
+
+/** One complete attempt: send, then verify. A command that fails is an attempt that is not confirmed, unless the run is outdated. */
+export async function attemptOff(steps: OffSteps, code: string): Promise<OffOutcome> {
+  let delivery: Delivery;
+  try {
+    delivery = await steps.send();
+  } catch {
+    return steps.isCurrent() ? 'unconfirmed' : 'stale';
+  }
+  return verifyDelivered(steps, code, delivery);
+}
+
+export interface OffCheckInput {
+  /** Last known state of the switch. */
+  reading: boolean | undefined;
+  hasEnd: boolean;
+  offPending: boolean;
+  startedAt: number;
+  lastCheck: number;
+  now: number;
+}
+
+/** A state "off" never ends a running timer by itself. It only tells whether the Tuya Cloud should be asked. */
+export function needsOffCheck(input: OffCheckInput): boolean {
+  return (
+    input.reading === false &&
+    input.hasEnd &&
+    !input.offPending &&
+    input.now - input.startedAt > VALVE_GRACE_MS &&
+    input.now - input.lastCheck >= VALVE_RETRY_MS
+  );
+}
+
+export interface ClearCheck {
+  /** What the Tuya Cloud answered. */
+  reading: boolean | undefined;
+  runCurrent: boolean;
+  onUnderway: boolean;
+  offPending: boolean;
+  sameEnd: boolean;
+}
+
+/** Checked again right before a running timer is cleared after the answer of the Tuya Cloud came back. Every condition has to hold. */
+export function mayClearAfterCheck(input: ClearCheck): boolean {
+  return input.reading === false && input.runCurrent && !input.onUnderway && !input.offPending && input.sameEnd;
 }

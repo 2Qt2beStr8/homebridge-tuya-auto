@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { RunCounter, VALVE_RETRY_SLOW_MS, clearShutdown, markOffPending, offRetryDelay, readShutdown, replaceShutdown, restartProtectionMessage, resumeAction, runTimeFailureMessage, saveOffPending, tryPersist } from './valve-shutdown.js';
-import type { ResumeAction } from './valve-shutdown.js';
+import { RunCounter, VALVE_RETRY_SLOW_MS, VALVE_VERIFY_MS, attemptOff, clearShutdown, markOffPending, mayClearAfterCheck, needsOffCheck, offRetryDelay, readShutdown, replaceShutdown, restartProtectionMessage, resumeAction, runTimeFailureMessage, saveOffPending, switchReading, tryPersist, verifyDelivered } from './valve-shutdown.js';
+import type { Delivery, OffSteps, Reading, ResumeAction } from './valve-shutdown.js';
 
 const NOW = 10_000;
 
@@ -186,4 +186,138 @@ void test('the error about the restart protection says what is lost and gives th
   assert.ok(message.includes('Garden pump'));
   assert.ok(message.includes('disk full'));
   assert.ok(message.includes('cannot switch it off by itself'));
+});
+
+interface FakeOptions {
+  delivery?: Delivery;
+  sendFails?: boolean;
+  status?: Reading[];
+  readFails?: boolean;
+  staleAt?: 'start' | 'send' | 'wait' | 'read';
+}
+
+function fake(options: FakeOptions): { steps: OffSteps; calls: string[] } {
+  const calls: string[] = [];
+  let current = options.staleAt !== 'start';
+  const steps: OffSteps = {
+    send: () => {
+      calls.push('send');
+      if (options.staleAt === 'send') {
+        current = false;
+      }
+      return options.sendFails === true ? Promise.reject(new Error('no answer')) : Promise.resolve(options.delivery ?? 'cloud');
+    },
+    wait: (ms: number) => {
+      calls.push(`wait:${String(ms)}`);
+      if (options.staleAt === 'wait') {
+        current = false;
+      }
+      return Promise.resolve();
+    },
+    read: () => {
+      calls.push('read');
+      if (options.staleAt === 'read') {
+        current = false;
+      }
+      return options.readFails === true ? Promise.reject(new Error('timeout')) : Promise.resolve(options.status ?? []);
+    },
+    isCurrent: () => current,
+  };
+  return { steps, calls };
+}
+
+const OFF: Reading[] = [{ code: 'switch_1', value: false }];
+
+void test('VALVE_VERIFY_MS is eight seconds', () => {
+  assert.equal(VALVE_VERIFY_MS, 8000);
+});
+
+void test('switchReading says true or false only for a boolean entry of the code', () => {
+  assert.equal(switchReading([{ code: 'switch_1', value: false }], 'switch_1'), false);
+  assert.equal(switchReading([{ code: 'switch_1', value: true }], 'switch_1'), true);
+  assert.equal(switchReading([], 'switch_1'), undefined);
+  assert.equal(switchReading([{ code: 'switch_2', value: false }], 'switch_1'), undefined);
+  assert.equal(switchReading([{ code: 'switch_1', value: 'off' }], 'switch_1'), undefined);
+  assert.equal(switchReading([{ code: 'switch_1', value: 0 }], 'switch_1'), undefined);
+});
+
+void test('verifyDelivered: a local confirmation is enough and nothing is asked', async () => {
+  const { steps, calls } = fake({});
+  assert.equal(await verifyDelivered(steps, 'switch_1', 'local'), 'confirmed');
+  assert.deepEqual(calls, []);
+});
+
+void test('verifyDelivered: after the cloud only an answer "off" confirms, asked after eight seconds', async () => {
+  const { steps, calls } = fake({ status: OFF });
+  assert.equal(await verifyDelivered(steps, 'switch_1', 'cloud'), 'confirmed');
+  assert.deepEqual(calls, ['wait:8000', 'read']);
+});
+
+void test('verifyDelivered: an answer that is not "off" does not confirm', async () => {
+  for (const status of [[{ code: 'switch_1', value: true }], [], [{ code: 'switch_2', value: false }], [{ code: 'switch_1', value: 'off' }]]) {
+    const { steps } = fake({ status });
+    assert.equal(await verifyDelivered(steps, 'switch_1', 'cloud'), 'unconfirmed');
+  }
+});
+
+void test('verifyDelivered: a failed read does not confirm and does not throw', async () => {
+  const { steps } = fake({ readFails: true });
+  assert.equal(await verifyDelivered(steps, 'switch_1', 'cloud'), 'unconfirmed');
+});
+
+void test('verifyDelivered: an outdated run gives stale at every step and does nothing more', async () => {
+  const atStart = fake({ staleAt: 'start', status: OFF });
+  assert.equal(await verifyDelivered(atStart.steps, 'switch_1', 'cloud'), 'stale');
+  assert.deepEqual(atStart.calls, []);
+  const local = fake({ staleAt: 'start' });
+  assert.equal(await verifyDelivered(local.steps, 'switch_1', 'local'), 'stale');
+  const duringWait = fake({ staleAt: 'wait', status: OFF });
+  assert.equal(await verifyDelivered(duringWait.steps, 'switch_1', 'cloud'), 'stale');
+  assert.deepEqual(duringWait.calls, ['wait:8000']);
+  const duringRead = fake({ staleAt: 'read', status: OFF });
+  assert.equal(await verifyDelivered(duringRead.steps, 'switch_1', 'cloud'), 'stale');
+});
+
+void test('attemptOff: a failed command is not confirmed, but stale if the run is outdated', async () => {
+  assert.equal(await attemptOff(fake({ sendFails: true }).steps, 'switch_1'), 'unconfirmed');
+  assert.equal(await attemptOff(fake({ sendFails: true, staleAt: 'send' }).steps, 'switch_1'), 'stale');
+});
+
+void test('attemptOff: local confirms at once, the cloud confirms after the answer, a run outdated while sending is stale', async () => {
+  const local = fake({ delivery: 'local' });
+  assert.equal(await attemptOff(local.steps, 'switch_1'), 'confirmed');
+  assert.deepEqual(local.calls, ['send']);
+  const cloud = fake({ delivery: 'cloud', status: OFF });
+  assert.equal(await attemptOff(cloud.steps, 'switch_1'), 'confirmed');
+  assert.deepEqual(cloud.calls, ['send', 'wait:8000', 'read']);
+  assert.equal(await attemptOff(fake({ delivery: 'local', staleAt: 'send' }).steps, 'switch_1'), 'stale');
+});
+
+void test('needsOffCheck: only a state "off" of a running timer without open order asks the cloud', () => {
+  const base = { reading: false, hasEnd: true, offPending: false, startedAt: 0, lastCheck: 0, now: 100_000 };
+  assert.equal(needsOffCheck(base), true);
+  assert.equal(needsOffCheck({ ...base, reading: true }), false);
+  assert.equal(needsOffCheck({ ...base, reading: undefined }), false);
+  assert.equal(needsOffCheck({ ...base, hasEnd: false }), false);
+  assert.equal(needsOffCheck({ ...base, offPending: true }), false);
+});
+
+void test('needsOffCheck: the grace period after the start and the pause between two checks are exact', () => {
+  const base = { reading: false, hasEnd: true, offPending: false, startedAt: 10_000, lastCheck: -100_000, now: 0 };
+  assert.equal(needsOffCheck({ ...base, now: 15_000 }), false);
+  assert.equal(needsOffCheck({ ...base, now: 15_001 }), true);
+  const again = { ...base, startedAt: 0, lastCheck: 100_000 };
+  assert.equal(needsOffCheck({ ...again, now: 129_999 }), false);
+  assert.equal(needsOffCheck({ ...again, now: 130_000 }), true);
+});
+
+void test('mayClearAfterCheck: the timer is cleared only if every condition holds', () => {
+  const ok = { reading: false, runCurrent: true, onUnderway: false, offPending: false, sameEnd: true };
+  assert.equal(mayClearAfterCheck(ok), true);
+  assert.equal(mayClearAfterCheck({ ...ok, reading: true }), false);
+  assert.equal(mayClearAfterCheck({ ...ok, reading: undefined }), false);
+  assert.equal(mayClearAfterCheck({ ...ok, runCurrent: false }), false);
+  assert.equal(mayClearAfterCheck({ ...ok, onUnderway: true }), false);
+  assert.equal(mayClearAfterCheck({ ...ok, offPending: true }), false);
+  assert.equal(mayClearAfterCheck({ ...ok, sameEnd: false }), false);
 });
