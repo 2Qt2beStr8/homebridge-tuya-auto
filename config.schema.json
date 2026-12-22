@@ -173,13 +173,13 @@
             "localIp": {
               "title": "Local IP address (optional)",
               "type": "string",
-              "description": "IP address of the device in your network. Leave it empty to let the plugin find the device by itself. Reserve the address in your router in any case. With the local key, the device is read and switched directly (protocols 3.3, 3.4 and 3.5). If it does not confirm a command, the Tuya Cloud is used.",
+              "description": "IP address of the device in your network. With an IP address and no local key, the plugin reads the key from the Tuya Cloud. With a local key and no IP address, the plugin finds the device by itself. Reserve the address in your router in any case. The device is then read and switched directly (protocols 3.3, 3.4 and 3.5). If it does not confirm a command, the Tuya Cloud is used.",
               "pattern": "^$|^(\\d{1,3}\\.){3}\\d{1,3}$"
             },
             "localKey": {
               "title": "Local key (optional)",
               "type": "string",
-              "description": "Leave it empty and the plugin reads the 16-character local key of the device from the Tuya Cloud by itself. A key entered here has priority, so a wrong key stops the local connection and the device stays on the cloud. Never post it publicly. More: see the README, section Local connection.",
+              "description": "Leave it empty and enter the local IP address: the plugin then reads the 16-character local key of the device from the Tuya Cloud by itself. A key entered here has priority, so a wrong key stops the local connection and the device stays on the cloud. Without a key and without an IP address, there is no local connection. Never post it publicly. More: see the README, section Local connection.",
               "x-schema-form": {
                 "type": "password"
               },
