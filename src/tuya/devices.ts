@@ -2,11 +2,6 @@ import type { Log, TuyaApi } from './api.js';
 import type { DeviceStatus, SchemaEntry, SchemaMode, SchemaType, TuyaDevice } from './types.js';
 import { shouldReadModel } from './model-cache.js';
 
-interface RawHome {
-  home_id: number | string;
-  name?: string;
-}
-
 interface RawDevice {
   id: string;
   name: string;
@@ -287,20 +282,53 @@ async function readModelCountdown(api: TuyaApi, log: Log, name: string, deviceId
   return { done: model.success, countdown: found };
 }
 
+function parseHomeId(value: unknown): string | undefined {
+  if (!isRecord(value)) return undefined;
+  const id = value['home_id'];
+  if (typeof id === 'string' && id.trim() !== '') return id;
+  if (typeof id === 'number' && Number.isSafeInteger(id) && id >= 0) return String(id);
+  return undefined;
+}
+
+function parseRawDevice(value: unknown): RawDevice | undefined {
+  if (!isRecord(value) || typeof value['id'] !== 'string' || value['id'].trim() === '') {
+    return undefined;
+  }
+  const id = value['id'];
+  return {
+    id,
+    name: typeof value['name'] === 'string' && value['name'].trim() !== '' ? value['name'] : id,
+    category: typeof value['category'] === 'string' ? value['category'] : '',
+    online: typeof value['online'] === 'boolean' ? value['online'] : false,
+    product_id: typeof value['product_id'] === 'string' ? value['product_id'] : '',
+    product_name: typeof value['product_name'] === 'string' ? value['product_name'] : '',
+    owner_id: typeof value['owner_id'] === 'string' ? value['owner_id'] : '',
+    status: parseDeviceStatus(value['status']),
+  };
+}
+
 async function listHomeIds(api: TuyaApi): Promise<string[]> {
-  const homes = await api.get<RawHome[]>(`/v1.0/users/${encodeURIComponent(api.uid)}/homes`);
+  const homes = await api.get<unknown>(`/v1.0/users/${encodeURIComponent(api.uid)}/homes`);
   if (!homes.success) {
     throw new TuyaCloudError(`Fetching homes failed: ${homes.msg}`, homes.code);
   }
-  return (homes.result ?? []).map(home => String(home.home_id));
+  if (homes.result == null) return [];
+  if (!Array.isArray(homes.result)) {
+    throw new TuyaCloudError('Fetching homes failed: the answer is not a list.', -1);
+  }
+  return [...new Set(homes.result.map(parseHomeId).filter((id): id is string => id !== undefined))];
 }
 
 async function listHomeDevices(api: TuyaApi, homeId: string): Promise<RawDevice[]> {
-  const list = await api.get<RawDevice[]>(`/v1.0/homes/${encodeURIComponent(homeId)}/devices`);
+  const list = await api.get<unknown>(`/v1.0/homes/${encodeURIComponent(homeId)}/devices`);
   if (!list.success) {
     throw new TuyaCloudError(`Fetching devices of home ${homeId} failed: ${list.msg}`, list.code);
   }
-  return list.result ?? [];
+  if (list.result == null) return [];
+  if (!Array.isArray(list.result)) {
+    throw new TuyaCloudError(`Fetching devices of home ${homeId} failed: the answer is not a list.`, -1);
+  }
+  return list.result.map(parseRawDevice).filter((device): device is RawDevice => device !== undefined);
 }
 
 async function fetchStatusOf(api: TuyaApi, deviceId: string): Promise<DeviceStatus[]> {
