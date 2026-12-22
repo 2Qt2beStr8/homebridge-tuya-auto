@@ -77,7 +77,7 @@ function isRawSpecEntry(value: unknown): value is RawSpecEntry {
 }
 
 export function buildSchema(spec: RawSpec): SchemaEntry[] {
-  const raw = isRecord(spec) ? spec : {};
+  const raw: Record<string, unknown> = isRecord(spec) ? spec : {};
   const status = Array.isArray(raw['status']) ? raw['status'].filter(isRawSpecEntry) : [];
   const functions = Array.isArray(raw['functions']) ? raw['functions'].filter(isRawSpecEntry) : [];
   const entries = new Map<string, SchemaEntry>();
