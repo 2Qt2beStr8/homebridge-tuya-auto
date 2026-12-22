@@ -418,6 +418,10 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     fetchLocalKey(cloud, device.id)
       .then(key => {
         this.clearKeyRetry(device.id);
+        if (this.stopped || !this.known.has(device.id)) {
+          this.localPending.delete(device.id);
+          return;
+        }
         if (key === undefined) {
           this.localPending.delete(device.id);
           this.localSkipped.add(device.id);
@@ -431,6 +435,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       })
       .catch((error: unknown) => {
         this.localPending.delete(device.id);
+        if (this.stopped || !this.known.has(device.id)) {
+          return;
+        }
         this.scheduleKeyRetry(device, ip, log);
         if (this.keyWarned.has(device.id)) {
           log.debug('%s: the local key could not be read from the Tuya Cloud: %s', device.name, describe(error));
@@ -451,7 +458,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
 
   /** Schedules a retry after a temporary Tuya Cloud failure, without waiting for another device sync. */
   private scheduleKeyRetry(device: TuyaDevice, ip: string | undefined, log: Log): void {
-    if (this.stopped || this.keyRetryTimers.has(device.id)) {
+    if (this.stopped || !this.known.has(device.id) || this.keyRetryTimers.has(device.id)) {
       return;
     }
     const timer = setTimeout(() => {
