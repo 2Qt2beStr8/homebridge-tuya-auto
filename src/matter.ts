@@ -399,34 +399,49 @@ export class MatterBridge {
     if (!matter) {
       return [];
     }
-    const removed: string[] = [];
-    const gone: object[] = [];
-    for (const outlet of batch) {
-      this.outlets.set(outlet.id, outlet);
+    const activeBatch = batch.filter(outlet => currentIds.has(outlet.id));
+    const nextOutlets = new Map(this.outlets);
+    for (const outlet of activeBatch) {
+      nextOutlets.set(outlet.id, outlet);
     }
-    for (const [id, outlet] of [...this.outlets]) {
+    const removed: string[] = [];
+    for (const id of nextOutlets.keys()) {
       if (!currentIds.has(id)) {
         removed.push(id);
-        this.outlets.delete(id);
-        gone.push(...outlet.uuids.map(UUID => ({ UUID })));
+        nextOutlets.delete(id);
       }
     }
-    const wanted = new Set([...this.outlets.values()].flatMap(outlet => outlet.uuids));
-    for (const uuid of this.cached) {
-      if (!wanted.has(uuid)) {
-        gone.push({ UUID: uuid });
+    const wanted = new Set([...nextOutlets.values()].flatMap(outlet => outlet.uuids));
+    const gone = new Set([...this.cached].filter(uuid => !wanted.has(uuid)));
+    for (const id of removed) {
+      for (const uuid of this.outlets.get(id)?.uuids ?? []) {
+        gone.add(uuid);
       }
     }
-    this.cached = wanted;
 
-    if (gone.length > 0) {
-      await matter.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, gone);
-      log.info('Removed %d Matter accessory(ies).', gone.length);
+    if (gone.size > 0) {
+      const accessories = [...gone].map(UUID => ({ UUID }));
+      await matter.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, accessories);
+      log.info('Removed %d Matter accessory(ies).', accessories.length);
     }
-    if (batch.length > 0) {
-      await matter.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, batch.flatMap(outlet => outlet.accessories()));
-      log.info('%d outlet(s) registered with Matter.', batch.length);
-      for (const outlet of batch) {
+
+    for (const id of removed) {
+      this.outlets.delete(id);
+    }
+    for (const uuid of gone) {
+      this.cached.delete(uuid);
+    }
+
+    if (activeBatch.length > 0) {
+      await matter.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, activeBatch.flatMap(outlet => outlet.accessories()));
+      for (const outlet of activeBatch) {
+        this.outlets.set(outlet.id, outlet);
+      }
+      for (const uuid of wanted) {
+        this.cached.add(uuid);
+      }
+      log.info('%d outlet(s) registered with Matter.', activeBatch.length);
+      for (const outlet of activeBatch) {
         await outlet.publish();
       }
     }
