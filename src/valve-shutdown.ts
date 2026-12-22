@@ -1,0 +1,127 @@
+import { VALVE_OFF_ATTEMPTS, VALVE_RETRY_MS } from './valve.js';
+
+/** After ten quick attempts to switch the device off, the plugin keeps trying every five minutes. */
+export const VALVE_RETRY_SLOW_MS = 300_000;
+
+/** Where the plugin keeps its shutdown data: the context of the cached accessory. */
+export type ShutdownContext = Record<string, unknown>;
+
+export interface Shutdown {
+  /** When the valve has to be switched off. Undefined if no end time is stored. */
+  endsAt: number | undefined;
+  /** True while an order to switch the device off is open, until the device has confirmed it. */
+  offPending: boolean;
+}
+
+export interface PersistResult {
+  ok: boolean;
+  error?: string;
+}
+
+export type ResumeAction = 'resume' | 'turn-off' | 'turn-off-once' | 'drop';
+
+export interface ResumeInput {
+  endsAt: number | undefined;
+  offPending: boolean;
+  /** Last known state of the switch. Undefined if it is not known. */
+  on: boolean | undefined;
+  now: number;
+}
+
+/** Wait before the next attempt to switch the device off. The number of the attempt starts at 1. */
+export function offRetryDelay(attempt: number): number {
+  return attempt < VALVE_OFF_ATTEMPTS ? VALVE_RETRY_MS : VALVE_RETRY_SLOW_MS;
+}
+
+/**
+ * What to do with a stored shutdown after a start of Homebridge. The first rule that fits decides:
+ * 1. The end time is reached: switch off, also if the device says it is off. A device that says it is off gets one attempt only.
+ * 2. An order to switch off is open: switch off, unless the device says it is off.
+ * 3. No end time is stored, or the device says it is off: nothing to do.
+ * 4. Otherwise the timer continues, also if the state of the device is not known.
+ */
+export function resumeAction(input: ResumeInput): ResumeAction {
+  const { endsAt, offPending, on, now } = input;
+  if (endsAt !== undefined && endsAt <= now) {
+    return on === false ? 'turn-off-once' : 'turn-off';
+  }
+  if (offPending) {
+    return on === false ? 'drop' : 'turn-off';
+  }
+  if (endsAt === undefined || on === false) {
+    return 'drop';
+  }
+  return 'resume';
+}
+
+function endKey(code: string): string {
+  return `valveEnd:${code}`;
+}
+
+function offKey(code: string): string {
+  return `valveOff:${code}`;
+}
+
+export function readShutdown(context: ShutdownContext, code: string): Shutdown {
+  const end = context[endKey(code)];
+  return {
+    endsAt: typeof end === 'number' && Number.isFinite(end) ? end : undefined,
+    offPending: typeof context[offKey(code)] === 'number',
+  };
+}
+
+/** Marks the order to switch off as open. The end time stays stored. */
+export function markOffPending(context: ShutdownContext, code: string, now: number): void {
+  context[offKey(code)] = now;
+}
+
+export function clearShutdown(context: ShutdownContext, code: string): void {
+  context[endKey(code)] = undefined;
+  context[offKey(code)] = undefined;
+}
+
+function describeError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** Runs a save and reports if it worked. A save that throws is never passed on, and never counts as saved. */
+export function tryPersist(save: () => void): PersistResult {
+  try {
+    save();
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: describeError(error) };
+  }
+}
+
+/**
+ * Replaces the stored shutdown by a new end time. The new data is written and saved first.
+ * If the save fails, the old end time and the open order are restored, so a restart still switches the device off.
+ */
+export function replaceShutdown(context: ShutdownContext, code: string, endsAt: number, save: () => void): PersistResult {
+  const before = { end: context[endKey(code)], off: context[offKey(code)] };
+  context[endKey(code)] = endsAt;
+  context[offKey(code)] = undefined;
+  const result = tryPersist(save);
+  if (!result.ok) {
+    context[endKey(code)] = before.end;
+    context[offKey(code)] = before.off;
+  }
+  return result;
+}
+
+/** Marks the order to switch off as open and saves it. The mark stays in memory even if the save fails. */
+export function saveOffPending(context: ShutdownContext, code: string, now: number, save: () => void): PersistResult {
+  markOffPending(context, code, now);
+  return tryPersist(save);
+}
+
+/** Warning if the run time of the device could not be set. The device then runs with its own preset run time. */
+export function runTimeFailureMessage(name: string, code: string, reason: string, deviceMaxSeconds: number, valveSeconds: number): string {
+  return `${name}: the run time of the device (${code}) could not be set: ${reason}. The device runs with its own preset run time, which is at most ${deviceMaxSeconds} seconds. The timer of the plugin switches it off after ${valveSeconds} seconds.`;
+}
+
+/** Error if the shutdown could not be saved. Without the save, a restart of Homebridge forgets the timer. */
+export function restartProtectionMessage(name: string, reason: string): string {
+  return `${name}: the restart protection of the valve could not be saved (${reason}). If Homebridge restarts while the valve is open, the plugin cannot switch it off by itself. The run time of the device still applies.`;
+}
