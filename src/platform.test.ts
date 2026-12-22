@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import type { Log, TuyaApi } from './tuya/api.js';
 import { TuyaAutoPlatform } from './platform.js';
 import type { TuyaDevice } from './tuya/types.js';
+import { ReportLog } from './local-report.js';
 
 test('does not apply an in-flight cloud refresh after shutdown', async () => {
   type DeviceListResponse = {
@@ -137,4 +138,50 @@ test('does not open a local link when its data-point lookup finishes after devic
   await new Promise<void>(done => setImmediate(done));
 
   assert.equal(links.size, 0);
+});
+
+
+test('cleans per-device local state when a device is removed', () => {
+  const platform = Object.create(TuyaAutoPlatform.prototype) as TuyaAutoPlatform;
+  const localReports = new ReportLog();
+  localReports.record('removed', ['switch_1'], 4000);
+  localReports.record('current', ['switch_1'], 4000);
+  const localPending = new Set(['removed', 'current']);
+  const localSkipped = new Set(['removed', 'current']);
+  const cloudKeys = new Map([['removed', {}], ['current', {}]]);
+  const keyWarned = new Set(['removed', 'current']);
+  const localLatest = new Map([['removed', new Map()], ['current', new Map()]]);
+  const dpIds = new Map([['removed', new Map()], ['current', new Map()]]);
+  const localSwitchFailures = new Map([['removed', 2], ['current', 1]]);
+  const localSwitchOff = new Set(['removed', 'current']);
+  Object.assign(platform, {
+    links: new Map(),
+    keyRetryTimers: new Map(),
+    localPending,
+    localSkipped,
+    cloudKeys,
+    keyWarned,
+    localLatest,
+    dpIds,
+    localSwitchFailures,
+    localSwitchOff,
+    localReports,
+    discoveryWatches: new Map(),
+    discoveryHints: new Map(),
+  });
+
+  const target = platform as unknown as { stopRemovedLinks: (devices: TuyaDevice[]) => void };
+  target.stopRemovedLinks([{ id: 'current' } as TuyaDevice]);
+
+  assert.equal(localPending.has('removed'), false);
+  assert.equal(localPending.has('current'), true);
+  assert.equal(localSkipped.has('removed'), false);
+  assert.equal(cloudKeys.has('removed'), false);
+  assert.equal(keyWarned.has('removed'), false);
+  assert.equal(localLatest.has('removed'), false);
+  assert.equal(dpIds.has('removed'), false);
+  assert.equal(localSwitchFailures.has('removed'), false);
+  assert.equal(localSwitchOff.has('removed'), false);
+  assert.equal(localReports.reportedSince('removed', 'switch_1', 1000), false);
+  assert.equal(localReports.reportedSince('current', 'switch_1', 1000), true);
 });
