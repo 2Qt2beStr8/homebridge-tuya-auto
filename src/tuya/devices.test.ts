@@ -109,3 +109,15 @@ test('throttles missing-status fallbacks and preserves the latest known state', 
   assert.equal(statusReads, 2);
   assert.equal(refreshed.get('device')?.status[0]?.value, false);
 });
+
+
+test('keeps valid schema entries when Tuya omits optional values metadata', () => {
+  const schema = buildSchema({
+    status: [{ code: 'switch_1', type: 'Boolean' }],
+    functions: [{ code: 'switch_1', type: 'Boolean' }],
+  } as unknown as Parameters<typeof buildSchema>[0]);
+  assert.equal(schema.length, 1);
+  assert.equal(schema[0]?.code, 'switch_1');
+  assert.equal(schema[0]?.mode, 'rw');
+  assert.deepEqual(schema[0]?.property, {});
+});
