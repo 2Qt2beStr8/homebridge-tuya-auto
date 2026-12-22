@@ -90,7 +90,7 @@ test('a delayed close from the previous socket cannot reset a restarted connecti
   const sockets: FakeSocket[] = [];
   const link = new LocalLink(
     { deviceId: 'device', name: 'Device', ip: '127.0.0.1', key: key.toString('utf8'), measure: [] },
-    { info() {}, warn() {}, debug() {}, error() } as unknown as Log,
+    { info: () => undefined, warn: () => undefined, debug: () => undefined, error: () => undefined } as unknown as Log,
     () => {},
     (() => {
       const socket = new FakeSocket();
