@@ -62,3 +62,14 @@ void test('readPayload35 skips a return code and a version header', () => {
   assert.equal(readPayload35(Buffer.alloc(8)), undefined);
   assert.equal(readPayload35(Buffer.from('{broken', 'utf8')), undefined);
 });
+
+void test('parseFrames35 resynchronizes after an impossible declared length', () => {
+  const malformed = Buffer.alloc(18);
+  malformed.writeUInt32BE(0x00006699, 0);
+  malformed.writeUInt32BE(0xffffffff, 14);
+  const valid = frame35(9, 0x10, Buffer.from('{}', 'utf8'), key);
+  const { packets } = parseFrames35(Buffer.concat([malformed, valid]), key);
+  assert.equal(packets.length, 1);
+  assert.equal(packets[0]?.seq, 9);
+  assert.equal(packets[0]?.valid, true);
+});
