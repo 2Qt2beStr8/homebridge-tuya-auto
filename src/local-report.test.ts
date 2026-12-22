@@ -42,3 +42,14 @@ void test('two devices do not influence each other', () => {
   log.record('pump', ['switch_1'], 4000);
   assert.equal(log.reportedSince('valve', 'switch_1', 1000), false);
 });
+
+
+void test('forget removes all report history for a removed device', () => {
+  const log = new ReportLog();
+  log.record('removed', ['switch_1', 'cur_power'], 4000);
+  log.record('current', ['switch_1'], 4000);
+  log.forget('removed');
+  assert.equal(log.reportedSince('removed', 'switch_1', 1000), false);
+  assert.equal(log.reportedSince('removed', 'cur_power', 1000), false);
+  assert.equal(log.reportedSince('current', 'switch_1', 1000), true);
+});

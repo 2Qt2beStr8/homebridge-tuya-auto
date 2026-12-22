@@ -695,6 +695,21 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   /** Closes the local connection of devices that are no longer in the Tuya account. */
   private stopRemovedLinks(devices: TuyaDevice[]): void {
     const current = new Set(devices.map(device => device.id));
+    const tracked = new Set([
+      ...this.links.keys(),
+      ...this.keyRetryTimers.keys(),
+      ...this.localPending,
+      ...this.localSkipped,
+      ...this.cloudKeys.keys(),
+      ...this.keyWarned,
+      ...this.localLatest.keys(),
+      ...this.dpIds.keys(),
+      ...this.localSwitchFailures.keys(),
+      ...this.localSwitchOff,
+    ]);
+    for (const id of tracked) {
+      if (!current.has(id)) this.localReports.forget(id);
+    }
     for (const [id, link] of [...this.links]) {
       if (!current.has(id)) {
         link.stop();
@@ -708,9 +723,32 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     for (const id of this.keyRetryTimers.keys()) {
       if (!current.has(id)) {
         this.clearKeyRetry(id);
-        this.localPending.delete(id);
-        this.localSkipped.delete(id);
       }
+    }
+    const removed = (id: string): boolean => !current.has(id);
+    for (const id of [...this.localPending]) {
+      if (removed(id)) this.localPending.delete(id);
+    }
+    for (const id of [...this.localSkipped]) {
+      if (removed(id)) this.localSkipped.delete(id);
+    }
+    for (const id of [...this.cloudKeys.keys()]) {
+      if (removed(id)) this.cloudKeys.delete(id);
+    }
+    for (const id of [...this.keyWarned]) {
+      if (removed(id)) this.keyWarned.delete(id);
+    }
+    for (const id of [...this.localLatest.keys()]) {
+      if (removed(id)) this.localLatest.delete(id);
+    }
+    for (const id of [...this.dpIds.keys()]) {
+      if (removed(id)) this.dpIds.delete(id);
+    }
+    for (const id of [...this.localSwitchFailures.keys()]) {
+      if (removed(id)) this.localSwitchFailures.delete(id);
+    }
+    for (const id of [...this.localSwitchOff]) {
+      if (removed(id)) this.localSwitchOff.delete(id);
     }
     for (const [id, unwatch] of this.discoveryWatches) {
       if (!current.has(id)) {
