@@ -14,7 +14,7 @@
   <a href="https://www.npmjs.com/package/@2qt2bestr8/homebridge-tuya-auto"><img alt="npm downloads" src="https://img.shields.io/npm/dm/@2qt2bestr8/homebridge-tuya-auto"></a>
   <a href="https://github.com/2Qt2beStr8/homebridge-tuya-auto/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/2Qt2beStr8/homebridge-tuya-auto/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Node.js 22, 24 and 26" src="https://img.shields.io/badge/Node.js-22%20%7C%2024%20%7C%2026-339933">
-  <img alt="Homebridge 1.8 and 2.x" src="https://img.shields.io/badge/Homebridge-1.8%20%7C%202.x- blue">
+  <img alt="Homebridge 1.8 and 2.x" src="https://img.shields.io/badge/Homebridge-1.8%20%7C%202.x-0E94D2">
   <a href="./LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-lightgrey"></a>
 </p>
 
