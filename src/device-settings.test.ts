@@ -34,8 +34,26 @@ describe('checkSettings', () => {
     assert.deepEqual(checkSettings([{ name: 'Pumpe', shownThrough: 'matter' }], devices), [{ name: 'Pumpe', reason: 'not-outlet' }]);
   });
 
-  it('accepts valid entries and skips empty names', () => {
-    assert.deepEqual(checkSettings([{ name: 'ventilator', shownThrough: 'matter' }, { name: ' ' }, { shownThrough: 'matter' }, { name: 'Pumpe', shownThrough: 'homekit' }], devices), []);
+  it('accepts valid entries', () => {
+    assert.deepEqual(checkSettings([{ name: 'ventilator', shownThrough: 'matter' }, { name: 'Pumpe', shownThrough: 'homekit' }], devices), []);
+  });
+
+  it('reports entries with neither a name nor an ID by their position', () => {
+    const settings = [{ name: 'ventilator', shownThrough: 'matter' as const }, { name: ' ' }, { shownThrough: 'matter' as const }, {}, { name: 'Pumpe', shownThrough: 'homekit' as const }];
+    assert.deepEqual(checkSettings(settings, devices), [
+      { name: '#2', reason: 'empty' },
+      { name: '#3', reason: 'empty' },
+      { name: '#4', reason: 'empty' },
+    ]);
+  });
+
+  it('counts an entry with only spaces in the name and the ID as empty', () => {
+    assert.deepEqual(checkSettings([{ id: '  ', name: '' }], devices), [{ name: '#1', reason: 'empty' }]);
+  });
+
+  it('reports nothing without entries', () => {
+    assert.deepEqual(checkSettings(undefined, devices), []);
+    assert.deepEqual(checkSettings([], devices), []);
   });
 });
 
