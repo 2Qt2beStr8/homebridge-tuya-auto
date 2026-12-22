@@ -179,7 +179,7 @@
             "localKey": {
               "title": "Local key (optional)",
               "type": "string",
-              "description": "The 16-character local key of the device. Never post it publicly. How to get it: see the README, section Local connection.",
+              "description": "Leave it empty and the plugin reads the 16-character local key of the device from the Tuya Cloud by itself. A key entered here has priority, so a wrong key stops the local connection and the device stays on the cloud. Never post it publicly. More: see the README, section Local connection.",
               "x-schema-form": {
                 "type": "password"
               },
@@ -263,7 +263,7 @@
             },
             {
               "key": "devices[].localKey",
-              "placeholder": "16 characters"
+              "placeholder": "16 characters, or leave empty"
             }
           ]
         }
