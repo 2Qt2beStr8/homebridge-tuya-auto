@@ -185,3 +185,27 @@ test('cleans per-device local state when a device is removed', () => {
   assert.equal(localReports.reportedSince('removed', 'switch_1', 1000), false);
   assert.equal(localReports.reportedSince('current', 'switch_1', 1000), true);
 });
+
+
+test('re-enables local switching after a healthy local report', () => {
+  const localSwitchFailures = new Map([['device', 2]]);
+  const localSwitchOff = new Set(['device']);
+  const platform = Object.create(TuyaAutoPlatform.prototype) as TuyaAutoPlatform;
+  Object.assign(platform, {
+    stopped: false,
+    localSwitchFailures,
+    localSwitchOff,
+    localReports: new ReportLog(),
+    localLatest: new Map(),
+    states: new Map(),
+    applyStatus: () => undefined,
+  });
+
+  const target = platform as unknown as {
+    applyLocal: (deviceId: string, status: Array<{ code: string; value: boolean }>) => void;
+  };
+  target.applyLocal('device', [{ code: 'switch_1', value: true }]);
+
+  assert.equal(localSwitchFailures.has('device'), false);
+  assert.equal(localSwitchOff.has('device'), false);
+});
