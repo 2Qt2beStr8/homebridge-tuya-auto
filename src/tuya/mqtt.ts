@@ -241,7 +241,9 @@ export class TuyaMqtt {
     });
     this.client = client;
     client.on('connect', () => {
+      if (this.client !== client || this.stopped) return;
       client.subscribe(topic, error => {
+        if (this.client !== client || this.stopped) return;
         if (error) {
           this.log.warn('Live updates: subscribe failed: %s', error.message);
           return;
@@ -255,6 +257,7 @@ export class TuyaMqtt {
       });
     });
     client.on('message', (_topic, payload) => {
+      if (this.client !== client || this.stopped) return;
       const update = parseMessage(payload.toString('utf8'), config.password);
       if (update) {
         this.onUpdate(update);
@@ -263,9 +266,11 @@ export class TuyaMqtt {
       }
     });
     client.on('error', error => {
+      if (this.client !== client || this.stopped) return;
       this.log.debug('Live updates: %s', error.message);
     });
     client.on('close', () => {
+      if (this.client !== client || this.stopped) return;
       this.log.debug('Live updates: connection closed.');
     });
   }
