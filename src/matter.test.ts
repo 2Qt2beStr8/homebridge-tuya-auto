@@ -109,3 +109,32 @@ void test('retries removing cached Matter accessories after unregister fails', a
 
   assert.equal(attempts, 2);
 });
+
+
+void test('retries registering a Matter outlet after registration fails', async () => {
+  let attempts = 0;
+  const matter: MatterApi = {
+    deviceTypes: { OnOffOutlet: {} },
+    registerPlatformAccessories: () => {
+      attempts += 1;
+      return attempts === 1 ? Promise.reject(new Error('temporary Matter failure')) : Promise.resolve();
+    },
+    unregisterPlatformAccessories: () => Promise.resolve(),
+    updateAccessoryState: () => Promise.resolve(),
+  };
+  const log = { info: () => undefined, warn: () => undefined, error: () => undefined, debug: () => undefined } as unknown as Log;
+  const bridge = new MatterBridge(matter, true, seed => seed);
+  const outlet = {
+    id: 'device',
+    uuids: ['device-switch'],
+    accessories: () => [{ UUID: 'device-switch' }],
+    publish: async () => undefined,
+  } as unknown as MatterOutlet;
+
+  await assert.rejects(bridge.sync([outlet], new Set(['device']), log), /temporary Matter failure/);
+  assert.equal(bridge.get('device'), undefined);
+
+  await bridge.sync([outlet], new Set(['device']), log);
+  assert.equal(attempts, 2);
+  assert.equal(bridge.get('device'), outlet);
+});
