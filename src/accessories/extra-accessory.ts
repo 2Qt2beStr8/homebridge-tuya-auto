@@ -1,6 +1,7 @@
 import type { API, Characteristic, CharacteristicValue, PlatformAccessory, Service } from 'homebridge';
 import type { AirSensor, ExtraPlan, FanSpeed, Scaled } from '../engine/extra.js';
 import { renamedLabel } from '../naming.js';
+import { pruneServices, serviceKey } from './service-prune.js';
 import type { Log, TuyaApi } from '../tuya/api.js';
 import { sendCommands } from '../tuya/devices.js';
 import type { DeviceState } from '../tuya/devices.js';
@@ -48,9 +49,9 @@ export class ExtraAccessory {
     this.online = device.online;
     this.apply(device.status);
     this.setupInformation(device);
-    this.removeStale();
     this.setupMain();
     this.setupSensors();
+    this.pruneStale();
   }
 
   update(state: DeviceState): void {
@@ -181,12 +182,32 @@ export class ExtraAccessory {
   }
 
   /** Devices that were shown as a plain switch before keep no switch service. */
-  private removeStale(): void {
-    for (const service of [...this.accessory.services]) {
-      if (service.UUID === this.Service.Switch.UUID || service.UUID === this.Service.Outlet.UUID) {
-        this.accessory.removeService(service);
-      }
+  /** Removes cached services that no longer match the current experimental device plan. */
+  private pruneStale(): void {
+    const keep = new Set<string>([serviceKey(this.Service.AccessoryInformation.UUID)]);
+    const mainService = this.plan.kind === 'fan'
+      ? this.Service.Fanv2
+      : this.plan.kind === 'thermostat'
+        ? this.Service.Thermostat
+        : this.plan.kind === 'humidifier'
+          ? this.Service.HumidifierDehumidifier
+          : this.plan.kind === 'purifier'
+            ? this.Service.AirPurifier
+            : this.plan.kind === 'garage'
+              ? this.Service.GarageDoorOpener
+              : undefined;
+    if (mainService) {
+      keep.add(serviceKey(mainService.UUID));
     }
+    for (const sensor of this.plan.sensors) {
+      const service = sensor.kind === 'pm25'
+        ? this.Service.AirQualitySensor
+        : sensor.kind === 'co2'
+          ? this.Service.CarbonDioxideSensor
+          : this.Service.CarbonMonoxideSensor;
+      keep.add(serviceKey(service.UUID, sensor.code));
+    }
+    pruneServices(this.accessory, keep);
   }
 
   private setupMain(): void {
