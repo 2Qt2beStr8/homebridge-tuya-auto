@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { classify } from './engine/classify.js';
-import { MatterOutlet } from './matter.js';
+import { MatterBridge, MatterOutlet } from './matter.js';
 import type { MatterApi } from './matter.js';
 import type { Log, TuyaApi } from './tuya/api.js';
 import type { TuyaDevice } from './tuya/types.js';
@@ -86,4 +86,55 @@ void test('an offline device can still be switched locally, but not through the 
   const cloudOnly = setup(false);
   await assert.rejects(cloudOnly.handlers.on(), /offline/);
   assert.equal(cloudOnly.posts.length, 0);
+});
+
+
+void test('retries removing cached Matter accessories after unregister fails', async () => {
+  let attempts = 0;
+  const matter: MatterApi = {
+    deviceTypes: { OnOffOutlet: {} },
+    registerPlatformAccessories: () => Promise.resolve(),
+    unregisterPlatformAccessories: () => {
+      attempts += 1;
+      return attempts === 1 ? Promise.reject(new Error('temporary Matter failure')) : Promise.resolve();
+    },
+    updateAccessoryState: () => Promise.resolve(),
+  };
+  const log = { info: () => undefined, warn: () => undefined, error: () => undefined, debug: () => undefined } as unknown as Log;
+  const bridge = new MatterBridge(matter, true, seed => seed);
+  bridge.remember('stale-accessory');
+
+  await assert.rejects(bridge.sync([], new Set(), log), /temporary Matter failure/);
+  await bridge.sync([], new Set(), log);
+
+  assert.equal(attempts, 2);
+});
+
+
+void test('retries registering a Matter outlet after registration fails', async () => {
+  let attempts = 0;
+  const matter: MatterApi = {
+    deviceTypes: { OnOffOutlet: {} },
+    registerPlatformAccessories: () => {
+      attempts += 1;
+      return attempts === 1 ? Promise.reject(new Error('temporary Matter failure')) : Promise.resolve();
+    },
+    unregisterPlatformAccessories: () => Promise.resolve(),
+    updateAccessoryState: () => Promise.resolve(),
+  };
+  const log = { info: () => undefined, warn: () => undefined, error: () => undefined, debug: () => undefined } as unknown as Log;
+  const bridge = new MatterBridge(matter, true, seed => seed);
+  const outlet = {
+    id: 'device',
+    uuids: ['device-switch'],
+    accessories: () => [{ UUID: 'device-switch' }],
+    publish: async () => undefined,
+  } as unknown as MatterOutlet;
+
+  await assert.rejects(bridge.sync([outlet], new Set(['device']), log), /temporary Matter failure/);
+  assert.equal(bridge.get('device'), undefined);
+
+  await bridge.sync([outlet], new Set(['device']), log);
+  assert.equal(attempts, 2);
+  assert.equal(bridge.get('device'), outlet);
 });
