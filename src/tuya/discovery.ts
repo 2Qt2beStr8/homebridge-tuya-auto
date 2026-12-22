@@ -99,6 +99,20 @@ export class Discovery {
   }
 
   /** Calls back once with the IP address of the device, as soon as it is heard. */
+  /** Drops remembered IPs and pending watchers for devices no longer present in Tuya. */
+  forgetMissing(currentIds: ReadonlySet<string>): void {
+    for (const id of this.seen.keys()) {
+      if (!currentIds.has(id)) {
+        this.seen.delete(id);
+      }
+    }
+    for (const id of this.watchers.keys()) {
+      if (!currentIds.has(id)) {
+        this.watchers.delete(id);
+      }
+    }
+  }
+
   watch(deviceId: string, found: (ip: string) => void): () => void {
     const ip = this.seen.get(deviceId);
     if (ip) {

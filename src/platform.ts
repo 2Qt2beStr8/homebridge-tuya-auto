@@ -765,6 +765,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         }
       }
     }
+    this.discovery?.forgetMissing(current);
   }
 
   private applyRename(update: MqttUpdate): void {
