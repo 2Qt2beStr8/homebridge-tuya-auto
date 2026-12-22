@@ -695,6 +695,21 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   /** Closes the local connection of devices that are no longer in the Tuya account. */
   private stopRemovedLinks(devices: TuyaDevice[]): void {
     const current = new Set(devices.map(device => device.id));
+    const tracked = new Set([
+      ...this.links.keys(),
+      ...this.keyRetryTimers.keys(),
+      ...this.localPending,
+      ...this.localSkipped,
+      ...this.cloudKeys.keys(),
+      ...this.keyWarned,
+      ...this.localLatest.keys(),
+      ...this.dpIds.keys(),
+      ...this.localSwitchFailures.keys(),
+      ...this.localSwitchOff,
+    ]);
+    for (const id of tracked) {
+      if (!current.has(id)) this.localReports.forget(id);
+    }
     for (const [id, link] of [...this.links]) {
       if (!current.has(id)) {
         link.stop();
@@ -734,9 +749,6 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     }
     for (const id of [...this.localSwitchOff]) {
       if (removed(id)) this.localSwitchOff.delete(id);
-    }
-    for (const id of [...this.localPending, ...this.localSkipped, ...this.cloudKeys.keys(), ...this.keyWarned]) {
-      if (removed(id)) this.localReports.forget(id);
     }
     for (const [id, unwatch] of this.discoveryWatches) {
       if (!current.has(id)) {
