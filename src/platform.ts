@@ -431,13 +431,13 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       })
       .catch((error: unknown) => {
         this.localPending.delete(device.id);
+        this.scheduleKeyRetry(device, ip, log);
         if (this.keyWarned.has(device.id)) {
           log.debug('%s: the local key could not be read from the Tuya Cloud: %s', device.name, describe(error));
           return;
         }
         this.keyWarned.add(device.id);
         this.log.warn('%s: the local key could not be read from the Tuya Cloud: %s. Retrying in one minute.', device.name, describe(error));
-        this.scheduleKeyRetry(device, ip, log);
       });
   }
 
