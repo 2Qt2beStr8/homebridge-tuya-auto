@@ -325,6 +325,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   }
 
   private applyStatus(deviceId: string, status: DeviceStatus[] | undefined, online: boolean | undefined): void {
+    if (this.stopped) return;
     const handler = this.handlers.get(deviceId);
     const outlet = this.matter.get(deviceId);
     const previous = this.states.get(deviceId);
@@ -342,6 +343,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   }
 
   private applyLocal(deviceId: string, incoming: DeviceStatus[]): void {
+    if (this.stopped) return;
     this.localReports.record(deviceId, incoming.map(item => item.code), Date.now());
     const latest = this.localLatest.get(deviceId) ?? new Map<string, DeviceStatus>();
     const changed = incoming.filter(item => latest.get(item.code)?.value !== item.value);
@@ -529,6 +531,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
 
   /** Asks Tuya for the data point numbers of the device and opens the local connection. */
   private beginLink(device: TuyaDevice, ip: string, key: string, log: Log): void {
+    if (this.stopped) return;
     const cloud = this.cloud;
     const none = new Map<string, number>();
     const lookup = cloud
@@ -539,7 +542,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       : Promise.resolve(none);
     lookup
       .then(fromTuya => {
-        if (this.links.has(device.id)) {
+        if (this.stopped || this.links.has(device.id)) {
           return;
         }
         const names = device.schema.map(entry => entry.code);
@@ -700,6 +703,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   }
 
   private reloadDevices(): void {
+    if (this.stopped) return;
     const cloud = this.cloud;
     const log = this.cloudLog;
     if (!cloud || !log || this.refreshing) {
@@ -708,7 +712,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     this.refreshing = true;
     fetchDevices(cloud, log, (name, category, id) => this.wantsModel(name, category, id))
       .then(({ devices }) => {
-        this.sync(cloud, log, devices);
+        if (!this.stopped) this.sync(cloud, log, devices);
       })
       .catch((error: unknown) => {
         log.warn('Could not read the device list: %s', describe(error));
@@ -725,6 +729,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   }
 
   private sync(cloud: TuyaApi, log: Log, devices: TuyaDevice[]): void {
+    if (this.stopped) return;
     const seen = new Set<string>();
     const added: PlatformAccessory[] = [];
     const matterBatch: MatterOutlet[] = [];
@@ -864,11 +869,13 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     this.refreshing = true;
     try {
       const states = await fetchStatuses(cloud, homeIds);
+      if (this.stopped) return;
       const added = [...states.keys()].some(id => !this.known.has(id));
       const removed = states.size > 0 && [...this.known].some(id => !states.has(id));
       if (added || removed) {
         log.debug('The device list changed. Reading the devices again.');
         const { devices } = await fetchDevices(cloud, log, (name, category, id) => this.wantsModel(name, category, id));
+        if (this.stopped) return;
         this.sync(cloud, log, devices);
       }
       for (const [id, cloudState] of states) {
