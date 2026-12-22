@@ -153,16 +153,19 @@ export class TuyaMqtt {
   private client: MqttClient | undefined;
   private renewTimer: NodeJS.Timeout | undefined;
   private stopped = false;
+  private generation = 0;
   private announced = false;
 
   constructor(
     private readonly cloud: TuyaApi,
     private readonly log: Log,
     private readonly onUpdate: (update: MqttUpdate) => void,
+    private readonly connectClient: typeof connect = connect,
   ) {}
 
   async start(): Promise<void> {
     this.stopped = false;
+    const generation = ++this.generation;
     this.closeClient();
     const res = await this.cloud.post<AccessConfig>(ACCESS_CONFIG_PATH, {
       uid: this.cloud.uid,
@@ -171,6 +174,9 @@ export class TuyaMqtt {
       topics: 'device',
       msg_encrypted_version: '2.0',
     });
+    if (this.stopped || generation !== this.generation) {
+      return;
+    }
     if (!res.success) {
       this.log.warn('Live updates unavailable (code %s: %s). Falling back to polling.', res.code, res.msg);
       this.schedule(RETRY_MS);
@@ -191,13 +197,18 @@ export class TuyaMqtt {
 
   stop(): void {
     this.stopped = true;
+    this.generation += 1;
     if (this.renewTimer) {
       clearTimeout(this.renewTimer);
+      this.renewTimer = undefined;
     }
     this.closeClient();
   }
 
   private schedule(delayMs: number): void {
+    if (this.stopped) {
+      return;
+    }
     if (this.renewTimer) {
       clearTimeout(this.renewTimer);
     }
@@ -207,7 +218,9 @@ export class TuyaMqtt {
       }
       this.start().catch((error: unknown) => {
         this.log.warn('Live updates: renewal failed: %s', error instanceof Error ? error.message : String(error));
-        this.schedule(RETRY_MS);
+        if (!this.stopped) {
+          this.schedule(RETRY_MS);
+        }
       });
     }, delayMs);
     this.renewTimer.unref();
@@ -219,7 +232,7 @@ export class TuyaMqtt {
   }
 
   private open(config: AccessConfig, url: string, topic: string): void {
-    const client = connect(url, {
+    const client = this.connectClient(url, {
       clientId: config.client_id,
       username: config.username,
       password: config.password,
