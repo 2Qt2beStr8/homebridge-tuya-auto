@@ -661,7 +661,13 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         this.dpIds.delete(id);
         this.cloudKeys.delete(id);
         this.keyWarned.delete(id);
+      }
+    }
+    for (const id of this.keyRetryTimers.keys()) {
+      if (!current.has(id)) {
         this.clearKeyRetry(id);
+        this.localPending.delete(id);
+        this.localSkipped.delete(id);
       }
     }
   }
