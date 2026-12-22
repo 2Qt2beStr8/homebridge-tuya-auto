@@ -448,6 +448,7 @@ export class LocalLink {
     private readonly options: LocalOptions,
     private readonly log: Log,
     private readonly onDps: (dps: Record<string, unknown>) => void,
+    private readonly connectClient: (options: net.NetConnectOpts) => net.Socket = net.connect,
   ) {
     this.key = Buffer.from(options.key, 'utf8');
   }
@@ -513,7 +514,7 @@ export class LocalLink {
     if (this.stopped) {
       return;
     }
-    const socket = net.connect({ host: this.options.ip, port: PORT });
+    const socket = this.connectClient({ host: this.options.ip, port: PORT });
     this.socket = socket;
     this.pending = Buffer.alloc(0);
     this.answered = false;
@@ -526,10 +527,12 @@ export class LocalLink {
     socket.setKeepAlive(true, 10_000);
     socket.setTimeout(CONNECT_TIMEOUT_MS);
     socket.on('timeout', () => {
+      if (this.socket !== socket || this.stopped) return;
       this.reason = `no connection within ${CONNECT_TIMEOUT_MS / 1000} seconds`;
       socket.destroy();
     });
     socket.on('connect', () => {
+      if (this.socket !== socket || this.stopped) return;
       socket.setTimeout(0);
       this.connectedAt = Date.now();
       if (this.version === '3.3') {
@@ -539,10 +542,12 @@ export class LocalLink {
       }
     });
     socket.on('data', (data: Buffer) => {
+      if (this.socket !== socket || this.stopped) return;
       this.receivedBytes += data.length;
       this.receive(data);
     });
     socket.on('error', (error: Error) => {
+      if (this.socket !== socket || this.stopped) return;
       this.reason = error.message;
     });
     socket.on('close', () => {
@@ -789,6 +794,9 @@ export class LocalLink {
   }
 
   private closed(socket: net.Socket): void {
+    // A previous socket can emit close after stop() followed by an immediate restart.
+    // It must not clear timers or mutate the state of the replacement connection.
+    if (this.socket !== socket) return;
     this.clearTimers();
     if (this.socket === socket) {
       this.socket = undefined;
