@@ -21,7 +21,7 @@ interface RawDevice {
 interface RawSpecEntry {
   code: string;
   type: string;
-  values: string;
+  values?: string;
 }
 
 export interface RawSpec {
@@ -85,7 +85,7 @@ function isRawSpecEntry(value: unknown): value is RawSpecEntry {
   return isRecord(value)
     && typeof value['code'] === 'string'
     && typeof value['type'] === 'string'
-    && typeof value['values'] === 'string';
+    && (value['values'] === undefined || typeof value['values'] === 'string');
 }
 
 export function buildSchema(spec: RawSpec): SchemaEntry[] {
@@ -111,7 +111,7 @@ export function buildSchema(spec: RawSpec): SchemaEntry[] {
       code: item.code,
       mode,
       type: item.type as SchemaType,
-      property: parseValues(item.values),
+      property: parseValues(item.values ?? '{}'),
     });
   }
   return [...entries.values()].sort((a, b) => a.code.localeCompare(b.code));
