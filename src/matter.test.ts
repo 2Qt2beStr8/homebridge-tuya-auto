@@ -181,3 +181,41 @@ void test('serializes overlapping Matter syncs so removals follow registrations'
   assert.equal(removals, 1);
   assert.equal(bridge.get('device'), undefined);
 });
+
+
+void test('does not start queued Matter registrations after shutdown', async () => {
+  let finishRegistration!: () => void;
+  const registration = new Promise<void>(resolve => {
+    finishRegistration = resolve;
+  });
+  let registrations = 0;
+  const matter: MatterApi = {
+    deviceTypes: { OnOffOutlet: {} },
+    registerPlatformAccessories: () => {
+      registrations += 1;
+      return registrations === 1 ? registration : Promise.resolve();
+    },
+    unregisterPlatformAccessories: () => Promise.resolve(),
+    updateAccessoryState: () => Promise.resolve(),
+  };
+  const log = { info: () => undefined, warn: () => undefined, error: () => undefined, debug: () => undefined } as unknown as Log;
+  const bridge = new MatterBridge(matter, true, seed => seed);
+  const outlet = (id: string): MatterOutlet => ({
+    id,
+    uuids: [`${id}-switch`],
+    accessories: () => [{ UUID: `${id}-switch` }],
+    publish: async () => undefined,
+  }) as unknown as MatterOutlet;
+
+  const first = bridge.sync([outlet('first')], new Set(['first', 'second']), log);
+  const second = bridge.sync([outlet('second')], new Set(['first', 'second']), log);
+  await Promise.resolve();
+  assert.equal(registrations, 1);
+
+  bridge.stop();
+  finishRegistration();
+  await first;
+  await second;
+
+  assert.equal(registrations, 1);
+});
