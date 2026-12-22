@@ -60,3 +60,14 @@ void test('hmac matches the node implementation and decrypt reverses encrypt', (
   assert.deepEqual(hmac(key, data), crypto.createHmac('sha256', key).update(data).digest());
   assert.deepEqual(decrypt(key, encrypt(key, data)), data);
 });
+
+void test('parseFrames34 resynchronizes after an impossible declared length', () => {
+  const malformed = Buffer.alloc(16);
+  malformed.writeUInt32BE(0x000055aa, 0);
+  malformed.writeUInt32BE(0xffffffff, 12);
+  const valid = frame34(9, 0x10, encrypt(key, Buffer.from('{}', 'utf8')), key);
+  const { packets } = parseFrames34(Buffer.concat([malformed, valid]), key);
+  assert.equal(packets.length, 1);
+  assert.equal(packets[0]?.seq, 9);
+  assert.equal(packets[0]?.valid, true);
+});
