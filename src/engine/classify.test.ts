@@ -221,3 +221,14 @@ test('extreme schema scales stay within finite conversion bounds', () => {
   assert.ok(Number.isFinite(pick(result, 'power')?.divisor));
   assert.ok(Number.isFinite(pick(result, 'voltage')?.divisor));
 });
+
+
+test('reversed characteristic ranges fall back to safe defaults', () => {
+  const result = classify(device('bad-light-range', 'dj', [
+    entry('switch_led', 'Boolean', 'rw'),
+    entry('bright_value', 'Integer', 'rw', { min: 1000, max: 10, scale: 0, step: 0 }),
+  ]));
+  const light = pick(result, 'light');
+  assert.equal(light?.brightness?.min, 10);
+  assert.equal(light?.brightness?.max, 1000);
+});
