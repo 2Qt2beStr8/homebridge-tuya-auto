@@ -247,7 +247,7 @@ A new turn-on starts a new run and invalidates outstanding off attempts from the
 
 **Device-specific run times:** if the device exposes a supported `Duration` property, the plugin writes the selected duration before turning it on. The selected duration is written to a supported device `Duration` property before switching it on. The Home app duration is limited to the lower of 60 minutes and the device's reported maximum; for the tested pump, the range is 1–30 minutes. The pump's other settings, such as `Interval` and `AutoRun`, are not changed.
 
-**Important behaviour in the Tuya app:** switching the device off in Tuya ends the plugin's timer. Switching it on in Tuya does not start a HomeKit timer, so it can continue running without the plugin's timed shutoff. Use the Home app to start timed runs.
+
 
 The valve replaces the device's switch service in HomeKit. Rooms and automations may need to be configured again. A water valve set to `shownAs: "switch"` remains a normal switch. If a device is renamed in the Tuya app, update its matching device entry in Homebridge; an ID-based entry continues to match after a rename. The valve feature does not create daily schedules; use Home or Tuya app automations for schedules.
 
