@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildSchema } from './devices.js';
+import { buildSchema, fetchStatuses } from './devices.js';
+import type { TuyaApi } from './api.js';
 
 test('schema merges status and functions into one entry per code', () => {
   const schema = buildSchema({
@@ -35,4 +36,26 @@ test('malformed schema collections and entries are ignored safely', () => {
     ['switch'],
   );
   assert.deepEqual(buildSchema(null as unknown as Parameters<typeof buildSchema>[0]), []);
+});
+
+
+test('status refresh falls back to the device status endpoint when the home list has no status', async () => {
+  const calls: string[] = [];
+  const api = {
+    uid: 'user',
+    get: async (path: string) => {
+      calls.push(path);
+      if (path === '/v1.0/homes/home/devices') {
+        return { success: true, result: [{ id: 'device', name: 'Device', category: 'cz', online: true, product_id: 'p', product_name: 'P', owner_id: 'o', status: [] }] };
+      }
+      if (path === '/v1.0/devices/device/status') {
+        return { success: true, result: [{ code: 'switch_1', value: true }] };
+      }
+      return { success: false, code: -1, msg: 'unexpected request' };
+    },
+  } as unknown as TuyaApi;
+
+  const states = await fetchStatuses(api, ['home']);
+  assert.deepEqual(states.get('device')?.status, [{ code: 'switch_1', value: true }]);
+  assert.ok(calls.includes('/v1.0/devices/device/status'));
 });
