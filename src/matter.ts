@@ -351,6 +351,7 @@ export class MatterBridge {
   private readonly outlets = new Map<string, MatterOutlet>();
   private cached = new Set<string>();
   private syncQueue: Promise<void> = Promise.resolve();
+  private stopped = false;
 
   constructor(
     private readonly matter: MatterApi | undefined,
@@ -368,6 +369,10 @@ export class MatterBridge {
 
   remember(uuid: string): void {
     this.cached.add(uuid);
+  }
+
+  stop(): void {
+    this.stopped = true;
   }
 
   has(deviceId: string): boolean {
@@ -396,12 +401,13 @@ export class MatterBridge {
   }
 
   sync(batch: MatterOutlet[], currentIds: Set<string>, log: Log): Promise<string[]> {
-    const result = this.syncQueue.then(() => this.syncNow(batch, currentIds, log));
+    const result = this.syncQueue.then(() => this.stopped ? [] : this.syncNow(batch, currentIds, log));
     this.syncQueue = result.then(() => undefined, () => undefined);
     return result;
   }
 
   private async syncNow(batch: MatterOutlet[], currentIds: Set<string>, log: Log): Promise<string[]> {
+    if (this.stopped) return [];
     const matter = this.matter;
     if (!matter) {
       return [];
@@ -447,6 +453,7 @@ export class MatterBridge {
       for (const uuid of wanted) {
         this.cached.add(uuid);
       }
+      if (this.stopped) return removed;
       log.info('%d outlet(s) registered with Matter.', activeBatch.length);
       for (const outlet of activeBatch) {
         await outlet.publish();
