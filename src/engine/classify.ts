@@ -127,10 +127,13 @@ function activeValuesOf(entry: SchemaEntry): (string | number | boolean)[] {
 
 function rangeOf(entry: SchemaEntry, fallbackMin: number, fallbackMax: number): Range {
   const divisor = 10 ** scaleOf(entry);
+  const rawMin = num(entry.property['min'], fallbackMin);
+  const rawMax = num(entry.property['max'], fallbackMax);
+  const validRange = rawMax > rawMin;
   return {
     code: entry.code,
-    min: num(entry.property['min'], fallbackMin) / divisor,
-    max: num(entry.property['max'], fallbackMax) / divisor,
+    min: (validRange ? rawMin : fallbackMin) / divisor,
+    max: (validRange ? rawMax : fallbackMax) / divisor,
     divisor,
   };
 }
