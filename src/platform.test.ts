@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Log, TuyaApi } from './tuya/api.js';
 import { TuyaAutoPlatform } from './platform.js';
+import type { TuyaDevice } from './tuya/types.js';
 
 test('does not apply an in-flight cloud refresh after shutdown', async () => {
   type DeviceListResponse = {
@@ -94,4 +95,46 @@ test('does not reconnect with a refreshed local key after shutdown', async () =>
 
   assert.equal(stops, 0);
   assert.equal(connections, 0);
+});
+
+
+test('does not open a local link when its data-point lookup finishes after device removal', async () => {
+  type DpResponse = { success: true; result: { properties: Array<{ code: string; dp_id: number }> } };
+  let resolve!: (value: DpResponse) => void;
+  const pending = new Promise<DpResponse>(done => {
+    resolve = done;
+  });
+  const cloud = { get: () => pending } as unknown as TuyaApi;
+  const log = {
+    info: () => undefined,
+    warn: () => undefined,
+    error: () => undefined,
+    debug: () => undefined,
+  } as unknown as Log;
+  const platform = Object.create(TuyaAutoPlatform.prototype) as TuyaAutoPlatform;
+  const links = new Map<string, unknown>();
+  Object.assign(platform, {
+    stopped: false,
+    known: new Set(['device']),
+    cloud,
+    links,
+    dpIds: new Map(),
+    localPending: new Set(['device']),
+  });
+
+  const target = platform as unknown as {
+    known: Set<string>;
+    beginLink: (device: TuyaDevice, ip: string, key: string, logger: Log) => void;
+  };
+  const device = {
+    id: 'device',
+    name: 'Device',
+    schema: [{ code: 'switch_1', mode: 'rw', type: 'Boolean', property: {} }],
+  } as unknown as TuyaDevice;
+  target.beginLink(device, '127.0.0.1', '1234567890123456', log);
+  target.known.clear();
+  resolve({ success: true, result: { properties: [{ code: 'switch_1', dp_id: 1 }] } });
+  await new Promise<void>(done => setImmediate(done));
+
+  assert.equal(links.size, 0);
 });
