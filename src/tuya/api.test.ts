@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import type { Log } from './api.js';
 import { safePath, TuyaApi } from './api.js';
 
-
 test('masks user, home and device IDs in logged paths', () => {
   assert.equal(safePath('/v1.0/users/abc123/homes'), '/v1.0/users/***/homes');
   assert.equal(safePath('/v1.0/homes/42/devices'), '/v1.0/homes/***/devices');
@@ -13,7 +12,6 @@ test('masks user, home and device IDs in logged paths', () => {
 test('masks the refresh token path', () => {
   assert.equal(safePath('/v1.0/token/secret'), '/v1.0/token/***');
 });
-
 
 function failingApi(calls: { count: number }): TuyaApi {
   const log = { info() {}, warn() {}, error() {}, debug() {} } as unknown as Log;
