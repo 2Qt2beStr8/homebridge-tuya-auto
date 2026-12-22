@@ -146,7 +146,7 @@ Many Tuya outlets report power, voltage and current to the cloud only now and th
 
 **Set up**
 
-Add `localKey` and, if you like, `localIp` to the entry of the device under Single devices. The name has to match the device name in the Tuya app.
+Add `localIp` and `localKey` to the entry of the device under Single devices. The name has to match the device name in the Tuya app. `localIp` alone is enough: the plugin then reads the key from the Tuya cloud. `localKey` alone is enough too: the plugin then finds the device in the network by itself.
 
 ```json
 {
@@ -169,7 +169,7 @@ Add `localKey` and, if you like, `localIp` to the entry of the device under Sing
 
 The log shows `local connection to <IP> established` when it works, and names the protocol if it is 3.4 or 3.5.
 
-The local key is optional. Without `localKey`, the plugin reads the key of the device from the Tuya cloud by itself and writes `local key read from the Tuya Cloud` to the log. The key is never written to the log. A key that you enter by hand has priority, also when it is wrong. In that case the local connection fails and the device stays on the cloud. A key that is too short or masked gives a warning, and the device stays on the cloud.
+The local key is optional if the entry has `localIp`. Without `localKey`, the plugin then reads the key of the device from the Tuya cloud by itself and writes `local key read from the Tuya Cloud` to the log. The key is never written to the log. Without `localIp` and without `localKey`, there is no local connection. A key that you enter by hand has priority, also when it is wrong. In that case the local connection fails and the device stays on the cloud. A key with fewer than 16 characters gives a warning, and the device stays on the cloud. If the Tuya cloud returns no usable key, the log asks you to enter the key in the settings, and the device stays on the cloud.
 
 **How it behaves**
 
@@ -192,7 +192,7 @@ Open the device list of your router and look for the device. Use the address fro
 <details>
 <summary><b>Automatic search for the IP address</b></summary>
 
-`localIp` is optional. Without it, the plugin listens on the UDP ports 6666 and 6667 for the announcements that Tuya devices send in the local network, and takes the IP address from there. The log says `found in the network at <IP>` when it works. If the device is not found within a minute, the log warns.
+`localIp` is optional when `localKey` is set. Without it, the plugin listens on the UDP ports 6666 and 6667 for the announcements that Tuya devices send in the local network, and takes the IP address from there. The log says `found in the network at <IP>` when it works. If the device is not found within a minute, the log warns.
 
 - Homebridge has to be in the same network as the device. This does not work across VLANs or from a Docker container without host networking.
 - Another program that listens on these ports on the same computer can prevent the search. The plugin shares the ports where the system allows it. If it cannot listen, the log names the port.
@@ -203,7 +203,7 @@ Open the device list of your router and look for the device. Use the address fro
 <details>
 <summary><b>How to get the local key</b></summary>
 
-You only need these steps if you want to enter the key by hand. Without it, the plugin reads the key from the Tuya cloud by itself.
+You only need these steps if you want to enter the key by hand. With `localIp` and without `localKey`, the plugin reads the key from the Tuya cloud by itself.
 
 The local key belongs to each device and has 16 characters. You get it from your Tuya cloud project. Use a browser on a computer, because the mobile view of the Tuya developer platform has no cloud tools.
 
@@ -278,8 +278,8 @@ With the setting on, the types are detected from the data points of the device. 
 | `experimentalDevices` | Optional and experimental. Show fans, thermostats and air conditioners, humidifiers and dehumidifiers, air purifiers, garage doors with a door contact and air quality sensors. Default `false` (off) |
 | `devices` | Optional. List of single devices with `name` (as in the Tuya app) and `shownThrough` (`homekit` or `matter`). Overrides `matter` for that outlet |
 | `devices[].shownAs` | Optional. `switch` or `valve`. `valve` shows a device with an on/off switch as an irrigation valve with timer. Water valves are valves without this setting |
-| `devices[].localIp` | Optional. IP address of the device in your network, for the local connection. Without it the plugin looks for the device by itself |
-| `devices[].localKey` | Optional. Local key of the device (16 characters). Without it, the plugin reads the key from the Tuya cloud. A key entered here has priority |
+| `devices[].localIp` | Optional. IP address of the device in your network, for the local connection. Without it the plugin looks for the device by itself (needs `localKey`) |
+| `devices[].localKey` | Optional. Local key of the device (16 characters). Without it and with `localIp`, the plugin reads the key from the Tuya cloud. A key entered here has priority |
 | `debug` | Show debug messages in the normal log, including detected data points and power, voltage and current of outlets |
 
 Credentials are never written to the log.
