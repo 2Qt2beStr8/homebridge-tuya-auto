@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import type net from 'node:net';
 import { test } from 'node:test';
-import { crc32, dpCodes, dpsOf, encrypt, frame, localKeyValid, overlayStatus, parseFrames, readPayload, toStatus } from './local.js';
+import { crc32, dpCodes, dpsOf, encrypt, frame, LocalLink, localKeyValid, overlayStatus, parseFrames, readPayload, toStatus, versionHeader } from './local.js';
 
 const key = Buffer.from('107849d94b35efcd', 'utf8');
 
@@ -69,9 +71,6 @@ test('a local key needs 16 characters', () => {
   assert.equal(localKeyValid('short'), false);
 });
 
-import { EventEmitter } from 'node:events';
-import type net from 'node:net';
-import { LocalLink, versionHeader } from './local.js';
 
 class FakeSocket extends EventEmitter {
   destroyed = false;
