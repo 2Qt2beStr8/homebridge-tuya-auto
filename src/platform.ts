@@ -563,7 +563,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
 
   /** Asks Tuya for the data point numbers of the device and opens the local connection. */
   private beginLink(device: TuyaDevice, ip: string, key: string, log: Log): void {
-    if (this.stopped) return;
+    if (this.stopped || !this.known.has(device.id)) return;
     const cloud = this.cloud;
     const none = new Map<string, number>();
     const lookup = cloud
@@ -574,7 +574,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       : Promise.resolve(none);
     lookup
       .then(fromTuya => {
-        if (this.stopped || this.links.has(device.id)) {
+        if (this.stopped || !this.known.has(device.id) || this.links.has(device.id)) {
           return;
         }
         const names = device.schema.map(entry => entry.code);
