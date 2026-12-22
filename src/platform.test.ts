@@ -209,3 +209,72 @@ test('re-enables local switching after a healthy local report', () => {
   assert.equal(localSwitchFailures.has('device'), false);
   assert.equal(localSwitchOff.has('device'), false);
 });
+
+
+test('merges partial MQTT status reports without dropping other data points', async () => {
+  const updates: Array<{ online: boolean; status: Array<{ code: string; value: unknown }> }> = [];
+  const matterUpdates: Array<{ online: boolean; status: Array<{ code: string; value: unknown }> }> = [];
+  const previous = {
+    online: true,
+    status: [
+      { code: 'switch_1', value: true },
+      { code: 'cur_power', value: 125 },
+      { code: 'cur_voltage', value: 2300 },
+    ],
+  };
+  const platform = Object.create(TuyaAutoPlatform.prototype) as TuyaAutoPlatform;
+  Object.assign(platform, {
+    stopped: false,
+    states: new Map([['device', previous]]),
+    handlers: new Map([['device', { update: (state: typeof previous) => { updates.push(state); } }]]),
+    matter: { get: () => ({ update: async (state: typeof previous) => { matterUpdates.push(state); } }) },
+    links: new Map(),
+    localLatest: new Map(),
+  });
+
+  const target = platform as unknown as {
+    applyStatus: (id: string, status: Array<{ code: string; value: unknown }>, online: boolean | undefined) => void;
+    states: Map<string, typeof previous>;
+  };
+  target.applyStatus('device', [{ code: 'cur_power', value: 0 }], undefined);
+  await new Promise<void>(resolve => setImmediate(resolve));
+
+  const current = target.states.get('device');
+  assert.deepEqual(current?.status, [
+    { code: 'switch_1', value: true },
+    { code: 'cur_power', value: 0 },
+    { code: 'cur_voltage', value: 2300 },
+  ]);
+  assert.equal(current?.online, true);
+  assert.equal(updates.length, 1);
+  assert.equal(matterUpdates.length, 1);
+  assert.deepEqual(updates[0], current);
+  assert.deepEqual(matterUpdates[0], current);
+});
+
+test('applies device online state from MQTT without discarding its last readings', () => {
+  const previous = {
+    online: true,
+    status: [{ code: 'temp_current', value: 21.5 }, { code: 'humidity_value', value: 48 }],
+  };
+  const platform = Object.create(TuyaAutoPlatform.prototype) as TuyaAutoPlatform;
+  Object.assign(platform, {
+    stopped: false,
+    states: new Map([['sensor', previous]]),
+    handlers: new Map([['sensor', { update: () => undefined }]]),
+    matter: { get: () => undefined },
+    links: new Map(),
+    localLatest: new Map(),
+  });
+
+  const target = platform as unknown as {
+    applyStatus: (id: string, status: undefined, online: boolean) => void;
+    states: Map<string, typeof previous>;
+  };
+  target.applyStatus('sensor', undefined, false);
+
+  assert.deepEqual(target.states.get('sensor'), {
+    online: false,
+    status: previous.status,
+  });
+});
