@@ -30,6 +30,11 @@ export function clampDuration(value: number): number {
   return Math.min(VALVE_MAX_SECONDS, Math.max(1, Math.round(value)));
 }
 
+/** A stored duration that is longer than the device can run is cut to the longest run time. */
+export function limitStoredDuration(stored: number, longest: number): number {
+  return stored > longest ? longest : stored;
+}
+
 export function remainingSeconds(endsAt: number | undefined, now: number): number {
   if (endsAt === undefined) {
     return 0;

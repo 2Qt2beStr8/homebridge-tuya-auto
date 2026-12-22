@@ -1,5 +1,6 @@
 import type { Log, TuyaApi } from './api.js';
 import type { DeviceStatus, SchemaEntry, SchemaMode, SchemaType, TuyaDevice } from './types.js';
+import { shouldReadModel } from './model-cache.js';
 
 interface RawHome {
   home_id: number | string;
@@ -237,6 +238,8 @@ export function countdownFromModel(result: unknown): SchemaEntry | undefined {
 
 /** Countdown entries found in the thing model, kept for the next reading of the device list. A device without one is stored as undefined. */
 const modelCountdowns = new Map<string, SchemaEntry | undefined>();
+/** Devices whose thing model could not be read, with the time of the failed read. */
+const modelFailedAt = new Map<string, number>();
 
 /** True for a device whose schema is very short and has no countdown, for example a pump with a timer. */
 function lacksCountdown(schema: SchemaEntry[]): boolean {
@@ -244,7 +247,7 @@ function lacksCountdown(schema: SchemaEntry[]): boolean {
 }
 
 /** Shows which data points Tuya reports for the device in the debug log and returns the countdown of the thing model, if there is one. */
-async function readModelCountdown(api: TuyaApi, log: Log, name: string, deviceId: string): Promise<SchemaEntry | undefined> {
+async function readModelCountdown(api: TuyaApi, log: Log, name: string, deviceId: string): Promise<{ done: boolean; countdown: SchemaEntry | undefined }> {
   const id = encodeURIComponent(deviceId);
   const shadow = await api.get<unknown>(`/v2.0/cloud/thing/${id}/shadow/properties`);
   const reported = shadow.success ? describeShadow(shadow.result) : [];
@@ -258,7 +261,7 @@ async function readModelCountdown(api: TuyaApi, log: Log, name: string, deviceId
   } else {
     log.debug('%s: the thing model has no countdown that can be written', name);
   }
-  return found;
+  return { done: model.success, countdown: found };
 }
 
 async function listHomeIds(api: TuyaApi): Promise<string[]> {
@@ -282,7 +285,11 @@ async function fetchStatusOf(api: TuyaApi, deviceId: string): Promise<DeviceStat
   return res.success ? res.result : [];
 }
 
-export async function fetchDevices(api: TuyaApi, log: Log): Promise<DeviceList> {
+/**
+ * Reads the devices of all homes with their schema and status.
+ * `wantsModel` says if the thing model of a device with a very short schema is read too (a pump with a timer). Without it, every such device is read.
+ */
+export async function fetchDevices(api: TuyaApi, log: Log, wantsModel?: (name: string, category: string) => boolean): Promise<DeviceList> {
   const homeIds = await listHomeIds(api);
   const devices: TuyaDevice[] = [];
   for (const homeId of homeIds) {
@@ -294,13 +301,18 @@ export async function fetchDevices(api: TuyaApi, log: Log): Promise<DeviceList> 
       }
       const status = raw.status && raw.status.length > 0 ? raw.status : await fetchStatusOf(api, raw.id);
       let schema = spec.success ? buildSchema(spec.result) : [];
-      if (lacksCountdown(schema)) {
-        if (!modelCountdowns.has(raw.id)) {
-          const found = await readModelCountdown(api, log, raw.name, raw.id).catch((error: unknown) => {
+      if (lacksCountdown(schema) && (wantsModel?.(raw.name, raw.category) ?? true)) {
+        if (shouldReadModel(modelCountdowns.has(raw.id), modelFailedAt.get(raw.id), Date.now())) {
+          const read = await readModelCountdown(api, log, raw.name, raw.id).catch((error: unknown) => {
             log.debug('%s: the thing model could not be read: %s', raw.name, error instanceof Error ? error.message : String(error));
-            return undefined;
+            return { done: false, countdown: undefined };
           });
-          modelCountdowns.set(raw.id, found);
+          if (read.done) {
+            modelCountdowns.set(raw.id, read.countdown);
+            modelFailedAt.delete(raw.id);
+          } else {
+            modelFailedAt.set(raw.id, Date.now());
+          }
         }
         const countdown = modelCountdowns.get(raw.id);
         if (countdown) {

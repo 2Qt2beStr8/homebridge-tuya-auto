@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.3.2
+
+- Local key from the Tuya Cloud: if the key cannot be read (for example because of a network problem), the log says so once per device and does not repeat the message every two minutes. The plugin tries again at the next reading of the device list.
+- Local key from the Tuya Cloud: if the connection keeps failing, the plugin reads the key again from the Tuya Cloud (at most every ten minutes). If the device has a new key, for example after it was added to the app again, the local connection is built again without a restart of Homebridge. A key that you enter by hand is not replaced.
+- Irrigation valve with a run time `Duration`: if reading the thing model of the device fails (for example because of a short problem with the Tuya Cloud), the plugin no longer remembers "no run time" until the next restart. It tries again after ten minutes.
+- The thing model is read only for devices that are shown as a valve. Before, every device with one or two schema entries and no countdown was read at the start, also a plain outlet.
+- Irrigation valve: a stored duration that is longer than the device can run (for example 60 minutes for a pump with a longest run time of 30 minutes) is cut to the longest run time when the plugin starts.
+- Settings page (changed in 1.2.1-beta.1 and 1.3.0): a new entry under Single devices no longer has Matter selected. Leave Shown through empty to follow the setting All outlets over Matter. The sections are sorted into Matter for outlets, Single devices, Experimental and Advanced (the plugin name and debug logging). The IP address has to look like an IPv4 address, and the local key needs 16 characters. Both may stay empty.
+- Covered by new tests.
+
 ## 1.3.1
 
 - Local key from the Tuya Cloud: a key with a `*` inside is now accepted. Before, every key with a `*` was treated as masked and rejected, and the log asked you to enter the key by hand. Now only a key that ends with `****` counts as masked.

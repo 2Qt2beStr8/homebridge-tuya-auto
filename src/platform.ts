@@ -24,11 +24,11 @@ import type { DeviceState } from './tuya/devices.js';
 import { Discovery } from './tuya/discovery.js';
 import { LocalLink, dpCodes, localKeyValid, measureIds, overlayStatus, resolveDpIds, toStatus } from './tuya/local.js';
 import type { LocalSetting } from './tuya/local.js';
-import { fetchLocalKey } from './tuya/local-key.js';
+import { fetchLocalKey, shouldRecheckKey } from './tuya/local-key.js';
 import { TuyaMqtt } from './tuya/mqtt.js';
 import type { MqttUpdate } from './tuya/mqtt.js';
 import type { DeviceStatus, TuyaDevice } from './tuya/types.js';
-import { VALVE_DEFAULT_SECONDS, VALVE_MAX_SECONDS, VALVE_MIN_SECONDS, clampDuration, countdownFor, countdownValue, wantsValve, withoutPresetRunTime } from './valve.js';
+import { VALVE_DEFAULT_SECONDS, VALVE_MAX_SECONDS, VALVE_MIN_SECONDS, clampDuration, countdownFor, countdownValue, limitStoredDuration, wantsValve, withoutPresetRunTime } from './valve.js';
 
 const DEFAULT_ENDPOINT = 'https://openapi.tuyaeu.com';
 const REFRESH_INTERVAL_MS = 120_000;
@@ -70,6 +70,10 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private readonly localLatest = new Map<string, Map<string, DeviceStatus>>();
   private readonly localSkipped = new Set<string>();
   private readonly localPending = new Set<string>();
+  /** Keys that the plugin read from the Tuya Cloud, with the IP address and the time of the last check. */
+  private readonly cloudKeys = new Map<string, { ip: string; key: string; checkedAt: number }>();
+  /** Devices for which the failed reading of the key was already reported. */
+  private readonly keyWarned = new Set<string>();
   private readonly localSwitchFailures = new Map<string, number>();
   private readonly localSwitchOff = new Set<string>();
   private readonly dpIds = new Map<string, Map<string, number>>();
@@ -216,7 +220,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     }
     this.log.info('Logged in to Tuya Cloud.');
 
-    const { devices, homeIds } = await fetchDevices(cloud, log);
+    const { devices, homeIds } = await fetchDevices(cloud, log, (name, category) => this.wantsModel(name, category));
     this.log.info('Found %d device(s). %d cached accessories.', devices.length, this.cached.size);
     this.checkDeviceSettings(devices);
     this.sync(cloud, log, devices);
@@ -282,7 +286,11 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
 
   private startLocal(devices: TuyaDevice[], log: Log): void {
     for (const device of devices) {
-      if (this.links.has(device.id) || this.localPending.has(device.id) || this.localSkipped.has(device.id)) {
+      if (this.links.has(device.id)) {
+        this.recheckKey(device, log);
+        continue;
+      }
+      if (this.localPending.has(device.id) || this.localSkipped.has(device.id)) {
         continue;
       }
       const wanted = normalizeName(device.name);
@@ -327,11 +335,45 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
           return;
         }
         this.log.info('%s: local key read from the Tuya Cloud.', device.name);
+        this.keyWarned.delete(device.id);
+        this.cloudKeys.set(device.id, { ip, key, checkedAt: Date.now() });
         this.beginLink(device, ip, key, log);
       })
       .catch((error: unknown) => {
         this.localPending.delete(device.id);
-        this.log.warn('%s: the local key could not be read from the Tuya Cloud: %s', device.name, describe(error));
+        if (this.keyWarned.has(device.id)) {
+          log.debug('%s: the local key could not be read from the Tuya Cloud: %s', device.name, describe(error));
+          return;
+        }
+        this.keyWarned.add(device.id);
+        this.log.warn('%s: the local key could not be read from the Tuya Cloud: %s. The plugin tries again later and does not repeat this message.', device.name, describe(error));
+      });
+  }
+
+  /** A connection with a key from the Tuya Cloud keeps failing: the device may have a new key. Read it again and rebuild the connection if it changed. */
+  private recheckKey(device: TuyaDevice, log: Log): void {
+    const known = this.cloudKeys.get(device.id);
+    const link = this.links.get(device.id);
+    const cloud = this.cloud;
+    if (!known || !link || !cloud || !shouldRecheckKey(link.failedAttempts, link.connected, known.checkedAt, Date.now())) {
+      return;
+    }
+    known.checkedAt = Date.now();
+    fetchLocalKey(cloud, device.id)
+      .then(key => {
+        if (key === undefined || key === known.key || this.links.get(device.id) !== link) {
+          return;
+        }
+        this.log.info('%s: the Tuya Cloud has a new local key. The local connection is built again.', device.name);
+        link.stop();
+        this.links.delete(device.id);
+        this.localLatest.delete(device.id);
+        this.localPending.add(device.id);
+        this.cloudKeys.set(device.id, { ip: known.ip, key, checkedAt: Date.now() });
+        this.beginLink(device, known.ip, key, log);
+      })
+      .catch((error: unknown) => {
+        log.debug('%s: the local key could not be checked again: %s', device.name, describe(error));
       });
   }
 
@@ -468,8 +510,18 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       const deviceMax = countdown ? countdown.max * countdown.unitSeconds : VALVE_MAX_SECONDS;
       const maxValue = Math.max(VALVE_MIN_SECONDS, Math.min(VALVE_MAX_SECONDS, deviceMax));
       service.getCharacteristic(this.Characteristic.SetDuration).setProps({ minValue: VALVE_MIN_SECONDS, maxValue, minStep: VALVE_MIN_SECONDS });
+      const stored: unknown = accessory.context[`valveDuration:${service.subtype}`];
+      if (typeof stored === 'number' && limitStoredDuration(stored, maxValue) !== stored) {
+        accessory.context[`valveDuration:${service.subtype}`] = maxValue;
+        log.debug('%s: the stored duration of %d seconds is cut to %d seconds.', device.name, stored, maxValue);
+      }
       log.debug('%s: the duration in the Home app is %d to %d seconds.', device.name, VALVE_MIN_SECONDS, maxValue);
     }
+  }
+
+  /** Only a device that is shown as a valve needs its thing model, to find the run time of a pump. */
+  private wantsModel(name: string, category: string): boolean {
+    return wantsValve(findSetting(this.config.devices, name)?.shownAs, category);
   }
 
   /** Closes the local connection of devices that are no longer in the Tuya account. */
@@ -481,6 +533,8 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         this.links.delete(id);
         this.localLatest.delete(id);
         this.dpIds.delete(id);
+        this.cloudKeys.delete(id);
+        this.keyWarned.delete(id);
       }
     }
   }
@@ -512,7 +566,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       return;
     }
     this.refreshing = true;
-    fetchDevices(cloud, log)
+    fetchDevices(cloud, log, (name, category) => this.wantsModel(name, category))
       .then(({ devices }) => {
         this.sync(cloud, log, devices);
       })
@@ -674,7 +728,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       const removed = states.size > 0 && [...this.known].some(id => !states.has(id));
       if (added || removed) {
         log.debug('The device list changed. Reading the devices again.');
-        const { devices } = await fetchDevices(cloud, log);
+        const { devices } = await fetchDevices(cloud, log, (name, category) => this.wantsModel(name, category));
         this.sync(cloud, log, devices);
       }
       for (const [id, cloudState] of states) {

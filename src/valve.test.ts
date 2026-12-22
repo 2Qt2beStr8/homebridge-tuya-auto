@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { SchemaEntry } from './tuya/types.js';
-import { clampDuration, countdownFor, countdownValue, remainingSeconds, wantsValve } from './valve.js';
+import { clampDuration, countdownFor, countdownValue, limitStoredDuration, remainingSeconds, wantsValve } from './valve.js';
 
 function entry(code: string, type: string, mode: string, property: Record<string, unknown>): SchemaEntry {
   return { code, type, mode, property } as unknown as SchemaEntry;
@@ -80,4 +80,10 @@ void test('countdownValue converts seconds and refuses what the device cannot co
   assert.equal(countdownValue({ code: 'countdown_1', unitSeconds: 1, max: 3600 }, 600), 600);
   assert.equal(countdownValue({ code: 'countdown_1', unitSeconds: 60, max: 1440 }, 601), 11);
   assert.equal(countdownValue({ code: 'countdown_1', unitSeconds: 1, max: 300 }, 600), undefined);
+});
+
+void test('a stored duration above the longest run time is cut', () => {
+  assert.equal(limitStoredDuration(3600, 1800), 1800);
+  assert.equal(limitStoredDuration(1800, 1800), 1800);
+  assert.equal(limitStoredDuration(600, 1800), 600);
 });
