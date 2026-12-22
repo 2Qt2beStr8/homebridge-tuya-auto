@@ -15,6 +15,7 @@ import { classify, summarize } from './engine/classify.js';
 import type { DeviceKind } from './engine/classify.js';
 import { classifyExtra } from './engine/extra.js';
 import { planLocal } from './local-plan.js';
+import { ReportLog } from './local-report.js';
 import { MatterBridge } from './matter.js';
 import type { MatterApi, MatterOutlet } from './matter.js';
 import { RetryPlan, errorKind, formatWait, loginFailureKind } from './retry.js';
@@ -73,6 +74,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private readonly carriedOver = new Set<string>();
   private readonly links = new Map<string, LocalLink>();
   private readonly localLatest = new Map<string, Map<string, DeviceStatus>>();
+  private readonly localReports = new ReportLog();
   private readonly localSkipped = new Set<string>();
   private readonly localPending = new Set<string>();
   /** Keys that the plugin read from the Tuya Cloud, with the IP address and the time of the last check. */
@@ -333,6 +335,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   }
 
   private applyLocal(deviceId: string, incoming: DeviceStatus[]): void {
+    this.localReports.record(deviceId, incoming.map(item => item.code), Date.now());
     const latest = this.localLatest.get(deviceId) ?? new Map<string, DeviceStatus>();
     const changed = incoming.filter(item => latest.get(item.code)?.value !== item.value);
     if (changed.length === 0) {
@@ -525,7 +528,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     while (Date.now() < deadline) {
       const link = this.links.get(deviceId);
       const seen = this.localLatest.get(deviceId)?.get(code)?.value;
-      if (link && link.dataAt > since && seen === value) {
+      if (link && this.localReports.reportedSince(deviceId, code, since) && seen === value) {
         return true;
       }
       await sleep(LOCAL_CONFIRM_STEP_MS);
