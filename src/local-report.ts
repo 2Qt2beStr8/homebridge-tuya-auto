@@ -14,6 +14,11 @@ export class ReportLog {
     }
   }
 
+  /** Removes all report history for a device that has left the account. */
+  forget(deviceId: string): void {
+    this.times.delete(deviceId);
+  }
+
   /** True if the device reported exactly this data point after the given time. A report of other data points does not count. */
   reportedSince(deviceId: string, code: string, since: number): boolean {
     const at = this.times.get(deviceId)?.get(code);
