@@ -76,3 +76,36 @@ test('device status responses ignore malformed and non-finite entries', async ()
   const status = await fetchDeviceStatus(api, 'device');
   assert.deepEqual(status, [{ code: 'switch_1', value: true }]);
 });
+
+
+test('throttles missing-status fallbacks and preserves the latest known state', async () => {
+  let statusReads = 0;
+  const api = {
+    get: async (path: string) => {
+      if (path === '/v1.0/homes/home/devices') {
+        return { success: true, result: [{ id: 'device', name: 'Device', category: 'cz', online: true, product_id: 'p', product_name: 'P', owner_id: 'o', status: [] }] };
+      }
+      if (path === '/v1.0/devices/device/status') {
+        statusReads += 1;
+        return { success: true, result: [{ code: 'switch_1', value: statusReads === 1 }] };
+      }
+      return { success: false, code: -1, msg: 'unexpected request' };
+    },
+  } as unknown as TuyaApi;
+
+  const first = await fetchStatuses(api, ['home'], undefined, 1_000);
+  assert.equal(first.get('device')?.status[0]?.value, true);
+  assert.equal(statusReads, 1);
+
+  const latest = new Map([['device', {
+    online: true,
+    status: [{ code: 'switch_1', value: false }],
+  }]]);
+  const throttled = await fetchStatuses(api, ['home'], latest, 121_000);
+  assert.equal(statusReads, 1);
+  assert.equal(throttled.get('device')?.status[0]?.value, false);
+
+  const refreshed = await fetchStatuses(api, ['home'], latest, 601_000);
+  assert.equal(statusReads, 2);
+  assert.equal(refreshed.get('device')?.status[0]?.value, false);
+});
