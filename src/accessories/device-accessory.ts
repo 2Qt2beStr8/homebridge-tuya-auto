@@ -3,6 +3,7 @@ import { coalesce } from '../coalesce.js';
 import { convert, isAlarm } from '../engine/classify.js';
 import type { Capability, Classification, LightColor, Range } from '../engine/classify.js';
 import { renamedLabel } from '../naming.js';
+import { pruneServices, serviceKey } from './service-prune.js';
 import { isRepeatedCommand } from '../repeat.js';
 import type { LastCommand } from '../repeat.js';
 import type { Log, TuyaApi } from '../tuya/api.js';
@@ -100,6 +101,7 @@ export class DeviceAccessory {
     this.setupTemperature();
     this.setupHumidity();
     this.setupBattery();
+    this.pruneStaleServices();
     this.logMeasurements();
   }
 
@@ -310,6 +312,32 @@ export class DeviceAccessory {
       this.log.info('%s: set %s to %s (%s)', this.name, code, String(value), source);
     }
     return local ? 'local' : 'cloud';
+  }
+
+  /** Removes services left behind when the Tuya schema changes the device classification. */
+  private pruneStaleServices(): void {
+    const keep = new Set<string>([serviceKey(this.Service.AccessoryInformation.UUID)]);
+    const outlet = this.classification.kind === 'outlet';
+    for (const toggle of this.classification.capabilities.filter((c): c is Of<'switch'> => c.kind === 'switch')) {
+      const service = this.valve && !outlet ? this.Service.Valve : outlet ? this.Service.Outlet : this.Service.Switch;
+      keep.add(serviceKey(service.UUID, toggle.code));
+    }
+    if (this.find('light')) keep.add(serviceKey(this.Service.Lightbulb.UUID));
+    if (this.find('cover')) keep.add(serviceKey(this.Service.WindowCovering.UUID));
+    if (this.find('temperature')) keep.add(serviceKey(this.Service.TemperatureSensor.UUID));
+    if (this.find('humidity')) keep.add(serviceKey(this.Service.HumiditySensor.UUID));
+    if (this.find('battery-level') || this.find('battery-state')) keep.add(serviceKey(this.Service.Battery.UUID));
+    for (const alarm of this.classification.capabilities.filter(isAlarm)) {
+      const service = alarm.kind === 'contact'
+        ? this.Service.ContactSensor
+        : alarm.kind === 'motion'
+          ? this.Service.MotionSensor
+          : alarm.kind === 'leak'
+            ? this.Service.LeakSensor
+            : this.Service.SmokeSensor;
+      keep.add(serviceKey(service.UUID));
+    }
+    pruneServices(this.accessory, keep);
   }
 
   private setupInformation(device: TuyaDevice): void {
