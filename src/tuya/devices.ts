@@ -2,11 +2,6 @@ import type { Log, TuyaApi } from './api.js';
 import type { DeviceStatus, SchemaEntry, SchemaMode, SchemaType, TuyaDevice } from './types.js';
 import { shouldReadModel } from './model-cache.js';
 
-interface RawHome {
-  home_id: number | string;
-  name?: string;
-}
-
 interface RawDevice {
   id: string;
   name: string;
