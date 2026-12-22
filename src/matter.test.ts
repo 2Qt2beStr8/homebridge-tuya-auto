@@ -138,3 +138,46 @@ void test('retries registering a Matter outlet after registration fails', async 
   assert.equal(attempts, 2);
   assert.equal(bridge.get('device'), outlet);
 });
+
+
+void test('serializes overlapping Matter syncs so removals follow registrations', async () => {
+  let finishRegistration!: () => void;
+  const registration = new Promise<void>(resolve => {
+    finishRegistration = resolve;
+  });
+  let registrations = 0;
+  let removals = 0;
+  const matter: MatterApi = {
+    deviceTypes: { OnOffOutlet: {} },
+    registerPlatformAccessories: () => {
+      registrations += 1;
+      return registration;
+    },
+    unregisterPlatformAccessories: () => {
+      removals += 1;
+      return Promise.resolve();
+    },
+    updateAccessoryState: () => Promise.resolve(),
+  };
+  const log = { info: () => undefined, warn: () => undefined, error: () => undefined, debug: () => undefined } as unknown as Log;
+  const bridge = new MatterBridge(matter, true, seed => seed);
+  const outlet = {
+    id: 'device',
+    uuids: ['device-switch'],
+    accessories: () => [{ UUID: 'device-switch' }],
+    publish: async () => undefined,
+  } as unknown as MatterOutlet;
+
+  const registering = bridge.sync([outlet], new Set(['device']), log);
+  const removing = bridge.sync([], new Set(), log);
+  await Promise.resolve();
+  assert.equal(registrations, 1);
+  assert.equal(removals, 0);
+
+  finishRegistration();
+  await registering;
+  await removing;
+
+  assert.equal(removals, 1);
+  assert.equal(bridge.get('device'), undefined);
+});
