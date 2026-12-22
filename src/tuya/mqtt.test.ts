@@ -166,3 +166,22 @@ void test('ignores a queued MQTT message emitted while an old client is ending',
   assert.equal(updates.length, 0);
   mqtt.stop();
 });
+
+
+test('retries later when Tuya returns an incomplete MQTT access configuration', async () => {
+  const cloud = {
+    uid: 'user',
+    post: async () => ({ success: true, result: { source_topic: { device: 'topic' } } }),
+  } as unknown as TuyaApi;
+  let connections = 0;
+  const connectClient = (() => {
+    connections += 1;
+    return new EventEmitter() as unknown as MqttClient;
+  }) as unknown as typeof connect;
+  const log = { info: () => undefined, warn: () => undefined, error: () => undefined, debug: () => undefined } as unknown as Log;
+  const mqtt = new TuyaMqtt(cloud, log, () => {}, connectClient);
+
+  await assert.doesNotReject(mqtt.start());
+  assert.equal(connections, 0);
+  mqtt.stop();
+});

@@ -32,6 +32,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function isAccessConfig(value: unknown): value is AccessConfig {
+  if (!isRecord(value) || typeof value['url'] !== 'string'
+    || typeof value['client_id'] !== 'string'
+    || typeof value['username'] !== 'string'
+    || typeof value['password'] !== 'string'
+    || !isRecord(value['source_topic'])) {
+    return false;
+  }
+  return typeof value['source_topic']['device'] === 'string';
+}
+
 function decryptGcm(raw: Buffer, key: Buffer, t: number): string | undefined {
   if (raw.length < 4 + GCM_TAG_LENGTH) {
     return undefined;
@@ -182,7 +193,12 @@ export class TuyaMqtt {
       this.schedule(RETRY_MS);
       return;
     }
-    const config = res.result;
+    const config: unknown = res.result;
+    if (!isAccessConfig(config)) {
+      this.log.warn('Live updates unavailable: incomplete MQTT configuration from Tuya.');
+      this.schedule(RETRY_MS);
+      return;
+    }
     const topic = config.source_topic?.device;
     const url = config.url.replace(/^ssl:/, 'mqtts:');
     if (!topic || !url.startsWith('mqtts://')) {
