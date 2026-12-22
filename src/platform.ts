@@ -137,6 +137,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       }
       this.keyRetryTimers.clear();
       this.mqtt?.stop();
+      this.matter.stop();
       for (const timer of this.discoveryHints.values()) {
         clearTimeout(timer);
       }
