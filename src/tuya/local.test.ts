@@ -136,3 +136,14 @@ test('a frame with a damaged end marker is invalid', () => {
   damaged[damaged.length - 1] = (damaged[damaged.length - 1] ?? 0) ^ 0xff;
   assert.equal(parseFrames(damaged).packets[0]?.valid, false);
 });
+
+test('resynchronizes after a frame declares an impossible length', () => {
+  const malformed = Buffer.alloc(16);
+  malformed.writeUInt32BE(0x000055aa, 0);
+  malformed.writeUInt32BE(0xffffffff, 12);
+  const valid = frame(9, 10, Buffer.from('ok'));
+  const { packets } = parseFrames(Buffer.concat([malformed, valid]));
+  assert.equal(packets.length, 1);
+  assert.equal(packets[0]?.seq, 9);
+  assert.equal(packets[0]?.valid, true);
+});
