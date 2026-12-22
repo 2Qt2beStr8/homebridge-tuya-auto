@@ -73,3 +73,16 @@ test('detects an air quality sensor', () => {
 test('leaves a plain switch alone', () => {
   assert.equal(classifyExtra(device('kg', [entry('switch', 'Boolean', 'rw')])), undefined);
 });
+
+
+test('extreme extra-device scales stay finite and non-zero', () => {
+  const plan = classifyExtra(device('fs', [
+    entry('switch', 'Boolean', 'rw'),
+    entry('fan_speed_percent', 'Integer', 'rw', { min: 1, max: 100, scale: -1000 }),
+    entry('pm25_value', 'Integer', 'ro', { scale: 1000 }),
+  ]));
+  assert.equal(plan?.kind, 'fan');
+  assert.equal(plan?.speed?.percent?.divisor, 1e-6);
+  assert.equal(plan?.sensors[0]?.divisor, 1e6);
+  assert.ok(Number.isFinite(plan?.speed?.percent?.step));
+});
