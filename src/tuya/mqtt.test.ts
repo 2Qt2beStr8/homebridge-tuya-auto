@@ -185,3 +185,15 @@ test('retries later when Tuya returns an incomplete MQTT access configuration', 
   assert.equal(connections, 0);
   mqtt.stop();
 });
+
+
+test('ignores invalid timestamp AAD values without throwing', () => {
+  assert.equal(decryptPayload(encrypt('hello'), PASSWORD, Number.NaN), 'hello');
+  assert.equal(decryptPayload(encrypt('hello'), PASSWORD, Number.POSITIVE_INFINITY), 'hello');
+});
+
+test('parses a message with an out-of-range timestamp without throwing', () => {
+  const inner = JSON.stringify({ devId: 'dev1', status: [{ code: 'switch_1', value: true }] });
+  const raw = `{"protocol":4,"t":1e309,"data":"${encrypt(inner)}"}`;
+  assert.deepEqual(parseMessage(raw, PASSWORD), { deviceId: 'dev1', status: [{ code: 'switch_1', value: true }] });
+});
