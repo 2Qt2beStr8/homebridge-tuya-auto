@@ -444,6 +444,7 @@ export class MatterBridge {
     for (const uuid of gone) {
       this.cached.delete(uuid);
     }
+    if (this.stopped) return removed;
 
     if (activeBatch.length > 0) {
       await matter.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, activeBatch.flatMap(outlet => outlet.accessories()));
