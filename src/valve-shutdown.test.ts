@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { VALVE_RETRY_SLOW_MS, clearShutdown, markOffPending, offRetryDelay, readShutdown, replaceShutdown, restartProtectionMessage, resumeAction, runTimeFailureMessage, saveOffPending, tryPersist } from './valve-shutdown.js';
+import { RunCounter, VALVE_RETRY_SLOW_MS, clearShutdown, markOffPending, offRetryDelay, readShutdown, replaceShutdown, restartProtectionMessage, resumeAction, runTimeFailureMessage, saveOffPending, tryPersist } from './valve-shutdown.js';
 import type { ResumeAction } from './valve-shutdown.js';
 
 const NOW = 10_000;
@@ -135,6 +135,40 @@ void test('saveOffPending marks the order, and reports a failed save without los
   assert.equal(bad.ok, false);
   assert.equal(bad.error, 'disk full');
   assert.deepEqual(readShutdown(context, 'switch'), { endsAt: 5000, offPending: true });
+});
+
+void test('saveOffPending never removes the stored end time, also if the save fails', () => {
+  const context: Record<string, unknown> = { 'valveEnd:switch': 5000 };
+  saveOffPending(context, 'switch', 6000, () => {
+    throw new Error('disk full');
+  });
+  assert.equal(context['valveEnd:switch'], 5000);
+});
+
+void test('RunCounter counts the runs of every switch on its own', () => {
+  const runs = new RunCounter();
+  assert.equal(runs.current('switch_1'), 0);
+  assert.equal(runs.next('switch_1'), 1);
+  assert.equal(runs.next('switch_1'), 2);
+  assert.equal(runs.current('switch_1'), 2);
+  assert.equal(runs.current('switch_2'), 0);
+});
+
+void test('RunCounter finds an attempt of an older run', () => {
+  const runs = new RunCounter();
+  const first = runs.next('switch');
+  assert.equal(runs.isCurrent('switch', first), true);
+  runs.next('switch');
+  assert.equal(runs.isCurrent('switch', first), false);
+  assert.equal(runs.isCurrent('switch', runs.current('switch')), true);
+});
+
+void test('RunCounter: an attempt from before the first run is out of date after the first run starts', () => {
+  const runs = new RunCounter();
+  const before = runs.current('switch');
+  assert.equal(runs.isCurrent('switch', before), true);
+  runs.next('switch');
+  assert.equal(runs.isCurrent('switch', before), false);
 });
 
 void test('the warning about the run time names the code, the longest run time and the timer of the plugin', () => {

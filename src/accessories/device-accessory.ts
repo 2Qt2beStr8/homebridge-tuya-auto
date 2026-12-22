@@ -14,12 +14,13 @@ import {
   VALVE_GRACE_MS,
   VALVE_MAX_SECONDS,
   VALVE_OFF_ATTEMPTS,
-  VALVE_RETRY_MS,
   clampDuration,
   countdownFor,
   countdownValue,
   remainingSeconds,
 } from '../valve.js';
+import { RunCounter, clearShutdown, offRetryDelay, readShutdown, replaceShutdown, restartProtectionMessage, resumeAction, saveOffPending, tryPersist } from '../valve-shutdown.js';
+import type { PersistResult } from '../valve-shutdown.js';
 
 type Value = string | number | boolean;
 type Of<K extends Capability['kind']> = Extract<Capability, { kind: K }>;
@@ -58,6 +59,8 @@ export class DeviceAccessory {
   private readonly valveStarted = new Map<string, number>();
   private readonly valveCalls = new Map<string, Promise<void>>();
   private readonly valveLast = new Map<string, LastCommand>();
+  private readonly valveRuns = new RunCounter();
+  private readonly valveSaved = new Map<string, boolean>();
   private name: string;
   private online: boolean;
   private pendingColor: { h?: number; s?: number } = {};
@@ -256,12 +259,16 @@ export class DeviceAccessory {
     }
   }
 
-  private async command(code: string, value: Value): Promise<void> {
+  /** With force, the cloud is tried even if it reports the device as offline. The plugin uses that to switch a valve off. */
+  private async command(code: string, value: Value, options: { force?: boolean } = {}): Promise<void> {
     const local = await this.sendLocally(code, value);
     if (!local) {
       if (!this.online) {
-        this.log.warn('%s: cannot send %s, device is offline.', this.name, code);
-        throw this.failure();
+        if (options.force !== true) {
+          this.log.warn('%s: cannot send %s, device is offline.', this.name, code);
+          throw this.failure();
+        }
+        this.log.debug('%s: the cloud reports the device as offline. Trying to send %s anyway.', this.name, code);
       }
       try {
         await sendCommands(this.cloud, this.deviceId, [{ code, value }]);
@@ -370,6 +377,7 @@ export class DeviceAccessory {
     return typeof stored === 'number' ? clampDuration(stored) : VALVE_DEFAULT_SECONDS;
   }
 
+  /** An open order to switch the valve off is not touched by a new duration. The pump is still running and has to be switched off first. */
   private changeDuration(code: string, service: Service, requested: number): void {
     const seconds = clampDuration(requested);
     this.accessory.context[`valveDuration:${code}`] = seconds;
@@ -377,7 +385,7 @@ export class DeviceAccessory {
     if (seconds !== requested) {
       service.updateCharacteristic(this.Characteristic.SetDuration, seconds);
     }
-    if (this.valveEnds.has(code) && this.flag(code) === true) {
+    if (this.valveEnds.has(code) && this.flag(code) === true && !readShutdown(this.accessory.context, code).offPending) {
       this.startValveTimer(code, service, seconds);
       this.sendCountdown(code, seconds).catch(() => undefined);
     }
@@ -434,12 +442,59 @@ export class DeviceAccessory {
     service.updateCharacteristic(C.InUse, on ? C.InUse.IN_USE : C.InUse.NOT_IN_USE);
   }
 
+  /** Saves the cache of the accessory. Homebridge does not report if the file was written, so only an error that is thrown is found. */
+  private store(): void {
+    this.api.updatePlatformAccessories([this.accessory]);
+  }
+
+  /** Tells the result of a save of the shutdown data. The restart protection only counts as saved after a save that worked. */
+  private reportProtection(code: string, result: PersistResult): void {
+    if (!result.ok) {
+      const reason = result.error ?? 'unknown error';
+      if (this.valveSaved.get(code) !== false) {
+        this.log.error('%s', restartProtectionMessage(this.label(code), reason));
+      } else {
+        this.log.debug('%s: the restart protection could not be saved again: %s', this.label(code), reason);
+      }
+      this.valveSaved.set(code, false);
+      return;
+    }
+    if (this.valveSaved.get(code) === false) {
+      this.log.info('%s: the restart protection of the valve is saved now.', this.label(code));
+    }
+    this.valveSaved.set(code, true);
+  }
+
+  /** Stops the timer or the repeated attempts in memory. The stored data is not touched. */
+  private stopValveTimers(code: string): void {
+    const timer = this.valveTimers.get(code);
+    if (timer) {
+      clearTimeout(timer);
+      this.valveTimers.delete(code);
+    }
+  }
+
+  /**
+   * Starts the timer of a new run. Attempts to switch off from an older run end here, in every case.
+   * The new end time is saved first. If that fails, the old end time and the old open order stay in the cache.
+   */
   private startValveTimer(code: string, service: Service, seconds: number): void {
-    this.clearValveTimer(code);
+    this.valveRuns.next(code);
+    this.stopValveTimers(code);
     const ends = Date.now() + seconds * 1000;
     this.valveEnds.set(code, ends);
-    this.accessory.context[`valveEnd:${code}`] = ends;
-    this.api.updatePlatformAccessories([this.accessory]);
+    const result = replaceShutdown(this.accessory.context, code, ends, () => {
+      this.store();
+    });
+    if (!result.ok) {
+      const restored = tryPersist(() => {
+        this.store();
+      });
+      if (!restored.ok) {
+        this.log.warn('%s: the old shutdown data could not be saved again after the failed save: %s', this.label(code), restored.error ?? 'unknown error');
+      }
+    }
+    this.reportProtection(code, result);
     service.updateCharacteristic(this.Characteristic.RemainingDuration, seconds);
     const timer = setTimeout(() => {
       this.valveTimers.delete(code);
@@ -449,46 +504,88 @@ export class DeviceAccessory {
     this.valveTimers.set(code, timer);
   }
 
+  /** Ends the run: the timer, the stored end time and an open order to switch off. Used when the device is confirmed off. */
   private clearValveTimer(code: string, service?: Service): void {
-    const timer = this.valveTimers.get(code);
-    if (timer) {
-      clearTimeout(timer);
-      this.valveTimers.delete(code);
-    }
-    if (this.valveEnds.delete(code) || this.accessory.context[`valveEnd:${code}`] !== undefined) {
-      this.accessory.context[`valveEnd:${code}`] = undefined;
-      this.api.updatePlatformAccessories([this.accessory]);
+    this.valveRuns.next(code);
+    this.stopValveTimers(code);
+    this.valveEnds.delete(code);
+    const stored = readShutdown(this.accessory.context, code);
+    if (stored.endsAt !== undefined || stored.offPending) {
+      clearShutdown(this.accessory.context, code);
+      const result = tryPersist(() => {
+        this.store();
+      });
+      if (!result.ok) {
+        this.log.warn('%s: the cleared valve timer could not be saved (%s). After a restart of Homebridge the plugin may switch the valve off once.', this.label(code), result.error ?? 'unknown error');
+      }
     }
     service?.updateCharacteristic(this.Characteristic.RemainingDuration, 0);
   }
 
-  /** Switches the device off when the time is over. If that fails, it tries again, so that a pump never keeps running. */
-  private finishValve(code: string, service: Service, attempt: number): void {
+  /**
+   * Switches the device off when the time is over. The end time stays stored and the order stays open until the device has confirmed it.
+   * If that fails, it tries again, so that a pump never keeps running. An attempt of an older run does nothing.
+   */
+  private finishValve(code: string, service: Service, attempt: number, run = this.valveRuns.current(code)): void {
     const C = this.Characteristic;
+    if (!this.valveRuns.isCurrent(code, run)) {
+      return;
+    }
     if (attempt === 1) {
       this.log.info('%s: the timer ended, turning off.', this.label(code));
-      this.valveEnds.delete(code);
-      this.accessory.context[`valveEnd:${code}`] = undefined;
+      this.reportProtection(
+        code,
+        saveOffPending(this.accessory.context, code, Date.now(), () => {
+          this.store();
+        }),
+      );
+    } else if (this.valveSaved.get(code) === false) {
+      this.reportProtection(
+        code,
+        tryPersist(() => {
+          this.store();
+        }),
+      );
     }
-    this.command(code, false)
+    this.command(code, false, { force: true })
       .then(() => {
+        if (!this.valveRuns.isCurrent(code, run)) {
+          return;
+        }
+        this.clearValveTimer(code, service);
         service.updateCharacteristic(C.Active, C.Active.INACTIVE);
         service.updateCharacteristic(C.InUse, C.InUse.NOT_IN_USE);
-        service.updateCharacteristic(C.RemainingDuration, 0);
-        this.api.updatePlatformAccessories([this.accessory]);
       })
       .catch(() => {
-        if (attempt >= VALVE_OFF_ATTEMPTS) {
-          this.log.error('%s: could not turn off after %d attempts. Please check the device.', this.label(code), attempt);
+        if (!this.valveRuns.isCurrent(code, run)) {
           return;
+        }
+        if (attempt === VALVE_OFF_ATTEMPTS) {
+          this.log.error('%s: could not turn off after %d attempts. The plugin keeps trying every 5 minutes until the device is off. Please check the device.', this.label(code), attempt);
+        } else if (attempt > VALVE_OFF_ATTEMPTS && (attempt - VALVE_OFF_ATTEMPTS) % 12 === 0) {
+          this.log.warn('%s: the device is still not confirmed off after %d attempts. The plugin keeps trying every 5 minutes.', this.label(code), attempt);
         }
         const retry = setTimeout(() => {
           this.valveTimers.delete(code);
-          this.finishValve(code, service, attempt + 1);
-        }, VALVE_RETRY_MS);
+          this.finishValve(code, service, attempt + 1, run);
+        }, offRetryDelay(attempt));
         retry.unref();
         this.valveTimers.set(code, retry);
       });
+  }
+
+  /** The stored end time is over and the device says it is off. One attempt to switch it off, and no more. */
+  private async turnOffOnce(code: string, service: Service): Promise<void> {
+    const run = this.valveRuns.current(code);
+    this.log.info('%s: the stored end time of the valve is over. Making sure the device is off.', this.label(code));
+    try {
+      await this.command(code, false, { force: true });
+    } catch {
+      this.log.warn('%s: the device says it is off, but the one attempt to switch it off failed. There is no further attempt.', this.label(code));
+    }
+    if (this.valveRuns.isCurrent(code, run)) {
+      this.clearValveTimer(code, service);
+    }
   }
 
   /** A status that says "off" ends the timer, for example when the device was switched off in the Tuya app. */
@@ -502,23 +599,34 @@ export class DeviceAccessory {
     }
   }
 
-  /** After a restart of Homebridge the timer of a running valve continues, or the valve is switched off if the time is over. */
+  /**
+   * After a restart of Homebridge the stored shutdown decides: the timer continues, the valve is switched off, or nothing is left to do.
+   * An open order to switch off is never dropped while the state of the device is not known.
+   */
   private resumeValve(code: string, service: Service): void {
-    const stored = this.accessory.context[`valveEnd:${code}`];
-    if (typeof stored !== 'number') {
+    const { endsAt, offPending } = readShutdown(this.accessory.context, code);
+    const action = resumeAction({ endsAt, offPending, on: this.flag(code), now: Date.now() });
+    if (action === 'drop') {
+      if (endsAt !== undefined || offPending) {
+        this.clearValveTimer(code, service);
+      }
       return;
     }
-    if (this.flag(code) !== true) {
-      this.accessory.context[`valveEnd:${code}`] = undefined;
+    if (action === 'turn-off-once') {
+      this.turnOffOnce(code, service).catch(() => undefined);
       return;
     }
-    const left = Math.ceil((stored - Date.now()) / 1000);
-    if (left > 0) {
-      this.startValveTimer(code, service, left);
-      this.log.info('%s: the valve timer continues with %d seconds left.', this.label(code), left);
-    } else {
+    if (action === 'turn-off') {
+      this.valveEnds.set(code, endsAt ?? Date.now());
       this.finishValve(code, service, 1);
+      return;
     }
+    if (endsAt === undefined) {
+      return;
+    }
+    const left = Math.max(1, Math.ceil((endsAt - Date.now()) / 1000));
+    this.startValveTimer(code, service, left);
+    this.log.info('%s: the valve timer continues with %d seconds left.', this.label(code), left);
   }
 
   private custom(service: Service, name: string, uuid: string): Characteristic {

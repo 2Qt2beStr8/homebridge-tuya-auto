@@ -125,3 +125,26 @@ export function runTimeFailureMessage(name: string, code: string, reason: string
 export function restartProtectionMessage(name: string, reason: string): string {
   return `${name}: the restart protection of the valve could not be saved (${reason}). If Homebridge restarts while the valve is open, the plugin cannot switch it off by itself. The run time of the device still applies.`;
 }
+
+/**
+ * Counts the runs of every switch. An attempt to switch off remembers the number of its run.
+ * If a new run has started in the meantime, the attempt is out of date and must not touch the new run.
+ */
+export class RunCounter {
+  private readonly counts = new Map<string, number>();
+
+  current(key: string): number {
+    return this.counts.get(key) ?? 0;
+  }
+
+  /** Starts a new run and returns its number. */
+  next(key: string): number {
+    const value = this.current(key) + 1;
+    this.counts.set(key, value);
+    return value;
+  }
+
+  isCurrent(key: string, run: number): boolean {
+    return this.current(key) === run;
+  }
+}
