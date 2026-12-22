@@ -23,7 +23,10 @@ export function usableKey(value: unknown): string | undefined {
 /** Reads the local key of a device from the Tuya Cloud. The key is never logged. */
 export async function fetchLocalKey(api: TuyaApi, deviceId: string): Promise<string | undefined> {
   const res = await api.get<RawDetails>(`/v1.0/devices/${encodeURIComponent(deviceId)}`);
-  return res.success ? usableKey(res.result?.local_key) : undefined;
+  if (!res.success) {
+    throw new Error(`Tuya Cloud request failed (code ${res.code}): ${res.msg}`);
+  }
+  return usableKey(res.result?.local_key);
 }
 
 /** A connection that failed this often in a row may have an old key. */

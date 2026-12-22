@@ -43,6 +43,8 @@ const LOCAL_CONFIRM_MS = 4_000;
 const LOCAL_CONFIRM_STEP_MS = 100;
 const LOCAL_SWITCH_LIMIT = 2;
 const DISCOVERY_WARNING_MS = 60_000;
+/** Retry temporary failures while reading a local key from Tuya Cloud. */
+const LOCAL_KEY_RETRY_MS = 60_000;
 
 export interface TuyaAutoConfig extends PlatformConfig {
   accessId?: string;
@@ -81,6 +83,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private readonly cloudKeys = new Map<string, { ip: string | undefined; key: string; checkedAt: number }>();
   /** Devices for which the failed reading of the key was already reported. */
   private readonly keyWarned = new Set<string>();
+  private readonly keyRetryTimers = new Map<string, NodeJS.Timeout>();
   private readonly localSwitchFailures = new Map<string, number>();
   private readonly localSwitchOff = new Set<string>();
   private readonly dpIds = new Map<string, Map<string, number>>();
@@ -127,6 +130,10 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       if (this.timer) {
         clearInterval(this.timer);
       }
+      for (const timer of this.keyRetryTimers.values()) {
+        clearTimeout(timer);
+      }
+      this.keyRetryTimers.clear();
       this.mqtt?.stop();
       this.discovery?.stop();
       for (const link of this.links.values()) {
@@ -410,6 +417,11 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     }
     fetchLocalKey(cloud, device.id)
       .then(key => {
+        this.clearKeyRetry(device.id);
+        if (this.stopped || !this.known.has(device.id)) {
+          this.localPending.delete(device.id);
+          return;
+        }
         if (key === undefined) {
           this.localPending.delete(device.id);
           this.localSkipped.add(device.id);
@@ -423,13 +435,42 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       })
       .catch((error: unknown) => {
         this.localPending.delete(device.id);
+        if (this.stopped || !this.known.has(device.id)) {
+          return;
+        }
+        this.scheduleKeyRetry(device, ip, log);
         if (this.keyWarned.has(device.id)) {
           log.debug('%s: the local key could not be read from the Tuya Cloud: %s', device.name, describe(error));
           return;
         }
         this.keyWarned.add(device.id);
-        this.log.warn('%s: the local key could not be read from the Tuya Cloud: %s. The plugin tries again later and does not repeat this message.', device.name, describe(error));
+        this.log.warn('%s: the local key could not be read from the Tuya Cloud: %s. Retrying in one minute.', device.name, describe(error));
       });
+  }
+
+  private clearKeyRetry(deviceId: string): void {
+    const timer = this.keyRetryTimers.get(deviceId);
+    if (timer) {
+      clearTimeout(timer);
+      this.keyRetryTimers.delete(deviceId);
+    }
+  }
+
+  /** Schedules a retry after a temporary Tuya Cloud failure, without waiting for another device sync. */
+  private scheduleKeyRetry(device: TuyaDevice, ip: string | undefined, log: Log): void {
+    if (this.stopped || !this.known.has(device.id) || this.keyRetryTimers.has(device.id)) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      this.keyRetryTimers.delete(device.id);
+      if (this.stopped || this.links.has(device.id) || this.localPending.has(device.id) || this.localSkipped.has(device.id)) {
+        return;
+      }
+      this.localPending.add(device.id);
+      this.readKeyFromCloud(device, ip, log);
+    }, LOCAL_KEY_RETRY_MS);
+    timer.unref();
+    this.keyRetryTimers.set(device.id, timer);
   }
 
   /** A connection with a key from the Tuya Cloud keeps failing: the device may have a new key. Read it again and rebuild the connection if it changed. */
@@ -627,6 +668,13 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         this.dpIds.delete(id);
         this.cloudKeys.delete(id);
         this.keyWarned.delete(id);
+      }
+    }
+    for (const id of this.keyRetryTimers.keys()) {
+      if (!current.has(id)) {
+        this.clearKeyRetry(id);
+        this.localPending.delete(id);
+        this.localSkipped.delete(id);
       }
     }
   }
