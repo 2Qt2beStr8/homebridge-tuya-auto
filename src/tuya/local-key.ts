@@ -5,13 +5,16 @@ interface RawDetails {
   local_key?: unknown;
 }
 
-/** Returns the key if it has 16 characters and is not masked, otherwise undefined. */
+/** Tuya masks a key by replacing its end with four stars. */
+const MASK = '****';
+
+/** Returns the key if it has 16 characters and is not masked, otherwise undefined. A star inside a key is allowed. */
 export function usableKey(value: unknown): string | undefined {
   if (typeof value !== 'string') {
     return undefined;
   }
   const key = value.trim();
-  if (key.includes('*')) {
+  if (key.endsWith(MASK)) {
     return undefined;
   }
   return localKeyValid(key) ? key : undefined;
