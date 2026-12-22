@@ -83,3 +83,48 @@ test('does not open MQTT after shutdown while access config is pending', async (
   await starting;
   assert.equal(connections, 0);
 });
+
+
+class FakeMqttClient extends EventEmitter {
+  end(): this { return this; }
+  subscribe(_topic: string, callback: (error?: Error | null) => void): this {
+    callback(null);
+    return this;
+  }
+}
+
+test('ignores messages from an MQTT client that has been replaced', async () => {
+  const config = {
+    url: 'ssl://localhost',
+    client_id: 'client',
+    username: 'user',
+    password: PASSWORD,
+    source_topic: { device: 'topic' },
+  };
+  const cloud = {
+    uid: 'user',
+    post: async () => ({ success: true, result: config }),
+  } as unknown as TuyaApi;
+  const clients: FakeMqttClient[] = [];
+  const connectClient = (() => {
+    const client = new FakeMqttClient();
+    clients.push(client);
+    return client as unknown as MqttClient;
+  }) as unknown as typeof connect;
+  const log = { info() {}, warn() {}, error() {}, debug() {} } as unknown as Log;
+  const updates: unknown[] = [];
+  const mqtt = new TuyaMqtt(cloud, log, update => updates.push(update), connectClient);
+
+  await mqtt.start();
+  await mqtt.start();
+
+  const inner = JSON.stringify({ devId: 'dev1', status: [{ code: 'switch_1', value: true, t: 1 }] });
+  const payload = Buffer.from(JSON.stringify({ protocol: 4, t: 1, data: encrypt(inner) }));
+  clients[0]?.emit('message', 'topic', payload);
+  assert.equal(updates.length, 0);
+
+  clients[1]?.emit('message', 'topic', payload);
+  assert.equal(updates.length, 1);
+
+  mqtt.stop();
+});
