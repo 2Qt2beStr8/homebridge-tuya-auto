@@ -25,3 +25,13 @@ export async function fetchLocalKey(api: TuyaApi, deviceId: string): Promise<str
   const res = await api.get<RawDetails>(`/v1.0/devices/${encodeURIComponent(deviceId)}`);
   return res.success ? usableKey(res.result?.local_key) : undefined;
 }
+
+/** A connection that failed this often in a row may have an old key. */
+export const KEY_RECHECK_FAILURES = 3;
+/** The key is read again at most this often. */
+export const KEY_RECHECK_MS = 600_000;
+
+/** True if the key that the plugin read from the Tuya Cloud should be read again: the connection keeps failing and the last check is a while ago. */
+export function shouldRecheckKey(failedAttempts: number, connected: boolean, checkedAt: number, now: number): boolean {
+  return !connected && failedAttempts >= KEY_RECHECK_FAILURES && now - checkedAt >= KEY_RECHECK_MS;
+}

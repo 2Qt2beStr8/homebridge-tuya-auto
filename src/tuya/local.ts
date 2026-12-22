@@ -456,6 +456,11 @@ export class LocalLink {
     return this.answered && this.socket !== undefined && !this.socket.destroyed;
   }
 
+  /** Number of failed attempts in a row. It is reset when the device answers. */
+  get failedAttempts(): number {
+    return this.failures;
+  }
+
   /** Time of the last data points that the device sent. */
   get dataAt(): number {
     return this.lastDataAt;
