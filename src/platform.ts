@@ -9,7 +9,7 @@ import type {
 } from 'homebridge';
 import { DeviceAccessory } from './accessories/device-accessory.js';
 import { ExtraAccessory } from './accessories/extra-accessory.js';
-import { carryOverMessage, checkSettings, findSetting, normalizeName, placeOutlets, unmatchedMatterEntries } from './device-settings.js';
+import { carryOverMessage, checkSettings, findSetting, placeOutlets, unmatchedMatterEntries } from './device-settings.js';
 import type { DeviceSetting, Placement } from './device-settings.js';
 import { classify, summarize } from './engine/classify.js';
 import type { DeviceKind } from './engine/classify.js';
@@ -49,6 +49,7 @@ export interface TuyaAutoConfig extends PlatformConfig {
   appSchema?: 'smartlife' | 'tuyaSmart';
   matter?: boolean;
   experimentalDevices?: boolean;
+  localConnection?: boolean;
   devices?: (DeviceSetting & LocalSetting)[];
   debug?: boolean;
 }
@@ -71,7 +72,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private readonly localSkipped = new Set<string>();
   private readonly localPending = new Set<string>();
   /** Keys that the plugin read from the Tuya Cloud, with the IP address and the time of the last check. */
-  private readonly cloudKeys = new Map<string, { ip: string; key: string; checkedAt: number }>();
+  private readonly cloudKeys = new Map<string, { ip: string | undefined; key: string; checkedAt: number }>();
   /** Devices for which the failed reading of the key was already reported. */
   private readonly keyWarned = new Set<string>();
   private readonly localSwitchFailures = new Map<string, number>();
@@ -145,10 +146,10 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       return;
     }
     this.settingsChecked = true;
-    const info = devices.map(device => ({ name: device.name, isOutlet: classify(device).kind === 'outlet' }));
+    const info = devices.map(device => ({ id: device.id, name: device.name, isOutlet: classify(device).kind === 'outlet' }));
     for (const problem of checkSettings(this.config.devices, info)) {
       if (problem.reason === 'unknown') {
-        this.log.warn('Single devices: no device named "%s" in your Tuya account. Check the spelling. If you renamed the device in the Tuya app, change the entry to the new name.', problem.name);
+        this.log.warn('Single devices: no device "%s" in your Tuya account. Check the spelling. If you renamed the device in the Tuya app, change the entry to the new name, or enter the device ID instead: an entry with the ID keeps working after a rename.', problem.name);
       } else {
         this.log.warn('Single devices: "%s" is not an outlet. Only outlets can be shown through Matter, so the entry is ignored.', problem.name);
       }
@@ -171,10 +172,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       return;
     }
     this.carriedOver.add(device.id);
-    const unmatched = unmatchedMatterEntries(
-      this.config.devices,
-      devices.map(item => item.name),
-    );
+    const unmatched = unmatchedMatterEntries(this.config.devices, devices);
     this.log.warn('%s', carryOverMessage(device.name, unmatched));
   }
 
@@ -220,7 +218,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     }
     this.log.info('Logged in to Tuya Cloud.');
 
-    const { devices, homeIds } = await fetchDevices(cloud, log, (name, category) => this.wantsModel(name, category));
+    const { devices, homeIds } = await fetchDevices(cloud, log, (name, category, id) => this.wantsModel(name, category, id));
     this.log.info('Found %d device(s). %d cached accessories.', devices.length, this.cached.size);
     this.checkDeviceSettings(devices);
     this.sync(cloud, log, devices);
@@ -293,14 +291,17 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       if (this.localPending.has(device.id) || this.localSkipped.has(device.id)) {
         continue;
       }
-      const wanted = normalizeName(device.name);
-      const entry = (this.config.devices ?? []).find(item => typeof item.name === 'string' && normalizeName(item.name) === wanted);
+      const entry = findSetting(this.config.devices, device.name, device.id) as (DeviceSetting & LocalSetting) | undefined;
       const ip = entry?.localIp?.trim();
       const key = entry?.localKey?.trim();
       if (!ip && !key) {
+        if (this.config.localConnection === true && this.canLinkLocally(device)) {
+          this.localPending.add(device.id);
+          this.readKeyFromCloud(device, undefined, log);
+        }
         continue;
       }
-      if (ip && !key) {
+      if (!key) {
         this.localPending.add(device.id);
         this.readKeyFromCloud(device, ip, log);
         continue;
@@ -311,16 +312,27 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         continue;
       }
       this.localPending.add(device.id);
-      if (ip) {
-        this.beginLink(device, ip, key, log);
-      } else {
-        this.findAndLink(device, key, log);
-      }
+      this.connectLocal(device, ip, key, log);
     }
   }
 
+  /** With an IP address the connection starts at once, without one the plugin first looks for the device in the network. */
+  private connectLocal(device: TuyaDevice, ip: string | undefined, key: string, log: Log): void {
+    if (ip) {
+      this.beginLink(device, ip, key, log);
+    } else {
+      this.findAndLink(device, key, log);
+    }
+  }
+
+  /** The setting "local connection for all devices" covers switches and outlets. Sensors and other devices are not switched locally. */
+  private canLinkLocally(device: TuyaDevice): boolean {
+    const kind = classify(device).kind;
+    return kind === 'outlet' || kind === 'switch';
+  }
+
   /** An entry has an IP address but no local key: read the key from the Tuya Cloud. The key is never logged. */
-  private readKeyFromCloud(device: TuyaDevice, ip: string, log: Log): void {
+  private readKeyFromCloud(device: TuyaDevice, ip: string | undefined, log: Log): void {
     const cloud = this.cloud;
     if (!cloud) {
       this.localPending.delete(device.id);
@@ -337,7 +349,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         this.log.info('%s: local key read from the Tuya Cloud.', device.name);
         this.keyWarned.delete(device.id);
         this.cloudKeys.set(device.id, { ip, key, checkedAt: Date.now() });
-        this.beginLink(device, ip, key, log);
+        this.connectLocal(device, ip, key, log);
       })
       .catch((error: unknown) => {
         this.localPending.delete(device.id);
@@ -370,7 +382,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         this.localLatest.delete(device.id);
         this.localPending.add(device.id);
         this.cloudKeys.set(device.id, { ip: known.ip, key, checkedAt: Date.now() });
-        this.beginLink(device, known.ip, key, log);
+        this.connectLocal(device, known.ip, key, log);
       })
       .catch((error: unknown) => {
         log.debug('%s: the local key could not be checked again: %s', device.name, describe(error));
@@ -383,8 +395,17 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       this.discovery = new Discovery(log);
       this.discovery.start();
     }
-    this.log.info('%s: no IP address in the settings. Looking for the device in the network.', device.name);
+    const own = findSetting(this.config.devices, device.name, device.id) as (DeviceSetting & LocalSetting) | undefined;
+    const everyDevice = this.config.localConnection === true && !own?.localKey?.trim();
+    if (!everyDevice) {
+      this.log.info('%s: no IP address in the settings. Looking for the device in the network.', device.name);
+    }
     const hint = setTimeout(() => {
+      // With "local connection for all devices" a device that does not answer is normal (for example one that is switched off), so only the debug log says it.
+      if (everyDevice) {
+        log.debug('%s: not found in the network yet.', device.name);
+        return;
+      }
       this.log.warn('%s: not found in the network yet. Is Homebridge in the same network as the device? You can enter the IP address of the device in the settings instead.', device.name);
     }, DISCOVERY_WARNING_MS);
     hint.unref();
@@ -520,8 +541,8 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   }
 
   /** Only a device that is shown as a valve needs its thing model, to find the run time of a pump. */
-  private wantsModel(name: string, category: string): boolean {
-    return wantsValve(findSetting(this.config.devices, name)?.shownAs, category);
+  private wantsModel(name: string, category: string, id: string): boolean {
+    return wantsValve(findSetting(this.config.devices, name, id)?.shownAs, category);
   }
 
   /** Closes the local connection of devices that are no longer in the Tuya account. */
@@ -566,7 +587,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       return;
     }
     this.refreshing = true;
-    fetchDevices(cloud, log, (name, category) => this.wantsModel(name, category))
+    fetchDevices(cloud, log, (name, category, id) => this.wantsModel(name, category, id))
       .then(({ devices }) => {
         this.sync(cloud, log, devices);
       })
@@ -615,7 +636,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       if (detected && !extra) {
         this.log.info('%s: looks like a %s. It is not shown as one yet. Turn on "Experimental device types" in the plugin settings to try it.', device.name, detected.kind);
       }
-      const valve = extra === undefined && result.kind === 'switch' && wantsValve(findSetting(this.config.devices, device.name)?.shownAs, device.category);
+      const valve = extra === undefined && result.kind === 'switch' && wantsValve(findSetting(this.config.devices, device.name, device.id)?.shownAs, device.category);
       if (valve) {
         this.valveIds.add(device.id);
       }
@@ -728,7 +749,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       const removed = states.size > 0 && [...this.known].some(id => !states.has(id));
       if (added || removed) {
         log.debug('The device list changed. Reading the devices again.');
-        const { devices } = await fetchDevices(cloud, log, (name, category) => this.wantsModel(name, category));
+        const { devices } = await fetchDevices(cloud, log, (name, category, id) => this.wantsModel(name, category, id));
         this.sync(cloud, log, devices);
       }
       for (const [id, cloudState] of states) {

@@ -146,7 +146,7 @@ Many Tuya outlets report power, voltage and current to the cloud only now and th
 
 **Set up**
 
-Add `localIp` and `localKey` to the entry of the device under Single devices. The name has to match the device name in the Tuya app. `localIp` alone is enough: the plugin then reads the key from the Tuya cloud. `localKey` alone is enough too: the plugin then finds the device in the network by itself.
+**Without any entry:** turn on `localConnection` (settings section Local connection). The plugin then sets up the local connection of every outlet and switch by itself: key from the Tuya cloud, IP address from the search in the network. This is new and has had little testing.\n\n**Per device:** add `localIp` and `localKey` to the entry of the device under Single devices. The name has to match the device name in the Tuya app, or enter the device ID instead. `localIp` alone is enough: the plugin then reads the key from the Tuya cloud. `localKey` alone is enough too: the plugin then finds the device in the network by itself.
 
 ```json
 {
@@ -276,7 +276,9 @@ With the setting on, the types are detected from the data points of the device. 
 | `appSchema` | `smartlife` (default) or `tuyaSmart` |
 | `matter` | Optional and experimental. Expose all outlets over Matter with power, voltage and current. Default `false` (off) |
 | `experimentalDevices` | Optional and experimental. Show fans, thermostats and air conditioners, humidifiers and dehumidifiers, air purifiers, garage doors with a door contact and air quality sensors. Default `false` (off) |
+| `localConnection` | Optional and new. Local connection for all outlets and switches without an entry per device. Default `false` (off) |
 | `devices` | Optional. List of single devices with `name` (as in the Tuya app) and `shownThrough` (`homekit` or `matter`). Overrides `matter` for that outlet |
+| `devices[].id` | Optional. Device ID from the Tuya app. An entry with an ID matches the device by ID and keeps working after a rename. `name` is then not needed |
 | `devices[].shownAs` | Optional. `switch` or `valve`. `valve` shows a device with an on/off switch as an irrigation valve with timer. Water valves are valves without this setting |
 | `devices[].localIp` | Optional. IP address of the device in your network, for the local connection. Without it the plugin looks for the device by itself (needs `localKey`) |
 | `devices[].localKey` | Optional. Local key of the device (16 characters). Without it and with `localIp`, the plugin reads the key from the Tuya cloud. A key entered here has priority |

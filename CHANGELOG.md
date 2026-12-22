@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.4.0-beta.1
+
+Beta. Please test it before it becomes 1.4.0.
+
+- Single devices: an entry can now have a device ID instead of a name, or both. An entry with an ID finds the device by that ID, so it keeps working after you rename the device in the Tuya app. An entry without an ID still matches by name. The warning for an entry that matches no device now mentions the ID.
+- New setting "Local connection for all outlets and switches" (`localConnection`, off by default). With it on, the plugin reads the local key of every outlet and switch from the Tuya Cloud and finds its IP address by itself, so no entry per device is needed. A device that does not answer stays on the cloud and is only noted in the debug log. An entry under Single devices with its own IP address or key still has priority.
+- Covered by new tests.
+
 ## 1.3.2
 
 - Local key from the Tuya Cloud: if the key cannot be read (for example because of a network problem), the log says so once per device and does not repeat the message every two minutes. The plugin tries again at the next reading of the device list.

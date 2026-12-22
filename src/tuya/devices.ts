@@ -289,7 +289,7 @@ async function fetchStatusOf(api: TuyaApi, deviceId: string): Promise<DeviceStat
  * Reads the devices of all homes with their schema and status.
  * `wantsModel` says if the thing model of a device with a very short schema is read too (a pump with a timer). Without it, every such device is read.
  */
-export async function fetchDevices(api: TuyaApi, log: Log, wantsModel?: (name: string, category: string) => boolean): Promise<DeviceList> {
+export async function fetchDevices(api: TuyaApi, log: Log, wantsModel?: (name: string, category: string, id: string) => boolean): Promise<DeviceList> {
   const homeIds = await listHomeIds(api);
   const devices: TuyaDevice[] = [];
   for (const homeId of homeIds) {
@@ -301,7 +301,7 @@ export async function fetchDevices(api: TuyaApi, log: Log, wantsModel?: (name: s
       }
       const status = raw.status && raw.status.length > 0 ? raw.status : await fetchStatusOf(api, raw.id);
       let schema = spec.success ? buildSchema(spec.result) : [];
-      if (lacksCountdown(schema) && (wantsModel?.(raw.name, raw.category) ?? true)) {
+      if (lacksCountdown(schema) && (wantsModel?.(raw.name, raw.category, raw.id) ?? true)) {
         if (shouldReadModel(modelCountdowns.has(raw.id), modelFailedAt.get(raw.id), Date.now())) {
           const read = await readModelCountdown(api, log, raw.name, raw.id).catch((error: unknown) => {
             log.debug('%s: the thing model could not be read: %s', raw.name, error instanceof Error ? error.message : String(error));

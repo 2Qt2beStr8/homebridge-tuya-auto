@@ -120,6 +120,12 @@
         "default": false,
         "description": "Shows fans, thermostats and air conditioners, humidifiers and dehumidifiers, air purifiers, garage doors with a door contact and air quality sensors. These types are built from the Tuya documentation and have not been tested on real devices. A device that was shown as a plain switch is replaced, so its rooms and automations have to be set up again. With this off, such devices stay as they are."
       },
+      "localConnection": {
+        "title": "Local connection for all outlets and switches",
+        "type": "boolean",
+        "default": false,
+        "description": "The plugin reads and switches outlets and switches directly in your network. It reads the local key from the Tuya Cloud and finds the IP address by itself, so you enter nothing per device. Devices that do not answer stay on the cloud. Only a few programs can use the local connection of a device at the same time: stop other programs that do (for example the Tuya adapter of ioBroker). Single devices below can still set their own IP address or key."
+      },
       "devices": {
         "title": "Single devices",
         "type": "array",
@@ -127,10 +133,15 @@
         "items": {
           "type": "object",
           "properties": {
+            "id": {
+              "title": "Device ID (optional)",
+              "type": "string",
+              "description": "The ID of the device from the Tuya app or the Tuya IoT Platform. With an ID the entry finds the device even after you rename it in the app, and the name is not needed."
+            },
             "name": {
               "title": "Device name",
               "type": "string",
-              "description": "Exactly as in the Tuya app. Upper and lower case do not matter. If you rename the device in the app, change the name here too."
+              "description": "Exactly as in the Tuya app. Upper and lower case do not matter. Not needed if you enter the device ID."
             },
             "shownThrough": {
               "title": "Shown through",
@@ -185,10 +196,7 @@
               },
               "pattern": "^$|^.{16}$"
             }
-          },
-          "required": [
-            "name"
-          ]
+          }
         }
       },
       "debug": {
@@ -241,6 +249,16 @@
     },
     {
       "type": "fieldset",
+      "title": "Local connection (optional)",
+      "description": "Read and switch outlets and switches directly in your network. It is faster and works when the Tuya Cloud is down.",
+      "expandable": true,
+      "expanded": false,
+      "items": [
+        "localConnection"
+      ]
+    },
+    {
+      "type": "fieldset",
       "title": "Single devices (optional)",
       "description": "Show a device through Matter or HomeKit, show a pump as an irrigation valve with a timer, or read and switch a device directly in your network (local connection).",
       "expandable": true,
@@ -252,8 +270,12 @@
           "buttonText": "Add device",
           "items": [
             {
+              "key": "devices[].id",
+              "placeholder": "Optional, instead of the name"
+            },
+            {
               "key": "devices[].name",
-              "placeholder": "Name as in the Tuya app"
+              "placeholder": "Name as in the Tuya app, or leave empty with an ID"
             },
             "devices[].shownThrough",
             "devices[].shownAs",

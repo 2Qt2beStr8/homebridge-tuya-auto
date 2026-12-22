@@ -1,15 +1,19 @@
 export interface DeviceSetting {
+  /** Device ID from the Tuya app. An entry with an ID matches this device only, whatever its name is. */
+  id?: string;
   name?: string;
   shownThrough?: 'homekit' | 'matter';
   shownAs?: 'switch' | 'valve';
 }
 
 export interface DeviceInfo {
+  id?: string;
   name: string;
   isOutlet: boolean;
 }
 
 export interface SettingProblem {
+  /** What the entry is called in messages: its name, or its ID if it has no name. */
   name: string;
   reason: 'unknown' | 'not-outlet';
 }
@@ -30,13 +34,33 @@ export function normalizeName(name: string): string {
   return name.trim().toLowerCase();
 }
 
-export function findSetting(settings: DeviceSetting[] | undefined, deviceName: string): DeviceSetting | undefined {
-  const wanted = normalizeName(deviceName);
-  return settings?.find(item => typeof item.name === 'string' && normalizeName(item.name) === wanted);
+function entryId(entry: DeviceSetting): string {
+  return typeof entry.id === 'string' ? entry.id.trim().toLowerCase() : '';
 }
 
-export function wantsMatter(settings: DeviceSetting[] | undefined, allOutlets: boolean, deviceName: string): boolean {
-  const entry = findSetting(settings, deviceName);
+function entryLabel(entry: DeviceSetting): string {
+  const name = typeof entry.name === 'string' ? entry.name.trim() : '';
+  return name !== '' ? name : typeof entry.id === 'string' ? entry.id.trim() : '';
+}
+
+/**
+ * Finds the entry of a device. An entry with a device ID matches by that ID only,
+ * so it keeps working after the device is renamed. An entry without an ID matches by name.
+ */
+export function findSetting(settings: DeviceSetting[] | undefined, deviceName: string, deviceId?: string): DeviceSetting | undefined {
+  const id = deviceId?.trim().toLowerCase() ?? '';
+  const wanted = normalizeName(deviceName);
+  return settings?.find(item => {
+    const own = entryId(item);
+    if (own !== '') {
+      return own === id;
+    }
+    return typeof item.name === 'string' && normalizeName(item.name) === wanted;
+  });
+}
+
+export function wantsMatter(settings: DeviceSetting[] | undefined, allOutlets: boolean, deviceName: string, deviceId?: string): boolean {
+  const entry = findSetting(settings, deviceName, deviceId);
   if (entry?.shownThrough) {
     return entry.shownThrough === 'matter';
   }
@@ -44,13 +68,12 @@ export function wantsMatter(settings: DeviceSetting[] | undefined, allOutlets: b
 }
 
 /** Names of Matter entries that match no device, for example after a device was renamed in the Tuya app. */
-export function unmatchedMatterEntries(settings: DeviceSetting[] | undefined, deviceNames: string[]): string[] {
-  const names = new Set(deviceNames.map(normalizeName));
+export function unmatchedMatterEntries(settings: DeviceSetting[] | undefined, devices: { id?: string; name: string }[]): string[] {
   const result: string[] = [];
   for (const entry of settings ?? []) {
-    const name = typeof entry.name === 'string' ? entry.name.trim() : '';
-    if (entry.shownThrough === 'matter' && name !== '' && !names.has(normalizeName(name))) {
-      result.push(name);
+    const label = entryLabel(entry);
+    if (entry.shownThrough === 'matter' && label !== '' && !devices.some(device => findSetting([entry], device.name, device.id))) {
+      result.push(label);
     }
   }
   return result;
@@ -78,17 +101,14 @@ export function placeOutlets(
   allOutlets: boolean,
   devices: PlacementDevice[],
 ): Map<string, Placement> {
-  let orphans = unmatchedMatterEntries(
-    settings,
-    devices.map(device => device.name),
-  ).length;
+  let orphans = unmatchedMatterEntries(settings, devices).length;
   const result = new Map<string, Placement>();
   for (const device of devices) {
     if (!device.isOutlet) {
       result.set(device.id, { matter: false, carriedOver: false });
       continue;
     }
-    const entry = findSetting(settings, device.name);
+    const entry = findSetting(settings, device.name, device.id);
     if (entry?.shownThrough) {
       result.set(device.id, { matter: entry.shownThrough === 'matter', carriedOver: false });
     } else if (allOutlets) {
@@ -106,16 +126,15 @@ export function placeOutlets(
 export function checkSettings(settings: DeviceSetting[] | undefined, devices: DeviceInfo[]): SettingProblem[] {
   const problems: SettingProblem[] = [];
   for (const entry of settings ?? []) {
-    const name = entry.name?.trim();
-    if (!name) {
+    const label = entryLabel(entry);
+    if (!label) {
       continue;
     }
-    const wanted = normalizeName(name);
-    const device = devices.find(item => normalizeName(item.name) === wanted);
+    const device = devices.find(item => findSetting([entry], item.name, item.id));
     if (!device) {
-      problems.push({ name, reason: 'unknown' });
+      problems.push({ name: label, reason: 'unknown' });
     } else if (entry.shownThrough === 'matter' && !device.isOutlet) {
-      problems.push({ name, reason: 'not-outlet' });
+      problems.push({ name: label, reason: 'not-outlet' });
     }
   }
   return problems;
