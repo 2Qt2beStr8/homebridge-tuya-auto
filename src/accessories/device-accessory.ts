@@ -151,7 +151,11 @@ export class DeviceAccessory implements AccessoryContext {
     for (const [code, before] of previous) {
       const after = this.flag(code);
       if (before !== undefined && after !== undefined && before !== after) {
-        this.log.info('%s: turned %s (changed outside HomeKit)', this.label(code), after ? 'on' : 'off');
+        if (!after && this.valves.hasOffOrder(code)) {
+          this.log.info('%s: the device reports off. The shutdown order stays open until the device status confirms it.', this.label(code));
+        } else {
+          this.log.info('%s: turned %s (changed outside HomeKit)', this.label(code), after ? 'on' : 'off');
+        }
       }
     }
   }
