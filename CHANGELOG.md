@@ -2,10 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
-## Unreleased
+## 1.4.0-beta.4
+
+Beta. Please test it before it becomes 1.4.0.
 
 - Irrigation valve: if the Tuya Cloud reports the device as offline and its last reported state was "off", a failed command to turn off now ends the order instead of repeating it every five minutes, also after a restart of Homebridge. A device with an unknown or "on" state is still tried again, because it may be running.
 - Covered by new tests.
+- README corrected: tested devices, local-connection test status, structure, and how to install a beta.
 
 ## 1.4.0-beta.3
 
