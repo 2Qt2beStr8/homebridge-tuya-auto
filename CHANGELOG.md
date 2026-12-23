@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- Local connection: a device that was found in the network and gets a new IP address (for example after a router restart) is followed automatically. The plugin connects to the new address within seconds instead of retrying the old one. Devices with an IP address in the settings keep that address.
 - Debug log: the Matter measurement line of an outlet is no longer written twice when local and cloud report the same values.
 
 ## 1.4.0-beta.4

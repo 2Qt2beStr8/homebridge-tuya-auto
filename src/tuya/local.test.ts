@@ -147,3 +147,34 @@ test('resynchronizes after a frame declares an impossible length', () => {
   assert.equal(packets[0]?.seq, 9);
   assert.equal(packets[0]?.valid, true);
 });
+
+
+test('moveTo reconnects to a new IP address, ignores the same address and limits repeated moves', () => {
+  const hosts: string[] = [];
+  const sockets: FakeSocket[] = [];
+  const link = new LocalLink(
+    { deviceId: 'device', name: 'Device', ip: '192.168.1.20', key: key.toString('utf8'), measure: [] },
+    { info: () => undefined, warn: () => undefined, debug: () => undefined, error: () => undefined } as unknown as Log,
+    () => {},
+    ((options: net.NetConnectOpts) => {
+      hosts.push((options as { host: string }).host);
+      const socket = new FakeSocket();
+      sockets.push(socket);
+      return socket as unknown as net.Socket;
+    }),
+  );
+
+  link.start();
+  assert.deepEqual(hosts, ['192.168.1.20']);
+  assert.equal(link.moveTo('192.168.1.20'), false);
+
+  assert.equal(link.moveTo('192.168.1.99'), true);
+  assert.deepEqual(hosts, ['192.168.1.20', '192.168.1.99']);
+  assert.equal(sockets[0]?.destroyed, true);
+
+  assert.equal(link.moveTo('192.168.1.77'), false);
+  assert.deepEqual(hosts, ['192.168.1.20', '192.168.1.99']);
+
+  link.stop();
+  assert.equal(link.moveTo('192.168.1.55'), false);
+});

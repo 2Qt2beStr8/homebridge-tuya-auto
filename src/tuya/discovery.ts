@@ -76,8 +76,14 @@ export class Discovery {
   private readonly sockets: dgram.Socket[] = [];
   private readonly seen = new Map<string, string>();
   private readonly watchers = new Map<string, ((ip: string) => void)[]>();
+  private moved: ((deviceId: string, ip: string) => void) | undefined;
 
   constructor(private readonly log: Log) {}
+
+  /** Calls back when a device that was heard before announces itself at a different IP address. */
+  onMoved(callback: (deviceId: string, ip: string) => void): void {
+    this.moved = callback;
+  }
 
   start(): void {
     for (const port of PORTS) {
@@ -144,6 +150,7 @@ export class Discovery {
     }
     this.sockets.length = 0;
     this.watchers.clear();
+    this.moved = undefined;
     this.seen.clear();
   }
 
@@ -152,7 +159,11 @@ export class Discovery {
     if (!found) {
       return;
     }
+    const before = this.seen.get(found.id);
     this.seen.set(found.id, found.ip);
+    if (before !== undefined && before !== found.ip) {
+      this.moved?.(found.id, found.ip);
+    }
     const callbacks = this.watchers.get(found.id);
     if (callbacks) {
       this.watchers.delete(found.id);

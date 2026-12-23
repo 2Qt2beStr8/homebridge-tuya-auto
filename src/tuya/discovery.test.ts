@@ -57,3 +57,31 @@ test('forgets the remembered IP of a device removed from Tuya', () => {
   assert.equal(found, '192.168.1.21');
   discovery.stop();
 });
+
+
+test('reports a device that announces a different IP address, but not the first announcement or the same address', () => {
+  const log = {
+    info: () => undefined,
+    warn: () => undefined,
+    error: () => undefined,
+    debug: () => undefined,
+  } as unknown as Log;
+  const discovery = new Discovery(log);
+  const moves: string[] = [];
+  discovery.onMoved((id, ip) => { moves.push(`${id}@${ip}`); });
+  const announce = (ip: string): void => {
+    const payload = Buffer.from(JSON.stringify({ gwId: 'device', ip }));
+    const message = Buffer.alloc(16 + payload.length + 8);
+    message.writeUInt32BE(0x000055aa, 0);
+    payload.copy(message, 16);
+    (discovery as unknown as { handle: (packet: Buffer) => void }).handle(message);
+  };
+
+  announce('192.168.1.20');
+  announce('192.168.1.20');
+  assert.deepEqual(moves, []);
+  announce('192.168.1.99');
+  announce('192.168.1.99');
+  assert.deepEqual(moves, ['device@192.168.1.99']);
+  discovery.stop();
+});
