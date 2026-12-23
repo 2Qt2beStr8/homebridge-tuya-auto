@@ -421,6 +421,7 @@ export class ValveController {
           sameEnd: this.valveEnds.get(code) === ends,
         });
         if (clear) {
+          this.ctx.log.info('%s: the valve timer ends because the device was turned off outside HomeKit.', this.ctx.label(code));
           this.clearValveTimer(code, service);
         }
       })

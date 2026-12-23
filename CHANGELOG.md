@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## 1.5.0-beta.5
+
+Beta. Please test it before it becomes 1.5.0. Version 1.4.0 stays the stable version until then.
+
+- Irrigation valve: if the device is turned off outside HomeKit (for example in the Smart Life app) while the timer runs, and the Tuya Cloud confirms it, the log now says "the valve timer ends because the device was turned off outside HomeKit". The behavior is unchanged: the timer ended before, but without a word in the log.
+
 ## 1.5.0-beta.4
 
 Beta. Please test it before it becomes 1.5.0. Version 1.4.0 stays the stable version until then.
