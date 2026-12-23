@@ -27,6 +27,12 @@ export interface DeviceDiagnosticReport {
   };
 }
 
+const SENSITIVE_CODE = /(password|passcode|pin|token|secret|local.?key|credential)/i;
+
+function isSafeCode(code: string): boolean {
+  return !SENSITIVE_CODE.test(code);
+}
+
 const SAFE_PROPERTY_KEYS = new Set([
   'type', 'min', 'max', 'scale', 'step', 'unit', 'values', 'range',
   'minLength', 'maxLength', 'precision', 'property',
@@ -59,7 +65,7 @@ function safeThingModel(value: unknown): unknown {
         properties: properties.flatMap(property => {
           if (typeof property !== 'object' || property === null || Array.isArray(property)) return [];
           const item = property as Record<string, unknown>;
-          if (typeof item['code'] !== 'string') return [];
+          if (typeof item['code'] !== 'string' || !isSafeCode(item['code'])) return [];
           const typeSpec = item['typeSpec'];
           return [{
             code: item['code'],
@@ -89,13 +95,13 @@ export function buildDeviceDiagnosticReport(input: DeviceDiagnosticInput): Devic
       category: device.category,
       product: device.productName || undefined,
       online: device.online,
-      schema: device.schema.map(entry => ({
+      schema: device.schema.filter(entry => isSafeCode(entry.code)).map(entry => ({
         code: entry.code,
         mode: entry.mode,
         type: entry.type,
         property: safeProperty(entry.property),
       })),
-      status: status.map(entry => ({
+      status: status.filter(entry => isSafeCode(entry.code)).map(entry => ({
         code: entry.code,
         valueType: typeof entry.value,
       })),
