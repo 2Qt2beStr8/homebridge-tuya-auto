@@ -1,0 +1,95 @@
+<section class="mb-4">
+  <h3>Tuya device diagnostics</h3>
+  <p>Generate a support report for one device. The report contains the device category, schema, data-point names and Thing Model metadata when available. It excludes device and account IDs, device names, live values, passwords, tokens, local keys and network addresses. Nothing is uploaded or sent automatically.</p>
+  <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+    <button id="load-devices" class="btn btn-primary">Load Tuya devices</button>
+    <select id="device-list" class="form-select" style="max-width: 28rem" disabled>
+      <option value="">Select a device…</option>
+    </select>
+    <button id="export-report" class="btn btn-secondary" disabled>Download diagnostic JSON</button>
+  </div>
+  <p id="diagnostic-status" role="status" aria-live="polite"></p>
+</section>
+<hr>
+<p class="text-muted">The regular plugin settings are available below.</p>
+<div id="schema-form"></div>
+
+<script>
+(() => {
+  const loadButton = document.getElementById('load-devices');
+  const exportButton = document.getElementById('export-report');
+  const select = document.getElementById('device-list');
+  const status = document.getElementById('diagnostic-status');
+  let pluginConfig;
+
+  const setStatus = (message, isError = false) => {
+    status.textContent = message;
+    status.className = isError ? 'text-danger' : 'text-muted';
+  };
+
+  homebridge.addEventListener('ready', async () => {
+    try {
+      const blocks = await homebridge.getPluginConfig();
+      pluginConfig = blocks.find(block => block.platform === 'TuyaAuto');
+      if (!pluginConfig) {
+        setStatus('Tuya Auto configuration was not found.', true);
+      }
+      homebridge.showSchemaForm();
+    } catch {
+      setStatus('Could not load plugin settings.', true);
+    }
+  });
+
+  homebridge.addEventListener('configChanged', event => {
+    const block = event.data?.find?.(item => item.platform === 'TuyaAuto');
+    if (block) pluginConfig = block;
+  });
+
+  loadButton.addEventListener('click', async () => {
+    if (!pluginConfig) return;
+    loadButton.disabled = true;
+    select.disabled = true;
+    exportButton.disabled = true;
+    setStatus('Connecting to Tuya Cloud and reading devices…');
+    try {
+      const devices = await homebridge.request('/devices', { config: pluginConfig });
+      select.replaceChildren(new Option('Select a device…', ''));
+      for (const device of devices) {
+        const label = [device.name, device.category, device.product].filter(Boolean).join(' — ');
+        select.add(new Option(label, device.id));
+      }
+      select.disabled = false;
+      setStatus(`${devices.length} device(s) found. Choose one to create its report.`);
+    } catch (error) {
+      setStatus(error.message || 'Could not load Tuya devices.', true);
+    } finally {
+      loadButton.disabled = false;
+    }
+  });
+
+  select.addEventListener('change', () => {
+    exportButton.disabled = !select.value;
+  });
+
+  exportButton.addEventListener('click', async () => {
+    if (!select.value) return;
+    exportButton.disabled = true;
+    setStatus('Creating a privacy-filtered report…');
+    try {
+      const report = await homebridge.request('/diagnostic', { deviceId: select.value });
+      const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'tuya-device-diagnostic.json';
+      link.click();
+      URL.revokeObjectURL(url);
+      setStatus('Report generated and downloaded. Review it before sharing.');
+    } catch (error) {
+      setStatus(error.message || 'Could not create the report.', true);
+    } finally {
+      exportButton.disabled = !select.value;
+    }
+  });
+})();
+</script>
