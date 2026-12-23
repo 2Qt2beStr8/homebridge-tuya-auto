@@ -27,7 +27,7 @@ export interface DeviceDiagnosticReport {
   };
 }
 
-const SENSITIVE_CODE = /(password|passcode|pin|token|secret|local.?key|credential)/i;
+const SENSITIVE_CODE = /(password|passwd|pwd|passcode|pin|token|secret|local.?key|credential|unlock|verification|verify|auth|security|account|phone|mobile|email|id.?card|identity|serial.?number|device.?id|home.?id|owner.?id)/i;
 
 function isSafeCode(code: string): boolean {
   return !SENSITIVE_CODE.test(code);
