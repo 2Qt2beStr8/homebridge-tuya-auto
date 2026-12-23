@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## 1.5.0-beta.2
+
+Beta. Please test it before it becomes 1.5.0. Version 1.4.0 stays the stable version until then.
+
+- Settings page: the messages under the buttons use the normal text color. The gray of the first beta was hardly readable in the dark theme. Errors are bold and start with "Error".
+
 ## 1.5.0-beta.1
 
 Beta. Please test it before it becomes 1.5.0. Version 1.4.0 stays the stable version until then.

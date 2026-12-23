@@ -24,7 +24,9 @@
 
   const setStatus = (message, isError = false) => {
     status.textContent = isError ? `Error: ${message}` : message;
-    status.className = isError ? 'text-danger' : 'text-muted';
+    // Normal text color: the gray of text-muted is hardly readable in the dark theme.
+    status.className = isError ? 'text-danger' : '';
+    status.style.fontWeight = isError ? '600' : '';
   };
 
   homebridge.addEventListener('ready', async () => {
