@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## Unreleased
+
+- Internal: the irrigation valve logic moved to its own file. No change in behaviour. New tests describe the behaviour of the accessory (switch, outlet, valve, light, cover, sensors).
+
 ## 1.4.0-beta.5
 
 Beta. Please test it before it becomes 1.4.0.
