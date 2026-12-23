@@ -2,7 +2,9 @@
 
 All notable changes to this project are documented in this file.
 
-## Unreleased
+## 1.4.0-beta.5
+
+Beta. Please test it before it becomes 1.4.0.
 
 - Devices of an unsupported type: the log now says how to get them supported (diagnostic JSON in a "Device not detected correctly" issue). The issue form asks for the diagnostic JSON, and a new "Device works" form collects reports of devices that were tested successfully.
 - Cloud errors: the log now says what to do when the cloud project subscription has expired (code 28841002) or an API is not authorized (28841105), and the hint for code 1106 mentions unlinking and linking the app account again.
