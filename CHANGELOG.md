@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- README: a note for users without a Tuya cloud project that points to other plugins with QR-code login.
 - Internal: the irrigation valve logic moved to its own file. No change in behaviour. New tests describe the behaviour of the accessory (switch, outlet, valve, light, cover, sensors).
 
 ## 1.4.0-beta.5
