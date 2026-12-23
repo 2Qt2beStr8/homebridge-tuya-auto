@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- Internal: the three readers of the Tuya thing model share one function, the choice of services in the experimental device types is a table instead of nested conditions, and the readers of the thing model have their own tests. No change in behavior.
+
 ## 1.4.0
 
 This release collects the changes of 1.4.0-beta.1 to beta.7. They are listed in detail below.
