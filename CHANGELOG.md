@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- Internal: removed an unused function (`wantsMatter`) and its tests. The placement of outlets is decided by `placeOutlets`, which has its own tests.
+
 ## 1.4.0-beta.7
 
 Beta. Please test it before it becomes 1.4.0.

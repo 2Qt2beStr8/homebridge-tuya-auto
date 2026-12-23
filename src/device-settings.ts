@@ -59,14 +59,6 @@ export function findSetting(settings: DeviceSetting[] | undefined, deviceName: s
   });
 }
 
-export function wantsMatter(settings: DeviceSetting[] | undefined, allOutlets: boolean, deviceName: string, deviceId?: string): boolean {
-  const entry = findSetting(settings, deviceName, deviceId);
-  if (entry?.shownThrough) {
-    return entry.shownThrough === 'matter';
-  }
-  return allOutlets;
-}
-
 /** Names of Matter entries that match no device, for example after a device was renamed in the Tuya app. */
 export function unmatchedMatterEntries(settings: DeviceSetting[] | undefined, devices: { id?: string; name: string }[]): string[] {
   const result: string[] = [];
