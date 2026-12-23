@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## 1.5.0-beta.4
+
+Beta. Please test it before it becomes 1.5.0. Version 1.4.0 stays the stable version until then.
+
+- Settings page: the connection check and the device diagnostics are in a section that is closed at first, so the plugin settings are the first thing to see. The section says that the check uses the saved settings, so changes must be saved before they are checked.
+
 ## 1.5.0-beta.3
 
 Beta. Please test it before it becomes 1.5.0. Version 1.4.0 stays the stable version until then.

@@ -1,6 +1,7 @@
-<section class="mb-4">
-  <h3>Tuya device diagnostics</h3>
-  <p>Generate a support report for one device. The report contains the device category, schema, data-point names and Thing Model metadata when available. It excludes device and account IDs, device names, live values, passwords, tokens, local keys and network addresses. Nothing is uploaded or sent automatically.</p>
+<details class="mb-3" id="tools">
+  <summary><strong>Connection check and device diagnostics</strong></summary>
+  <p class="mt-3">The check uses the saved settings. Save your changes first, then check the connection.</p>
+  <p>The diagnostic report is for one device. It contains the device category, schema, data-point names and Thing Model metadata when available, and what the plugin detected. It excludes device and account IDs, device names, live values, passwords, tokens, local keys and network addresses. Nothing is uploaded or sent automatically.</p>
   <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
     <button id="load-devices" class="btn btn-primary">Check connection and load devices</button>
     <select id="device-list" class="form-select" style="max-width: 28rem" disabled>
@@ -13,9 +14,7 @@
     <textarea id="report-text" class="form-control" rows="10" readonly aria-label="Diagnostic report" style="font-family: monospace; font-size: 0.8rem"></textarea>
     <button id="copy-report" class="btn btn-secondary mt-2">Copy report</button>
   </div>
-</section>
-<hr>
-<p class="text-muted">The regular plugin settings are available below.</p>
+</details>
 <div id="schema-form"></div>
 
 <script>
