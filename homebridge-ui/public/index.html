@@ -9,6 +9,10 @@
     <button id="export-report" class="btn btn-secondary" disabled>Download diagnostic JSON</button>
   </div>
   <p id="diagnostic-status" role="status" aria-live="polite"></p>
+  <div id="report-box" hidden>
+    <textarea id="report-text" class="form-control" rows="10" readonly aria-label="Diagnostic report" style="font-family: monospace; font-size: 0.8rem"></textarea>
+    <button id="copy-report" class="btn btn-secondary mt-2">Copy report</button>
+  </div>
 </section>
 <hr>
 <p class="text-muted">The regular plugin settings are available below.</p>
@@ -20,6 +24,9 @@
   const exportButton = document.getElementById('export-report');
   const select = document.getElementById('device-list');
   const status = document.getElementById('diagnostic-status');
+  const reportBox = document.getElementById('report-box');
+  const reportText = document.getElementById('report-text');
+  const copyButton = document.getElementById('copy-report');
   let pluginConfig;
 
   const setStatus = (message, isError = false) => {
@@ -52,6 +59,7 @@
     loadButton.disabled = true;
     select.disabled = true;
     exportButton.disabled = true;
+    reportBox.hidden = true;
     setStatus('Connecting to Tuya Cloud and reading devices…');
     try {
       const authConfig = {
@@ -80,6 +88,7 @@
 
   select.addEventListener('change', () => {
     exportButton.disabled = !select.value;
+    reportBox.hidden = true;
   });
 
   exportButton.addEventListener('click', async () => {
@@ -88,19 +97,41 @@
     setStatus('Creating a privacy-filtered report…');
     try {
       const report = await homebridge.request('/diagnostic', { deviceId: select.value });
-      const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+      const text = JSON.stringify(report, null, 2);
+      reportText.value = text;
+      reportBox.hidden = false;
+      const blob = new Blob([text], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
       link.download = 'tuya-device-diagnostic.json';
       link.click();
       URL.revokeObjectURL(url);
-      setStatus('Report generated and downloaded. Review it before sharing.');
+      setStatus('The report is shown below. Tap "Copy report" and paste it into the issue. A file download was started too, but some browsers block it, for example Safari on an iPhone. Review the report before sharing.');
     } catch (error) {
       setStatus(error.message || 'Could not create the report.', true);
     } finally {
       exportButton.disabled = !select.value;
     }
+  });
+  copyButton.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(reportText.value);
+      setStatus('Report copied. Paste it into the issue.');
+      return;
+    } catch {
+      // The clipboard can be blocked inside the settings frame. Select the text and try the older way.
+    }
+    reportText.focus();
+    reportText.select();
+    reportText.setSelectionRange(0, reportText.value.length);
+    let copied = false;
+    try {
+      copied = document.execCommand('copy');
+    } catch {
+      copied = false;
+    }
+    setStatus(copied ? 'Report copied. Paste it into the issue.' : 'Could not copy automatically. The text is selected: use Copy from the menu that your device shows.', !copied);
   });
 })();
 </script>
