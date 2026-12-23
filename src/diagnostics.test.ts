@@ -19,7 +19,11 @@ const device: TuyaDevice = {
   }],
   status: [
     { code: 'switch_1', value: true },
-    { code: 'unlock_password', value: '123456' },
+    { code: 'unlock_password', value: 'x' },
+    { code: 'verification_code', value: 'x' },
+    { code: 'auth_token', value: 'x' },
+    { code: 'user_phone', value: 'x' },
+    { code: 'id_card_number', value: 'x' },
   ],
 };
 
@@ -38,7 +42,7 @@ test('diagnostic report includes useful schema metadata but no identifying or li
   assert.equal(report.device.schema.some(entry => entry.code === 'unlock_password'), false);
   for (const secret of [
     device.id, device.name, device.productId, device.ownerId,
-    'must-not-leak', '123456', 'secret-device-id',
+    'must-not-leak', 'x', 'secret-device-id',
   ]) {
     assert.equal(serialized.includes(secret), false);
   }
