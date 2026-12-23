@@ -90,6 +90,8 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private readonly valveIds = new Set<string>();
   private readonly matter: MatterBridge;
   private discovery: Discovery | undefined;
+  /** Devices whose address came from the search in the network, not from the settings. Only these follow a new IP address. */
+  private readonly foundInNetwork = new Set<string>();
   private readonly discoveryWatches = new Map<string, () => void>();
   private readonly discoveryHints = new Map<string, NodeJS.Timeout>();
   private known = new Set<string>();
@@ -146,6 +148,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         unwatch();
       }
       this.discoveryWatches.clear();
+      this.foundInNetwork.clear();
       this.discovery?.stop();
       for (const link of this.links.values()) {
         link.stop();
@@ -520,6 +523,11 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private findAndLink(device: TuyaDevice, key: string, log: Log): void {
     if (!this.discovery) {
       this.discovery = new Discovery(log);
+      this.discovery.onMoved((id, ip) => {
+        if (!this.stopped && this.foundInNetwork.has(id)) {
+          this.links.get(id)?.moveTo(ip);
+        }
+      });
       this.discovery.start();
     }
     const own = findSetting(this.config.devices, device.name, device.id) as (DeviceSetting & LocalSetting) | undefined;
@@ -558,6 +566,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         return;
       }
       this.log.info('%s: found in the network at %s.', device.name, ip);
+      this.foundInNetwork.add(device.id);
       this.beginLink(device, ip, key, log);
     });
     if (!resolved) {
@@ -723,6 +732,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         this.cloudKeys.delete(id);
         this.keyWarned.delete(id);
       }
+    }
+    for (const id of [...this.foundInNetwork]) {
+      if (!current.has(id)) this.foundInNetwork.delete(id);
     }
     for (const id of this.keyRetryTimers.keys()) {
       if (!current.has(id)) {

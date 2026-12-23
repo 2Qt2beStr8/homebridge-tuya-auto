@@ -416,6 +416,9 @@ export function versionHeader(version: LocalProtocol): Buffer {
   return Buffer.concat([Buffer.from(version, 'latin1'), Buffer.alloc(12)]);
 }
 
+/** A connection moves to a new IP address at most this often, so two devices answering for one ID cannot make it jump. */
+const MOVE_MIN_MS = 30_000;
+
 export interface LocalOptions {
   deviceId: string;
   name: string;
@@ -438,6 +441,7 @@ export class LocalLink {
   private stopped = false;
   private answered = false;
   private everAnswered = false;
+  private movedAt = 0;
   /** Protocol that is tried now. A device that never answered is tried with all of them. */
   private version: LocalProtocol = '3.3';
   /** True while the plain query is used without the command that asks the device to measure again. */
@@ -461,6 +465,22 @@ export class LocalLink {
 
   get connected(): boolean {
     return this.answered && this.socket !== undefined && !this.socket.destroyed;
+  }
+
+  /**
+   * The device announced a new IP address (for example after a router restart): connect to it.
+   * Returns false if the address is the same, or if the connection was moved less than 30 seconds ago.
+   */
+  moveTo(ip: string): boolean {
+    if (this.stopped || ip === this.options.ip || Date.now() - this.movedAt < MOVE_MIN_MS) {
+      return false;
+    }
+    this.movedAt = Date.now();
+    this.log.info('%s: the device has a new IP address, %s. The local connection moves there.', this.options.name, ip);
+    this.options.ip = ip;
+    this.stop();
+    this.start();
+    return true;
   }
 
   /** Number of failed attempts in a row. It is reset when the device answers. */

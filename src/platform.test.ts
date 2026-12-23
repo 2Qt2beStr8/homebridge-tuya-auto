@@ -167,6 +167,7 @@ test('cleans per-device local state when a device is removed', () => {
     localSwitchOff,
     localReports,
     discoveryWatches: new Map(),
+    foundInNetwork: new Set(),
     discoveryHints: new Map(),
   });
 
