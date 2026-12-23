@@ -46,6 +46,7 @@ Tuya Auto is a dynamic platform plugin for [Homebridge](https://homebridge.io). 
 - [Troubleshooting](#troubleshooting)
 - [Known limitations](#known-limitations)
 - [Testing status](#testing-status)
+- [Project roadmap](ROADMAP.md)
 - [Disclaimer and license](#disclaimer-and-license)
 
 ## Requirements
