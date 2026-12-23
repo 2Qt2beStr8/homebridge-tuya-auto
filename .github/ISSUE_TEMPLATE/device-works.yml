@@ -40,7 +40,7 @@ body:
     id: notes
     attributes:
       label: Notes
-      description: Anything that did not work or looked odd. Attach the diagnostic JSON of the device if you can (plugin settings > Load Tuya devices > Download diagnostic JSON).
+      description: Anything that did not work or looked odd. Attach the diagnostic JSON of the device if you can (plugin settings > Check connection and load devices > Download diagnostic JSON).
     validations:
       required: false
   - type: input
