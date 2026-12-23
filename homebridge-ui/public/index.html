@@ -52,7 +52,16 @@
     exportButton.disabled = true;
     setStatus('Connecting to Tuya Cloud and reading devices…');
     try {
-      const devices = await homebridge.request('/devices', { config: pluginConfig });
+      const authConfig = {
+        accessId: pluginConfig.accessId,
+        accessKey: pluginConfig.accessKey,
+        endpoint: pluginConfig.endpoint,
+        countryCode: pluginConfig.countryCode,
+        username: pluginConfig.username,
+        password: pluginConfig.password,
+        appSchema: pluginConfig.appSchema,
+      };
+      const devices = await homebridge.request('/devices', { config: authConfig });
       select.replaceChildren(new Option('Select a device…', ''));
       for (const device of devices) {
         const label = [device.name, device.category, device.product].filter(Boolean).join(' — ');
