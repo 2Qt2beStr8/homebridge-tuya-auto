@@ -23,6 +23,9 @@ Tuya Auto is a dynamic platform plugin for [Homebridge](https://homebridge.io). 
 > [!IMPORTANT]
 > You need a Tuya IoT Platform cloud project linked to the app account that owns your devices. Your Tuya developer login and your Smart Life/Tuya Smart app login are different credentials. Never share your Access Secret, app password or local keys.
 
+> [!NOTE]
+> **No cloud project?** Tuya Auto needs your own Tuya IoT cloud project. Some other Homebridge plugins offer a QR-code login with the Smart Life or Tuya Smart app instead, for example [homebridge-tuya-without-developer-account](https://www.npmjs.com/package/homebridge-tuya-without-developer-account) and [homebridge-tuya-ultimate](https://github.com/tharunpkarun/homebridge-tuya-ultimate). Those plugins are independent projects. They are not tested or endorsed by this project, and a QR login may offer fewer functions than a cloud project (for example, homebridge-tuya-ultimate documents that infrared remotes need its developer cloud mode). Use only one Tuya plugin at a time for the same account.
+
 ## At a glance
 
 - **Automatic discovery:** device types and value scaling are inferred from Tuya data points and schema.
