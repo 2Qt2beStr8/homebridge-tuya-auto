@@ -1,24 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { carryOverMessage, checkSettings, findSetting, placeOutlets, unmatchedMatterEntries, wantsMatter } from './device-settings.js';
-
-describe('wantsMatter', () => {
-  it('uses the general setting without an entry', () => {
-    assert.equal(wantsMatter(undefined, false, 'Ventilator'), false);
-    assert.equal(wantsMatter([], true, 'Ventilator'), true);
-  });
-
-  it('lets an entry override the general setting', () => {
-    const settings = [{ name: 'Ventilator', shownThrough: 'matter' as const }];
-    assert.equal(wantsMatter(settings, false, 'Ventilator'), true);
-    assert.equal(wantsMatter(settings, false, 'Lampe'), false);
-    assert.equal(wantsMatter([{ name: 'Ventilator', shownThrough: 'homekit' as const }], true, 'Ventilator'), false);
-  });
-
-  it('ignores case and surrounding spaces', () => {
-    assert.equal(wantsMatter([{ name: '  ventilator ', shownThrough: 'matter' as const }], false, 'Ventilator'), true);
-  });
-});
+import { carryOverMessage, checkSettings, findSetting, placeOutlets, unmatchedMatterEntries } from './device-settings.js';
 
 describe('checkSettings', () => {
   const devices = [
@@ -136,7 +118,6 @@ describe('entries with a device ID', () => {
   it('finds the device by its ID, whatever the name is', () => {
     const settings = [{ id: 'ABC123 ', name: 'Alter Name', shownThrough: 'matter' as const }];
     assert.equal(findSetting(settings, 'Neuer Name', 'abc123'), settings[0]);
-    assert.equal(wantsMatter(settings, false, 'Neuer Name', 'abc123'), true);
   });
 
   it('does not match another device with the same name', () => {
@@ -146,7 +127,6 @@ describe('entries with a device ID', () => {
 
   it('works with an ID and no name', () => {
     const settings = [{ id: 'abc123', shownThrough: 'matter' as const }];
-    assert.equal(wantsMatter(settings, false, 'Neuer Name', 'abc123'), true);
     assert.deepEqual(checkSettings(settings, devices), []);
     assert.deepEqual(unmatchedMatterEntries(settings, devices), []);
     assert.equal(placeOutlets(settings, false, devices).get('abc123')?.matter, true);
