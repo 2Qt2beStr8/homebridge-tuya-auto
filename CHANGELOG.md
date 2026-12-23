@@ -4,7 +4,18 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
-- Internal: removed an unused function (`wantsMatter`) and its tests. The placement of outlets is decided by `placeOutlets`, which has its own tests.
+## 1.4.0
+
+This release collects the changes of 1.4.0-beta.1 to beta.7. They are listed in detail below.
+
+- Single devices: an entry can use the device ID instead of the name, so it keeps working after a rename in the Tuya app.
+- New setting "Local connection for all outlets and switches" (off by default). The plugin reads the local keys from the Tuya Cloud and finds the devices in the network by itself. A device that gets a new IP address is followed automatically.
+- Irrigation valve: a valve counts as off only after the device has confirmed it. A failed or unconfirmed turn-off is repeated. An unplugged pump that was last reported off ends the order. Covered by tests and checked on a real pump, including a pump that was unplugged during a run.
+- Tuya Cloud responses are validated before they are used. Cloud errors for an expired subscription or a missing API authorization now come with a hint for what to do.
+- Devices of an unsupported type are explained in the log, and there are issue forms for devices that are not detected correctly and for devices that work.
+- Debug log: quieter Matter lines, and a rate-limited note about live messages that are not used.
+- README: new layout with a three-step overview, a diagram and collapsible details. Corrected test status and a note for users without a Tuya cloud project.
+- Internal: the valve logic moved to its own file, many new tests for the accessories, and an unused function was removed.
 
 ## 1.4.0-beta.7
 
