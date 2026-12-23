@@ -35,8 +35,30 @@ Tuya Auto is a dynamic platform plugin for [Homebridge](https://homebridge.io). 
 - **Irrigation timers:** switches can be exposed as HomeKit irrigation valves, including pumps with a device-specific run-time setting.
 - **Optional Matter:** outlets can be exposed through Matter to make power, voltage and current available to compatible Home apps.
 
+## In 3 steps
+
+| Step | What you do | Details |
+| :---: | --- | --- |
+| **1** | Create a Tuya cloud project and link your app account. | [Setup, step 1](#1-create-and-link-a-tuya-cloud-project) |
+| **2** | Install `@2qt2bestr8/homebridge-tuya-auto` in Homebridge. | [Setup, step 2](#2-install-the-plugin) |
+| **3** | Enter Access ID, Access Secret and your app login. Your devices appear in the Home app. | [Setup, step 3](#3-enter-your-credentials) |
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["Tuya cloud<br/>(OpenAPI + MQTT)"] <--> P["Tuya Auto<br/>in Homebridge"]
+    L["Device in your network<br/>(optional local connection)"] <-.-> P
+    P --> H["HomeKit<br/>(Home app)"]
+    P -.-> M["Matter<br/>(optional, outlets)"]
+```
+
+Solid lines are always used. Dashed lines are optional features. Without a local connection, everything goes through the Tuya cloud.
+
 ## Contents
 
+- [In 3 steps](#in-3-steps)
+- [How it works](#how-it-works)
 - [Requirements](#requirements)
 - [Setup](#setup)
 - [Supported device types](#supported-device-types)
@@ -224,6 +246,9 @@ You can enable `localConnection` for all outlets and switches, or configure a de
 
 Reserve a fixed IP address for manually configured devices (DHCP reservation). Do not use the `ip` value returned by Tuya Cloud; it is not the device's LAN address.
 
+<details>
+<summary><strong>Network discovery and local command behaviour</strong></summary>
+
 **Network discovery** listens for Tuya announcements on UDP ports 6666 and 6667. Homebridge and the device must be on the same local network; discovery does not cross VLANs. Docker deployments generally need host networking for this discovery method.
 
 **Local command behaviour:**
@@ -234,6 +259,8 @@ Reserve a fixed IP address for manually configured devices (DHCP reservation). D
 - If Tuya does not provide data-point IDs, the plugin falls back to the usual outlet IDs.
 - The local key is treated as a password and is never written to the log. It is stored in Homebridge configuration, so protect that file. For manual retrieval, use the Tuya IoT Platform's **Cloud → API Explorer → Device Management → Query Device Details** and copy the device's `local_key`. The key is device-specific and can change after removing and re-adding the device in the app. Never post it in an issue or screenshot.
 
+</details>
+
 > [!WARNING]
 > Many Tuya devices allow only one or a few simultaneous LAN clients. Do not connect another local integration to the same device at the same time (for example Home Assistant, ioBroker or another Tuya plugin). A competing connection can interrupt local control.
 
@@ -243,7 +270,9 @@ A water valve is detected automatically for Tuya categories `sfkzq` and `ggq`. A
 
 The Home app then provides a duration and remaining-time display. The default duration is **10 minutes**. The plugin allows durations from **one minute**, capped at the lower of **60 minutes** or the device's reported maximum; the step size is one minute. For the tested pump, the available range is **1–30 minutes**. The Home app decides which durations its picker offers; it may list only longer steps (for example a minimum of five minutes). A duration of zero is treated as the 10-minute default, so the plugin does not intentionally start an unlimited run.
 
-**How the automatic shutoff works**
+<details>
+<summary><strong>How the automatic shutoff works</strong></summary>
+
 
 1. When a valve is turned on from HomeKit, the plugin starts and persists an end time.
 2. If the device exposes a usable countdown data point, the plugin also programs that countdown. Some pumps expose a run-time property called `Duration`; the plugin sets it before switching the pump on.
@@ -252,6 +281,8 @@ The Home app then provides a duration and remaining-time display. The default du
 5. The pending off order and timer are stored with the Homebridge accessory. On restart, the plugin resumes the timer or retries an overdue/unconfirmed shutdown.
 
 A new turn-on starts a new run and invalidates outstanding off attempts from the previous run. This prevents a delayed retry from switching off a newer run.
+
+</details>
 
 **Important behaviour in the Tuya app:** switching the device off in Tuya ends the plugin's timer. Switching it on in Tuya does not start a HomeKit timer, so it can continue running without the plugin's timed shutoff. Use the Home app to start timed runs. If a device is renamed in the Tuya app, update its matching device entry in Homebridge; an ID-based entry continues to match after a rename.
 
@@ -264,7 +295,10 @@ The valve replaces the device's switch service in HomeKit. Rooms and automations
 
 ### Experimental device types
 
-Enable `experimentalDevices` to try the following schema-based mappings. They are disabled by default and have not been verified on physical devices:
+Enable `experimentalDevices` to try schema-based mappings for thermostats, humidifiers, fans, air purifiers, garage doors and air-quality sensors. They are disabled by default and have not been verified on physical devices.
+
+<details>
+<summary><strong>Detection rules and Home app features</strong></summary>
 
 | Type | Detection | Home app features |
 | --- | --- | --- |
@@ -275,6 +309,8 @@ Enable `experimentalDevices` to try the following schema-based mappings. They ar
 | Garage door | Category `ckmkzq` plus a Boolean `doorcontact_state`. | Open/close with state from the contact. |
 | Air quality | One or more of `pm25_value`, `co2_value`, `co_value`. | PM2.5, CO₂ and CO sensors. |
 
+</details>
+
 Experimental mappings apply only where the device would otherwise be an ordinary switch or unsupported device. Existing outlets, lights, covers, sensors and valves are not replaced by these mappings. A device replaced by an experimental accessory may need its rooms and automations set up again.
 
 ## Troubleshooting
@@ -283,7 +319,8 @@ Experimental mappings apply only where the device would otherwise be an ordinary
 2. Find the device's log entries and its detected data-point codes.
 3. If a device is not recognised, open an [issue](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new/choose) and attach its diagnostic JSON (see [Per-device diagnostic export](#per-device-diagnostic-export)). If a device works, please tell us with the **Device works** form, so that its type can be marked as tested in the table above.
 
-Common cases:
+<details>
+<summary><strong>Common cases</strong></summary>
 
 | Log / symptom | What to check |
 | --- | --- |
@@ -293,9 +330,14 @@ Common cases:
 | Local connection resets | Local key, IP address or another client already connected to the device. |
 | Valve is not confirmed off | Device connectivity and its reported switch state. The plugin keeps retrying, unless the device is offline and was last reported off. |
 
+</details>
+
 Before posting logs or configuration, remove local keys, Access Secret, passwords, tokens, user/device IDs, IP addresses and coordinates. Never publish credentials.
 
 ## Known limitations
+
+<details>
+<summary><strong>Show all limitations</strong></summary>
 
 - Tuya cloud request quotas apply. Free cloud projects may have monthly limits.
 - Cloud measurements depend on when the device reports them. Some outlets report power, voltage and current only intermittently. Local connection can reduce this delay for supported devices.
@@ -307,6 +349,8 @@ Before posting logs or configuration, remove local keys, Access Secret, password
 - After a device is renamed in Tuya, Homebridge updates its name; the Home app may retain its own stored accessory name.
 - Curtain position conventions vary by motor; Tuya's common convention is 0 = open.
 - Device support depends on the actual schema. Non-standard data points may not be recognised.
+
+</details>
 
 ## Testing status
 
