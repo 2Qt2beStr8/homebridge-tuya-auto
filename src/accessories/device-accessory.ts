@@ -4,6 +4,7 @@ import { convert, isAlarm } from '../engine/classify.js';
 import type { Capability, Classification, LightColor, Range } from '../engine/classify.js';
 import { renamedLabel } from '../naming.js';
 import { parseHsv, type Hsv } from '../light-color.js';
+import { batteryLevelFromState, normalizeBatteryLevel } from '../battery.js';
 import { pruneServices, serviceKey } from './service-prune.js';
 import { isRepeatedCommand } from '../repeat.js';
 import type { LastCommand } from '../repeat.js';
@@ -28,7 +29,6 @@ type Of<K extends Capability['kind']> = Extract<Capability, { kind: K }>;
 type Read = () => CharacteristicValue | undefined;
 type LightCapability = Of<'light'>;
 type CoverCapability = Of<'cover'>;
-const BATTERY_LEVEL_BY_STATE: Record<string, number> = { low: 10, middle: 50, high: 100 };
 const LOW_BATTERY_PERCENT = 20;
 const MIRED_MIN = 140;
 const MIRED_MAX = 500;
@@ -1080,10 +1080,10 @@ export class DeviceAccessory {
     const percent = (): number | undefined => {
       if (level) {
         const value = this.number(level.code, level.divisor);
-        return value === undefined ? undefined : Math.min(100, Math.max(0, Math.round(value)));
+        return normalizeBatteryLevel(value);
       }
       const text = state ? this.text(state.code) : undefined;
-      return text === undefined ? undefined : BATTERY_LEVEL_BY_STATE[text];
+      return batteryLevelFromState(text);
     };
 
     this.bind(service.getCharacteristic(C.BatteryLevel), percent);
