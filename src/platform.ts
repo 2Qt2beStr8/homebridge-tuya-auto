@@ -21,9 +21,9 @@ import type { MatterApi, MatterOutlet } from './matter.js';
 import { RetryPlan, errorKind, formatWait, loginFailureKind } from './retry.js';
 import type { FailureKind } from './retry.js';
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
-import { LOGIN_HINTS, TuyaApi } from './tuya/api.js';
+import { LOGIN_HINTS, TuyaApi, cloudHint } from './tuya/api.js';
 import type { Log } from './tuya/api.js';
-import { fetchDevices, fetchDpIds, fetchStatuses, issueProperty, sendCommands } from './tuya/devices.js';
+import { TuyaCloudError, fetchDevices, fetchDpIds, fetchStatuses, issueProperty, sendCommands } from './tuya/devices.js';
 import type { DeviceState } from './tuya/devices.js';
 import { Discovery } from './tuya/discovery.js';
 import { LocalLink, dpCodes, localKeyValid, measureIds, overlayStatus, resolveDpIds, toStatus } from './tuya/local.js';
@@ -244,7 +244,8 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         if (this.stopped) {
           return;
         }
-        this.log.error('Startup failed: %s', describe(error));
+        const hint = error instanceof TuyaCloudError ? cloudHint(error.code) : undefined;
+        this.log.error('Startup failed: %s%s', describe(error), hint ? ` ${hint}` : '');
         this.scheduleStart(errorKind(error));
       });
   }
