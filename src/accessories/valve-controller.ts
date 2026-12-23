@@ -49,6 +49,11 @@ export class ValveController {
     return value ? on : off;
   }
 
+  /** True while a switch-off order for this switch is not yet confirmed. */
+  hasOffOrder(code: string): boolean {
+    return readShutdown(this.ctx.accessory.context, code).offPending;
+  }
+
   /** Irrigation valve with the timer of the Home app. The plugin switches the device off when the time is over. */
   setup(toggle: Of<'switch'>, name: string): void {
     const C = this.ctx.Characteristic;

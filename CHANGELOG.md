@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## 1.4.0-beta.7
+
+Beta. Please test it before it becomes 1.4.0.
+
+- Irrigation valve: when a device reports "off" while a switch-off order is still open (for example a pump that was unplugged during a run and is plugged in again), the log now says that the order stays open until the device status confirms it. Before, it said "turned off (changed outside HomeKit)". The behaviour of the shutdown is unchanged.
+- Debug log: "Live updates: ignored a message." is replaced by one line per minute with the number of unused messages and the kind of the last one (protocol and field names, never values). This helps to find out which live messages a device sends that the plugin does not use yet.
+- Covered by new tests.
+
 ## 1.4.0-beta.6
 
 Beta. Please test it before it becomes 1.4.0.

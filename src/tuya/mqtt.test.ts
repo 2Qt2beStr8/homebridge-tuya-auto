@@ -5,7 +5,7 @@ import { EventEmitter } from 'node:events';
 import { connect } from 'mqtt';
 import type { MqttClient } from 'mqtt';
 import type { Log, TuyaApi } from './api.js';
-import { decryptPayload, parseMessage, TuyaMqtt } from './mqtt.js';
+import { decryptPayload, describeIgnored, parseMessage, TuyaMqtt } from './mqtt.js';
 
 const PASSWORD = 'abcdefghKEY0123456789xyz';
 
@@ -45,6 +45,17 @@ test('parses an offline message', () => {
   const inner = JSON.stringify({ devId: 'dev1', bizCode: 'offline', bizData: { time: 1 } });
   const raw = JSON.stringify({ protocol: 20, t: 1, data: encrypt(inner) });
   assert.deepEqual(parseMessage(raw, PASSWORD), { deviceId: 'dev1', online: false });
+});
+
+test('describes an ignored message without its values', () => {
+  const inner = JSON.stringify({ devId: 'secretdevice', status: [{ dpId: 104, value: 'topsecretvalue', t: 1 }] });
+  const raw = JSON.stringify({ protocol: 4, t: 1, data: encrypt(inner) });
+  const text = describeIgnored(raw, PASSWORD);
+  assert.match(text, /protocol 4/);
+  assert.match(text, /status entry fields: dpId, value, t/);
+  assert.equal(text.includes('secretdevice'), false);
+  assert.equal(text.includes('topsecretvalue'), false);
+  assert.equal(describeIgnored('not json', PASSWORD), 'not JSON');
 });
 
 test('ignores garbage', () => {

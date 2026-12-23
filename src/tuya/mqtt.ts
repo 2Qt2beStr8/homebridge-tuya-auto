@@ -163,7 +163,50 @@ export function parseMessage(raw: string, password: string): MqttUpdate | undefi
   return undefined;
 }
 
+/** Short reason why a message was not used. It names the kind of message only, never its values. */
+export function describeIgnored(raw: string, password: string): string {
+  let outer: unknown;
+  try {
+    outer = JSON.parse(raw);
+  } catch {
+    return 'not JSON';
+  }
+  if (!isRecord(outer) || typeof outer['data'] !== 'string') {
+    return 'no data field';
+  }
+  const protocol = typeof outer['protocol'] === 'number' ? `protocol ${String(outer['protocol'])}` : 'unknown protocol';
+  const t = typeof outer['t'] === 'number' ? outer['t'] : 0;
+  const plain = decryptPayload(outer['data'], password, t);
+  if (plain === undefined) {
+    return `${protocol}, could not be decrypted`;
+  }
+  let inner: unknown;
+  try {
+    inner = JSON.parse(plain);
+  } catch {
+    return `${protocol}, content is not JSON`;
+  }
+  if (!isRecord(inner)) {
+    return `${protocol}, unexpected content`;
+  }
+  const fields = Object.keys(inner)
+    .filter(key => /^[A-Za-z0-9_]{1,24}$/.test(key) && key !== 'devId')
+    .slice(0, 8)
+    .join(', ');
+  const status = inner['status'];
+  const entryFields =
+    Array.isArray(status) && isRecord(status[0])
+      ? `; status entry fields: ${Object.keys(status[0]).filter(key => /^[A-Za-z0-9_]{1,24}$/.test(key)).slice(0, 8).join(', ')}`
+      : '';
+  const biz = typeof inner['bizCode'] === 'string' && /^[A-Za-z0-9_]{1,32}$/.test(inner['bizCode']) ? `; bizCode ${inner['bizCode']}` : '';
+  return `${protocol}, fields: ${fields.length > 0 ? fields : 'none'}${entryFields}${biz}`;
+}
+
+const IGNORED_LOG_MS = 60_000;
+
 export class TuyaMqtt {
+  private ignoredCount = 0;
+  private ignoredLoggedAt = 0;
   private client: MqttClient | undefined;
   private renewTimer: NodeJS.Timeout | undefined;
   private stopped = false;
@@ -282,7 +325,17 @@ export class TuyaMqtt {
       if (update) {
         this.onUpdate(update);
       } else {
-        this.log.debug('Live updates: ignored a message.');
+        this.ignoredCount += 1;
+        const now = Date.now();
+        if (now - this.ignoredLoggedAt >= IGNORED_LOG_MS) {
+          this.log.debug(
+            'Live updates: %d message(s) not used (last one: %s).',
+            this.ignoredCount,
+            describeIgnored(payload.toString('utf8'), config.password),
+          );
+          this.ignoredCount = 0;
+          this.ignoredLoggedAt = now;
+        }
       }
     });
     client.on('error', error => {

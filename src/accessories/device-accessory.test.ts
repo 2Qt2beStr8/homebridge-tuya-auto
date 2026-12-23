@@ -443,6 +443,21 @@ void test('if the device still reports on after the command, the order stays ope
   assert.deepEqual(readShutdown(h.accessory.context, 'switch'), { endsAt: undefined, offPending: false });
 }));
 
+void test('a device that reports off while the shutdown order is open says so and the order stays open', withClock(async () => {
+  const h = build({ schema: VALVE_SCHEMA, status: [{ code: 'switch', value: false }], valve: true });
+  const valve = h.accessory.service('Valve', 'switch');
+  await valve.char('SetDuration').set(60);
+  await valve.char('Active').set(ACTIVE);
+  h.cloud.status = [{ code: 'switch', value: true }];
+  await advance(60_000);
+  await advance(8_000);
+  assert.equal(readShutdown(h.accessory.context, 'switch').offPending, true);
+  h.subject.update({ online: true, status: [{ code: 'switch', value: false }] });
+  assert.ok(h.logs.some(line => line.includes('the device reports off. The shutdown order stays open')));
+  assert.equal(h.logs.some(line => line.includes('changed outside HomeKit')), false);
+  assert.equal(readShutdown(h.accessory.context, 'switch').offPending, true);
+}));
+
 void test('turning the valve off in the Home app sends the command and waits for the confirmation', withClock(async () => {
   const h = build({ schema: VALVE_SCHEMA, status: [{ code: 'switch', value: true }], valve: true });
   const valve = h.accessory.service('Valve', 'switch');
