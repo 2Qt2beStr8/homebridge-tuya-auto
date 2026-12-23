@@ -124,7 +124,7 @@
         "title": "Local connection for all outlets and switches",
         "type": "boolean",
         "default": false,
-        "description": "The plugin reads and switches outlets and switches directly in your network. It reads the local key from the Tuya Cloud and finds the IP address by itself, so you enter nothing per device. Devices that do not answer stay on the cloud. Only a few programs can use the local connection of a device at the same time: stop other programs that do (for example the Tuya adapter of ioBroker). Single devices below can still set their own IP address or key."
+        "description": "The plugin reads and switches outlets and switches directly in your network. It reads the local key from the Tuya Cloud and finds the IP address by itself, so you enter nothing per device. Devices that do not answer stay on the cloud. This includes a pump or valve: it is searched for too, but many of them do not announce themselves in the network and then simply stay on the cloud. Without an IP address per device, the plugin follows a device when its IP address changes. Only a few programs can use the local connection of a device at the same time: stop other programs that do (for example the Tuya adapter of ioBroker). Single devices below can still set their own IP address or key."
       },
       "devices": {
         "title": "Single devices",

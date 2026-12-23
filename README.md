@@ -163,7 +163,7 @@ The schema requires `name`, `accessId`, `accessKey`, `countryCode`, `username` a
 | `password` | App account password or its MD5 hash. | Required |
 | `appSchema` | `smartlife` or `tuyaSmart`. | `smartlife` |
 | `matter` | Expose all eligible outlets through Matter. | `false` |
-| `localConnection` | Try LAN connections for all outlets and switches. | `false` |
+| `localConnection` | Try LAN connections for all outlets and switches (a pump or valve is searched for too). | `false` |
 | `experimentalDevices` | Enable experimental fans, climate and air-device mappings. | `false` |
 | `devices` | Per-device overrides and optional local settings. | No default is defined |
 | `debug` | Include detected data points and measurement details in logs. | `false` |
@@ -239,6 +239,10 @@ You can enable `localConnection` for all outlets and switches, or configure a de
 - `localKey` plus no `localIp`: the plugin discovers the device on the local network.
 - Both values: use the supplied IP and key.
 - Neither value: no per-device local connection.
+
+With `localConnection` on, a pump or valve is searched for in the network too. Many of them do not announce themselves there. They then stay on the cloud, and the debug log says "not found in the network yet". That is normal.
+
+A device without `localIp` is found by itself and followed when its IP address changes. A device with `localIp` always uses exactly that address and does not follow a change. Leave `localIp` empty unless the device cannot be found otherwise.
 
 Reserve a fixed IP address for manually configured devices (DHCP reservation). Do not use the `ip` value returned by Tuya Cloud; it is not the device's LAN address.
 

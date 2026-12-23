@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## 1.5.0-beta.6
+
+Beta. Please test it before it becomes 1.5.0. Version 1.4.0 stays the stable version until then.
+
+- Documentation only, no change in behavior. The README and the settings page now say that a pump or valve is searched for in the network too when the local connection is on for all devices, and that many of them do not answer and stay on the cloud. They also say that a device without an IP address in the settings follows a change of its IP address, and a device with one does not.
+
 ## 1.5.0-beta.5
 
 Beta. Please test it before it becomes 1.5.0. Version 1.4.0 stays the stable version until then.
