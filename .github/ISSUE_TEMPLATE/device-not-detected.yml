@@ -5,14 +5,16 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for helping to improve device detection. The plugin detects devices automatically from their schema, so the schema codes are all that is needed.
+        Thanks for helping to improve device detection. The plugin detects devices automatically from their schema, so the schema is all that is needed.
+
+        **Easiest way:** in the Homebridge plugin settings, use **Load Tuya devices**, select the device and choose **Download diagnostic JSON**. The file leaves out device and account IDs, names, live values, credentials, local keys and network addresses. Paste its content below, after you have looked it over.
 
         **Please remove personal data before you post anything:** local keys, user IDs, IP addresses, coordinates, tokens, passwords and device names.
   - type: textarea
     id: codes
     attributes:
-      label: Schema codes of the device
-      description: The device lines from the Homebridge log with Debug logging enabled, or the list of codes with their type, value range and scale from the Tuya IoT Platform.
+      label: Diagnostic JSON or schema codes of the device
+      description: The content of the diagnostic JSON file. Alternatively, the device lines from the Homebridge log with Debug logging enabled, or the list of codes with their type, value range and scale from the Tuya IoT Platform.
       render: text
     validations:
       required: true
