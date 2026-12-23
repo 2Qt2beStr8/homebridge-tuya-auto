@@ -47,7 +47,9 @@ test('diagnostic report includes useful schema metadata but no identifying or li
     assert.equal(serialized.includes(secret), false);
   }
   assert.equal(serialized.includes('"value":'), false);
-  assert.equal(serialized.includes('unlock_password'), false);
+  for (const code of ['unlock_password', 'verification_code', 'auth_token', 'user_phone', 'id_card_number']) {
+    assert.equal(serialized.includes(code), false);
+  }
 });
 
 test('diagnostic report keeps only allowlisted Thing Model metadata', () => {
