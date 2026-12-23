@@ -893,7 +893,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       seen.add(uuid);
       if (extra === undefined && !EXPOSED_KINDS.includes(result.kind)) {
         if (result.kind === 'unsupported') {
-          this.log.warn('%s: this device type is not supported yet. To get it supported, open a "Device not detected correctly" issue on GitHub and attach the diagnostic JSON (plugin settings > Load Tuya devices > Download diagnostic JSON).', device.name);
+          this.log.warn('%s: this device type is not supported yet. To get it supported, open a "Device not detected correctly" issue on GitHub and attach the diagnostic JSON (plugin settings > Check connection and load devices > Download diagnostic JSON).', device.name);
         } else {
           this.log.warn('%s: %s devices are not available in HomeKit yet.', device.name, result.kind);
         }

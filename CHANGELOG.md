@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file.
 
 - Internal: the three readers of the Tuya thing model share one function, the choice of services in the experimental device types is a table instead of nested conditions, and the readers of the thing model have their own tests. No change in behavior.
 - The diagnostic export of a device now also says what the plugin detected: the device type, the functions it assigned and the data points it does not use. A report for a device that is not detected correctly no longer needs the debug log. Codes that look sensitive are left out as before.
+- Settings page: the button "Load Tuya devices" is now "Check connection and load devices". If the login or the device list fails, the page shows the same help as the log (for example for code 1106, an expired subscription or a missing API authorization) and says when no devices are listed. Errors start with the word "Error", so they do not rely on color.
 
 ## 1.4.0
 

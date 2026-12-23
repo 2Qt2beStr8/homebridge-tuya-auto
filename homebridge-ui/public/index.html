@@ -2,7 +2,7 @@
   <h3>Tuya device diagnostics</h3>
   <p>Generate a support report for one device. The report contains the device category, schema, data-point names and Thing Model metadata when available. It excludes device and account IDs, device names, live values, passwords, tokens, local keys and network addresses. Nothing is uploaded or sent automatically.</p>
   <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
-    <button id="load-devices" class="btn btn-primary">Load Tuya devices</button>
+    <button id="load-devices" class="btn btn-primary">Check connection and load devices</button>
     <select id="device-list" class="form-select" style="max-width: 28rem" disabled>
       <option value="">Select a device…</option>
     </select>
@@ -23,7 +23,7 @@
   let pluginConfig;
 
   const setStatus = (message, isError = false) => {
-    status.textContent = message;
+    status.textContent = isError ? `Error: ${message}` : message;
     status.className = isError ? 'text-danger' : 'text-muted';
   };
 
@@ -61,14 +61,14 @@
         password: pluginConfig.password,
         appSchema: pluginConfig.appSchema,
       };
-      const devices = await homebridge.request('/devices', { config: authConfig });
+      const { devices, message } = await homebridge.request('/devices', { config: authConfig });
       select.replaceChildren(new Option('Select a device…', ''));
       for (const device of devices) {
         const label = [device.name, device.category, device.product].filter(Boolean).join(' — ');
         select.add(new Option(label, device.id));
       }
       select.disabled = false;
-      setStatus(`${devices.length} device(s) found. Choose one to create its report.`);
+      setStatus(message);
     } catch (error) {
       setStatus(error.message || 'Could not load Tuya devices.', true);
     } finally {

@@ -208,7 +208,7 @@ An entry's `shownThrough` overrides the global `matter` setting for that device.
 
 ### Per-device diagnostic export
 
-In the Homebridge plugin settings, use **Load Tuya devices**, select one device and choose **Download diagnostic JSON**. The report includes the device category, schema, data-point names and types, the Thing Model when Tuya provides it, and what the plugin makes of the device (the detected type, the functions it assigned and the data points it does not use). It deliberately omits device and account IDs, device names, live values, credentials, local keys, network addresses and sensitive data-point codes. The report is generated only when requested, downloaded locally and never uploaded automatically. Review the file before sharing it.
+In the Homebridge plugin settings, use **Check connection and load devices**, select one device and choose **Download diagnostic JSON**. The report includes the device category, schema, data-point names and types, the Thing Model when Tuya provides it, and what the plugin makes of the device (the detected type, the functions it assigned and the data points it does not use). It deliberately omits device and account IDs, device names, live values, credentials, local keys, network addresses and sensitive data-point codes. The report is generated only when requested, downloaded locally and never uploaded automatically. Review the file before sharing it.
 
 ## Optional features
 
