@@ -40,7 +40,8 @@
     "LICENSE",
     "NOTICE",
     "README.md",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "homebridge-ui"
   ],
   "publishConfig": {
     "access": "public"
@@ -54,7 +55,8 @@
     "prepublishOnly": "npm run lint && npm run build"
   },
   "dependencies": {
-    "mqtt": "^5.10.0"
+    "mqtt": "^5.10.0",
+    "@homebridge/plugin-ui-utils": "^2.3.1"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
