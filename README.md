@@ -245,7 +245,7 @@ The Home app then provides a duration and remaining-time display. The default du
 1. When a valve is turned on from HomeKit, the plugin starts and persists an end time.
 2. If the device exposes a usable countdown data point, the plugin also programs that countdown. Some pumps expose a run-time property called `Duration`; the plugin sets it before switching the pump on.
 3. When the timer expires, the plugin sends an off command. A locally confirmed command counts as confirmation. If the command goes through Tuya Cloud, cloud acceptance alone is not treated as proof: the plugin waits eight seconds and reads the device status. Only an explicit Boolean `false` confirms that the device is off.
-4. If the off state is not confirmed, the plugin waits 30 seconds between attempts 1–9. After attempt 10, it waits five minutes between further attempts until the device confirms off.
+4. If the off state is not confirmed, the plugin waits 30 seconds between attempts 1–9. After attempt 10, it waits five minutes between further attempts until the device confirms off. Exception: if Tuya Cloud reports the device as offline and its last reported state was off, a failed command ends the order, because the device cannot be running. An unknown or on state is always retried.
 5. The pending off order and timer are stored with the Homebridge accessory. On restart, the plugin resumes the timer or retries an overdue/unconfirmed shutdown.
 
 A new turn-on starts a new run and invalidates outstanding off attempts from the previous run. This prevents a delayed retry from switching off a newer run.
@@ -288,7 +288,7 @@ Common cases:
 | Live updates unavailable | Tuya project subscriptions; polling continues as fallback. |
 | Local device not found | Same LAN/VLAN, UDP discovery ports, fixed IP or Docker host networking. |
 | Local connection resets | Local key, IP address or another client already connected to the device. |
-| Valve is not confirmed off | Device connectivity and its reported switch state. The plugin continues retrying. |
+| Valve is not confirmed off | Device connectivity and its reported switch state. The plugin keeps retrying, unless the device is offline and was last reported off. |
 
 Before posting logs or configuration, remove local keys, Access Secret, passwords, tokens, user/device IDs, IP addresses and coordinates. Never publish credentials.
 
