@@ -458,6 +458,22 @@ void test('a device that reports off while the shutdown order is open says so an
   assert.equal(readShutdown(h.accessory.context, 'switch').offPending, true);
 }));
 
+void test('a device that is turned off outside HomeKit ends the timer, says so and gets no further command', withClock(async () => {
+  const h = build({ schema: VALVE_SCHEMA, status: [{ code: 'switch', value: false }], valve: true });
+  const valve = h.accessory.service('Valve', 'switch');
+  await valve.char('SetDuration').set(300);
+  await valve.char('Active').set(ACTIVE);
+  await advance(70_000);
+  h.cloud.status = [{ code: 'switch', value: false }];
+  h.subject.update({ online: true, status: [{ code: 'switch', value: false }] });
+  await advance(0);
+  assert.ok(h.logs.some(line => line.includes('the valve timer ends because the device was turned off outside HomeKit')));
+  assert.deepEqual(readShutdown(h.accessory.context, 'switch'), { endsAt: undefined, offPending: false });
+  await advance(300_000);
+  assert.equal(h.logs.some(line => line.includes('the timer ended, turning off')), false);
+  assert.deepEqual(h.cloud.sent(), [['switch', true]]);
+}));
+
 void test('turning the valve off in the Home app sends the command and waits for the confirmation', withClock(async () => {
   const h = build({ schema: VALVE_SCHEMA, status: [{ code: 'switch', value: true }], valve: true });
   const valve = h.accessory.service('Valve', 'switch');
