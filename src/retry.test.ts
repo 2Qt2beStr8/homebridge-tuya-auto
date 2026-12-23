@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CREDENTIALS_DELAY_MS, RetryPlan, errorKind, formatWait, loginFailureKind, nextDelay } from './retry.js';
+import { cloudHint } from './tuya/api.js';
 import { TuyaCloudError } from './tuya/devices.js';
 
 void test('nextDelay for a network problem grows and stops at ten minutes', () => {
@@ -99,4 +100,12 @@ void test('RetryPlan starts counting again from the first wait after a success o
   assert.equal(plan.failed('temporary'), 30_000);
   assert.equal(plan.begin(), true);
   assert.equal(plan.failed('temporary'), 60_000);
+});
+
+
+void test('cloudHint explains the usual Tuya errors after the login and knows no hint for others', () => {
+  assert.match(cloudHint(28841002) ?? '', /expired/);
+  assert.match(cloudHint(28841105) ?? '', /authorize/);
+  assert.match(cloudHint(1106) ?? '', /link it again/);
+  assert.equal(cloudHint(99999), undefined);
 });

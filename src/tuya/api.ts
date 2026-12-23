@@ -64,11 +64,22 @@ function isTokenResult(value: unknown): value is TokenResult {
 
 export const LOGIN_HINTS: Record<number, string> = {
   1004: 'Check the data center, Access ID and Access Secret.',
-  1106: 'Check country code, app account, password and app type. The app account must be linked to the cloud project.',
+  1106: 'Check country code, app account, password and app type. The app account must be linked to the cloud project. If it is, unlink it in the cloud project (Devices > Link App Account) and link it again. A project created before May 2021 must be replaced by a new one.',
   1114: 'Check the data center, Access ID and Access Secret.',
   2401: 'User name or password is wrong.',
   2406: 'Wrong data center, or the app account is not linked to the cloud project.',
 };
+
+/** Errors that Tuya answers after the login, usually when the devices are read. */
+const CLOUD_HINTS: Record<number, string> = {
+  28841002: 'The subscription of the cloud project has expired. Extend the trial period in the Tuya IoT Platform under Cloud > Cloud Services > IoT Core.',
+  28841105: 'The cloud project is not allowed to use this API. In the Tuya IoT Platform, subscribe to and authorize IoT Core, Authorization Token Management and Device Status Notification.',
+};
+
+/** Tells the user what to do about a known Tuya error code. */
+export function cloudHint(code: number): string | undefined {
+  return LOGIN_HINTS[code] ?? CLOUD_HINTS[code];
+}
 
 export function sha256Hex(value: string): string {
   return createHash('sha256').update(value).digest('hex');
