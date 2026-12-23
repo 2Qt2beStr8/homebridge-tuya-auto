@@ -40,6 +40,7 @@ export class MatterOutlet {
   private readonly toggles: Of<'switch'>[];
   /** Readings that wait for a new value from Tuya after switch-on, with the old stored value. */
   private readonly waiting = new Map<ReadingKind, unknown>();
+  private lastLogged: string | undefined;
   /** Values that a command from Matter is switching to right now. A change to such a value is not "outside Matter". */
   private readonly own = new Map<string, boolean>();
   /** Set by the platform. True while the local connection delivers fresh values, so nothing has to wait. */
@@ -199,7 +200,13 @@ export class MatterOutlet {
       parts.push(`${amperes.toFixed(3)} A`);
     }
     const note = this.waiting.size > 0 ? ' (power and current wait for a new value from Tuya)' : '';
-    this.log.debug('%s (Matter): %s%s', this.name, parts.length > 0 ? parts.join(', ') : 'no measurement values from Tuya yet', note);
+    const text = `${parts.length > 0 ? parts.join(', ') : 'no measurement values from Tuya yet'}${note}`;
+    // Local and cloud reports often carry the same values. Log a line only when it differs from the last one.
+    if (text === this.lastLogged) {
+      return;
+    }
+    this.lastLogged = text;
+    this.log.debug('%s (Matter): %s', this.name, text);
   }
 
   accessories(): object[] {

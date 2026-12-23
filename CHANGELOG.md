@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## Unreleased
+
+- Debug log: the Matter measurement line of an outlet is no longer written twice when local and cloud report the same values.
+
 ## 1.4.0-beta.4
 
 Beta. Please test it before it becomes 1.4.0.
