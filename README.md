@@ -144,6 +144,10 @@ The schema requires `name`, `accessId`, `accessKey`, `countryCode`, `username` a
 | `devices` | Per-device overrides and optional local settings. | No default is defined |
 | `debug` | Include detected data points and measurement details in logs. | `false` |
 
+### Per-device diagnostic export
+
+In the Homebridge plugin settings, use **Load Tuya devices**, select one device and choose **Download diagnostic JSON**. The report includes the device category, schema, data-point names and types, and the Thing Model when Tuya provides it. It deliberately omits device and account IDs, device names, live values, credentials, local keys, network addresses and sensitive data-point codes. The report is generated only when requested, downloaded locally and never uploaded automatically. Review the file before sharing it.
+
 A per-device entry can use either a device name or a device ID. An ID is more robust when the device is renamed in the Tuya app.
 
 ```json
