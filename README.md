@@ -38,6 +38,7 @@ Tuya Auto is a dynamic platform plugin for [Homebridge](https://homebridge.io). 
 - [Setup](#setup)
 - [Supported device types](#supported-device-types)
 - [Configuration](#configuration)
+  - [Per-device diagnostic export](#per-device-diagnostic-export)
 - [Optional features](#optional-features)
   - [Matter for outlets](#matter-for-outlets)
   - [Local connection](#local-connection)
@@ -81,6 +82,8 @@ Or install from the command line:
 npm install -g @2qt2bestr8/homebridge-tuya-auto
 ```
 
+Pre-release versions are published under the `beta` tag. To try one, install `@2qt2bestr8/homebridge-tuya-auto@beta`.
+
 ### 3. Enter your credentials
 
 Add the Tuya Auto platform in Homebridge settings and enter:
@@ -109,7 +112,7 @@ Devices are classified primarily from their Tuya schema and data-point codes. Un
 | Switches | Switch | Multi-gang devices create one service per switch gang. | Tested |
 | Temperature and humidity sensors | Temperature / Humidity Sensor | Battery level or battery state is exposed when available. | Tested; reported readings checked against the sensors |
 | Water valves and irrigators | Irrigation Valve | Tuya categories `sfkzq` and `ggq` are detected automatically. | Not tested on real valve hardware |
-| Lights | Lightbulb | On/off, brightness, colour temperature and colour when present in the schema. | Two lights tested for local Matter on/off control |
+| Lights | Lightbulb | On/off, brightness, colour temperature and colour when present in the schema. | Not tested |
 | Curtains and blinds | Window Covering | Position and/or open/close control, depending on the schema. | Not tested |
 | Contact, motion, leak and smoke sensors | Matching HomeKit sensor | Detected from supported data-point codes. | Not tested |
 | Pumps | Irrigation Valve | Simple on/off pumps classified as switches can be shown as timed valves with `shownAs: "valve"`. | One pump tested with a five-minute run on beta.2 |
@@ -144,9 +147,7 @@ The schema requires `name`, `accessId`, `accessKey`, `countryCode`, `username` a
 | `devices` | Per-device overrides and optional local settings. | No default is defined |
 | `debug` | Include detected data points and measurement details in logs. | `false` |
 
-### Per-device diagnostic export
-
-In the Homebridge plugin settings, use **Load Tuya devices**, select one device and choose **Download diagnostic JSON**. The report includes the device category, schema, data-point names and types, and the Thing Model when Tuya provides it. It deliberately omits device and account IDs, device names, live values, credentials, local keys, network addresses and sensitive data-point codes. The report is generated only when requested, downloaded locally and never uploaded automatically. Review the file before sharing it.
+### Per-device entries
 
 A per-device entry can use either a device name or a device ID. An ID is more robust when the device is renamed in the Tuya app.
 
@@ -184,6 +185,10 @@ Per-device properties:
 
 An entry's `shownThrough` overrides the global `matter` setting for that device. A device shown through Matter is not also exposed as a HomeKit accessory. If an outlet is renamed and the existing Matter entry no longer matches a device, the outlet remains exposed in Matter until that entry is updated. The Homebridge log asks you to adjust the Matter entry.
 
+### Per-device diagnostic export
+
+In the Homebridge plugin settings, use **Load Tuya devices**, select one device and choose **Download diagnostic JSON**. The report includes the device category, schema, data-point names and types, and the Thing Model when Tuya provides it. It deliberately omits device and account IDs, device names, live values, credentials, local keys, network addresses and sensitive data-point codes. The report is generated only when requested, downloaded locally and never uploaded automatically. Review the file before sharing it.
+
 ## Optional features
 
 ### Matter for outlets
@@ -205,7 +210,7 @@ Matter support is optional and experimental. The plugin is not a certified Matte
 
 ### Local connection
 
-The optional LAN connection lets the plugin read and switch supported outlets and switches directly, rather than relying only on the Tuya cloud. It supports Tuya protocols **3.3, 3.4 and 3.5**. This feature is new and has had limited testing; initial local-connection tests used simulated devices, so behaviour with physical devices may vary.
+The optional LAN connection lets the plugin read and switch supported outlets and switches directly, rather than relying only on the Tuya cloud. It supports Tuya protocols **3.3, 3.4 and 3.5**. This feature is new and has had limited testing. It has been tested on real outlets using protocol 3.3; protocols 3.4 and 3.5 have only been tested with simulated devices, so behaviour with other devices may vary.
 
 You can enable `localConnection` for all outlets and switches, or configure a device individually:
 
@@ -233,7 +238,7 @@ Reserve a fixed IP address for manually configured devices (DHCP reservation). D
 
 A water valve is detected automatically for Tuya categories `sfkzq` and `ggq`. A simple on/off switch or pump classified as a switch can be presented as an irrigation valve by adding it to `devices` with `shownAs: "valve"`. An outlet/plug is not eligible for this override. Set `shownAs: "switch"` to keep a detected water valve as a regular switch.
 
-The Home app then provides a duration and remaining-time display. The default duration is **10 minutes**. The selectable range starts at **one minute** and is capped at the lower of **60 minutes** or the device's reported maximum; the step size is one minute. For the tested pump, the available range is **1–30 minutes**. A duration of zero is treated as the 10-minute default, so the plugin does not intentionally start an unlimited run.
+The Home app then provides a duration and remaining-time display. The default duration is **10 minutes**. The plugin allows durations from **one minute**, capped at the lower of **60 minutes** or the device's reported maximum; the step size is one minute. For the tested pump, the available range is **1–30 minutes**. The Home app decides which durations its picker offers; it may list only longer steps (for example a minimum of five minutes). A duration of zero is treated as the 10-minute default, so the plugin does not intentionally start an unlimited run.
 
 **How the automatic shutoff works**
 
@@ -250,9 +255,7 @@ A new turn-on starts a new run and invalidates outstanding off attempts from the
 > [!CAUTION]
 > If a device has no built-in countdown and Homebridge is stopped or unavailable, the plugin cannot send its own timed off command while it is not running. The saved timer is resumed when Homebridge starts again. A device-side countdown is preferable where available.
 
-**Device-specific run times:** if the device exposes a supported `Duration` property, the plugin writes the selected duration before switching it on. The Home app duration is limited to the lower of 60 minutes and the device's reported maximum; for the tested pump, the range is 1–30 minutes. The pump's other settings, such as `Interval` and `AutoRun`, are not changed.
-
-
+**Device-specific run times:** if the device exposes a supported `Duration` property, the plugin writes the selected duration before switching it on. The pump's other settings, such as `Interval` and `AutoRun`, are not changed.
 
 The valve replaces the device's switch service in HomeKit. Rooms and automations may need to be configured again. A water valve set to `shownAs: "switch"` remains a normal switch. The valve feature does not create daily schedules; use Home or Tuya app automations for schedules.
 
@@ -306,7 +309,7 @@ Before posting logs or configuration, remove local keys, Access Secret, password
 
 The project has been exercised in CI on Node.js 22, 24 and 26, including install, lint, build and automated tests.
 
-Real-device checks have covered outlets, switches, two lights and a heated blanket controlled through Matter, temperature/humidity sensors, and an irrigation pump with a Wi-Fi timer. On **1.4.0-beta.3**, local Matter on/off commands for the lights and heated blanket succeeded, and the sensor readings were reported correctly. The pump was tested on **1.4.0-beta.2** and switched off after its configured five-minute run. These checks confirm only the tested setups; they are not compatibility guarantees for other models.
+Real-device checks have covered outlets (including a heated blanket) in HomeKit and through Matter, temperature/humidity sensors, and an irrigation pump with a Wi-Fi timer. Local connections were tested on real outlets using protocol 3.3. On **1.4.0-beta.3**, local Matter on/off commands for outlets succeeded, and the sensor readings were reported correctly. Protocols 3.4 and 3.5 have so far only been tested with simulated devices. Lights, curtains and the other device types have not been tested on real hardware. The pump was tested on **1.4.0-beta.2** and switched off after its configured five-minute run. These checks confirm only the tested setups; they are not compatibility guarantees for other models.
 
 ## Disclaimer and license
 
