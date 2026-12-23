@@ -45,15 +45,11 @@ Tuya Auto is a dynamic platform plugin for [Homebridge](https://homebridge.io). 
 
 ## How it works
 
-```mermaid
-flowchart LR
-    A["Tuya cloud<br/>(OpenAPI + MQTT)"] <--> P["Tuya Auto<br/>in Homebridge"]
-    L["Device in your network<br/>(optional local connection)"] <-.-> P
-    P --> H["HomeKit<br/>(Home app)"]
-    P -.-> M["Matter<br/>(optional, outlets)"]
-```
+<p align="center">
+  <img src="https://raw.githubusercontent.com/2Qt2beStr8/homebridge-tuya-auto/main/docs/how-it-works.svg" alt="Tuya Auto exchanges data with the Tuya cloud and passes devices to HomeKit. Optionally it also talks to devices in your network directly and exposes outlets through Matter." width="640">
+</p>
 
-Solid lines are always used. Dashed lines are optional features. Without a local connection, everything goes through the Tuya cloud.
+Solid boxes and lines are always used. Dashed ones are optional features. Without a local connection, everything goes through the Tuya cloud.
 
 ## Contents
 
