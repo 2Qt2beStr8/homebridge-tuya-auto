@@ -1,0 +1,71 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildDeviceDiagnosticReport } from './diagnostics.js';
+import type { TuyaDevice } from './tuya/types.js';
+
+const device: TuyaDevice = {
+  id: 'secret-device-id',
+  name: 'Private living room device',
+  category: 'cz',
+  online: true,
+  productId: 'private-product-id',
+  productName: 'Smart Switch',
+  ownerId: 'private-owner-id',
+  schema: [{
+    code: 'switch_1',
+    mode: 'rw',
+    type: 'Boolean',
+    property: { type: 'bool', min: 0, max: 1, unit: 'state', localKey: 'must-not-leak' },
+  }],
+  status: [
+    { code: 'switch_1', value: true },
+    { code: 'unlock_password', value: '123456' },
+  ],
+};
+
+test('diagnostic report includes useful schema metadata but no identifying or live data', () => {
+  const report = buildDeviceDiagnosticReport({
+    device,
+    generatedAt: new Date('2026-12-23T12:00:00.000Z'),
+  });
+  const serialized = JSON.stringify(report);
+
+  assert.equal(report.formatVersion, 1);
+  assert.equal(report.generatedAt, '2026-12-23T12:00:00.000Z');
+  assert.equal(report.device.schema[0]?.property['max'], 1);
+  assert.equal(report.device.status[0]?.valueType, 'boolean');
+  assert.equal(report.device.status[1]?.valueType, 'string');
+  for (const secret of [
+    device.id, device.name, device.productId, device.ownerId,
+    'must-not-leak', '123456', 'secret-device-id',
+  ]) {
+    assert.equal(serialized.includes(secret), false);
+  }
+  assert.equal(serialized.includes('"value":'), false);
+});
+
+test('diagnostic report keeps only allowlisted Thing Model metadata', () => {
+  const report = buildDeviceDiagnosticReport({
+    device,
+    thingModel: {
+      services: [{
+        properties: [{
+          code: 'countdown',
+          accessMode: 'rw',
+          abilityId: 7,
+          typeSpec: { type: 'value', min: 0, max: 3600, unit: 's', password: 'private' },
+        }],
+      }],
+      deviceId: 'private-device-id',
+    },
+  });
+  const serialized = JSON.stringify(report);
+  assert.match(serialized, /countdown/);
+  assert.match(serialized, /3600/);
+  assert.equal(serialized.includes('private'), false);
+});
+
+test('malformed Thing Model data is omitted safely', () => {
+  const report = buildDeviceDiagnosticReport({ device, thingModel: { services: 'invalid' } });
+  assert.equal(report.device.thingModel, undefined);
+});
