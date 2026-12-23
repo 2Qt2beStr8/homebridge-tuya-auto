@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## 1.5.0-beta.3
+
+Beta. Please test it before it becomes 1.5.0. Version 1.4.0 stays the stable version until then.
+
+- Settings page: the diagnostic report is now shown in a box on the page, with a "Copy report" button. The file download is still started, but browsers can block it without a sign (Safari on an iPhone does), and the old message "downloaded" was then wrong. The message no longer claims a download.
+
 ## 1.5.0-beta.2
 
 Beta. Please test it before it becomes 1.5.0. Version 1.4.0 stays the stable version until then.
