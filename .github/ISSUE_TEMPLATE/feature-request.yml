@@ -1,0 +1,32 @@
+name: Feature request
+description: Suggest an improvement or a new device capability
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem should this solve?
+      description: Describe the use case and what is difficult or impossible today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Suggested solution
+      description: Explain the behaviour you would expect. Device examples are helpful.
+    validations:
+      required: false
+  - type: textarea
+    id: device
+    attributes:
+      label: Device details (if relevant)
+      description: Tuya category, product/model and the functions you want to use. Do not include device IDs, local keys or account information.
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: Plugin version
+      placeholder: 1.4.0-beta.3
+    validations:
+      required: false
