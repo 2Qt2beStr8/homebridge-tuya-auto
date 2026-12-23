@@ -619,6 +619,7 @@ export class DeviceAccessory {
       wait: pause,
       read: () => fetchDeviceStatus(this.cloud, this.deviceId),
       isCurrent: () => this.valveRuns.isCurrent(code, run),
+      assumedOff: () => !this.online && this.flag(code) === false,
     };
   }
 
@@ -690,6 +691,12 @@ export class DeviceAccessory {
     try {
       delivery = await steps.send();
     } catch (error) {
+      if (steps.isCurrent() && steps.assumedOff?.() === true) {
+        // The device is offline and was last reported off. There is nothing to switch off, so the order ends here and does not repeat.
+        this.log.info('%s: the device is offline and was last reported off. The order to turn off ends here.', this.label(code));
+        this.confirmOff(code, service, run);
+        return;
+      }
       this.retryOff(code, service, 1, run);
       throw error;
     }

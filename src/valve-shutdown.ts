@@ -177,6 +177,12 @@ export interface OffSteps {
   read: () => Promise<readonly Reading[]>;
   /** False as soon as a new run of the switch has started. An outdated attempt must do nothing more. */
   isCurrent: () => boolean;
+  /**
+   * True if the Tuya Cloud reports the device as offline and the last state it reported was "off". A device that cannot be reached
+   * cannot be switched off, and it is not running as far as anyone knows. Then a failed command ends the order instead of repeating it forever.
+   * Left out, the device is never assumed to be off.
+   */
+  assumedOff?: () => boolean;
 }
 
 /**
@@ -213,7 +219,10 @@ export async function attemptOff(steps: OffSteps, code: string): Promise<OffOutc
   try {
     delivery = await steps.send();
   } catch {
-    return steps.isCurrent() ? 'unconfirmed' : 'stale';
+    if (!steps.isCurrent()) {
+      return 'stale';
+    }
+    return steps.assumedOff?.() === true ? 'confirmed' : 'unconfirmed';
   }
   return verifyDelivered(steps, code, delivery);
 }
