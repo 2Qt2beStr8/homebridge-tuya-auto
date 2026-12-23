@@ -103,7 +103,7 @@ export function buildDeviceDiagnosticReport(input: DeviceDiagnosticInput): Devic
       })),
       status: status.filter(entry => isSafeCode(entry.code)).map(entry => ({
         code: entry.code,
-        valueType: typeof entry.value,
+        valueType: typeof entry.value === 'boolean' ? 'boolean' : typeof entry.value === 'number' ? 'number' : 'string',
       })),
       thingModel: safeThingModel(input.thingModel),
     },
