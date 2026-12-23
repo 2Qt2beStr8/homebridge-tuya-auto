@@ -46,6 +46,7 @@ Tuya Auto is a dynamic platform plugin for [Homebridge](https://homebridge.io). 
 - [Troubleshooting](#troubleshooting)
 - [Known limitations](#known-limitations)
 - [Testing status](#testing-status)
+- [Project roadmap](ROADMAP.md)
 - [Disclaimer and license](#disclaimer-and-license)
 
 ## Requirements
@@ -106,12 +107,12 @@ Devices are classified primarily from their Tuya schema and data-point codes. Un
 | --- | --- | --- | --- |
 | Outlets and plugs | Outlet | Power, voltage and current are exposed as Eve characteristics in HomeKit. Matter is an optional alternative for compatible Home apps. | Tested |
 | Switches | Switch | Multi-gang devices create one service per switch gang. | Tested |
-| Temperature and humidity sensors | Temperature / Humidity Sensor | Battery level or battery state is exposed when available. | Tested |
+| Temperature and humidity sensors | Temperature / Humidity Sensor | Battery level or battery state is exposed when available. | Tested; reported readings checked against the sensors |
 | Water valves and irrigators | Irrigation Valve | Tuya categories `sfkzq` and `ggq` are detected automatically. | Not tested on real valve hardware |
-| Lights | Lightbulb | On/off, brightness, colour temperature and colour when present in the schema. | Not tested |
+| Lights | Lightbulb | On/off, brightness, colour temperature and colour when present in the schema. | Two lights tested for local Matter on/off control |
 | Curtains and blinds | Window Covering | Position and/or open/close control, depending on the schema. | Not tested |
 | Contact, motion, leak and smoke sensors | Matching HomeKit sensor | Detected from supported data-point codes. | Not tested |
-| Pumps | Irrigation Valve | Simple on/off pumps classified as switches can be shown as timed valves with `shownAs: "valve"`. | One pump tested with a five-minute run |
+| Pumps | Irrigation Valve | Simple on/off pumps classified as switches can be shown as timed valves with `shownAs: "valve"`. | One pump tested with a five-minute run on beta.2 |
 | Fans | Fan | Requires category `fs` or `fsd`, or `fan_speed_percent`; speed and optional swing. Experimental setting required. | Not tested |
 | Thermostats and air conditioners | Thermostat | Target temperature and recognised heat/cool/auto modes. Experimental setting required. | Not tested |
 | Humidifiers and dehumidifiers | Humidifier / Dehumidifier | Target humidity. Experimental setting required. | Not tested |
@@ -301,7 +302,7 @@ Before posting logs or configuration, remove local keys, Access Secret, password
 
 The project has been exercised in CI on Node.js 22, 24 and 26, including install, lint, build and automated tests.
 
-Real-device checks have covered outlets, switches, temperature/humidity sensors and an irrigation pump with a Wi-Fi timer. The pump was tested with version **1.4.0-beta.2**: it switched off after the configured five-minute run. This is a practical test of that pump setup, not a compatibility guarantee for all pumps or valves.
+Real-device checks have covered outlets, switches, two lights and a heated blanket controlled through Matter, temperature/humidity sensors, and an irrigation pump with a Wi-Fi timer. On **1.4.0-beta.3**, local Matter on/off commands for the lights and heated blanket succeeded, and the sensor readings were reported correctly. The pump was tested on **1.4.0-beta.2** and switched off after its configured five-minute run. These checks confirm only the tested setups; they are not compatibility guarantees for other models.
 
 ## Disclaimer and license
 
