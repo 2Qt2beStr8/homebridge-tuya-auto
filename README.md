@@ -278,7 +278,7 @@ Experimental mappings apply only where the device would otherwise be an ordinary
 
 1. Enable **Debug logging** in the plugin settings and restart Homebridge.
 2. Find the device's log entries and its detected data-point codes.
-3. If a device is not recognised, open an [issue](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new/choose) and include the relevant log lines and device category.
+3. If a device is not recognised, open an [issue](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new/choose) and attach its diagnostic JSON (see [Per-device diagnostic export](#per-device-diagnostic-export)). If a device works, please tell us with the **Device works** form, so that its type can be marked as tested in the table above.
 
 Common cases:
 

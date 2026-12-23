@@ -1,0 +1,52 @@
+name: Device works
+description: Tell us which device you used successfully (or with problems), so the list of tested devices grows
+labels: [device-report]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing. Reports of devices that work are as valuable as bug reports. They let us mark device types as tested in the README.
+
+        **Please remove personal data before you post anything:** local keys, Access Secret, passwords, tokens, user IDs, IP addresses and device names.
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: Kind of device, brand or model, and the Tuya category if you know it.
+      placeholder: Smart plug with power measurement, category cz
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Works as expected
+        - Works, with small problems
+        - Does not work
+    validations:
+      required: true
+  - type: checkboxes
+    id: tested
+    attributes:
+      label: What you tested
+      options:
+        - label: Switching on and off from the Home app
+        - label: Values shown in the Home app (temperature, power, position ...)
+        - label: Changes made in the Tuya app appear in the Home app
+        - label: Local connection
+        - label: Matter
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything that did not work or looked odd. Attach the diagnostic JSON of the device if you can (plugin settings > Load Tuya devices > Download diagnostic JSON).
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: Plugin, Homebridge and Node.js versions
+      placeholder: Plugin 1.4.0-beta.4, Homebridge 2.6.0, Node.js 24
+    validations:
+      required: true
