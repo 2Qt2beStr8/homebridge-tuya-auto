@@ -4,7 +4,7 @@ This roadmap describes the direction of Tuya Auto. Priorities may change as beta
 
 ## Current focus
 
-- [ ] **Diagnostic export:** provide a per-device support report containing the Tuya schema, current data points and Thing Model where available. Secrets, tokens, local keys and personal identifiers must be excluded or masked before anything can be shared.
+- [x] **Diagnostic export:** a per-device Homebridge UI export is implemented. It includes schema, data-point names/types and the Thing Model where available, with credentials, identifiers, live values, local keys and network details excluded. Real Homebridge UI validation remains part of beta testing.
 - [ ] **Reliability:** make offline-device behaviour predictable, keep retries bounded where repeated attempts cannot help, and make logs explain whether a value is current, stale or unknown. Review pump/valve shutdown behaviour only when a concrete safety or reliability improvement is demonstrated.
 - [ ] **Maintainability:** continue small, behaviour-preserving extractions from the largest modules, with regression tests and CI before merge.
 - [ ] **Smart Life / Tuya Smart QR login:** investigate an account-linking flow that does not require users to create their own Tuya IoT cloud project. This depends on supported and sustainable Tuya authentication APIs.
