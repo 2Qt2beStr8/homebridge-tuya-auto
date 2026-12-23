@@ -34,7 +34,8 @@ test('diagnostic report includes useful schema metadata but no identifying or li
   assert.equal(report.generatedAt, '2026-12-23T12:00:00.000Z');
   assert.equal(report.device.schema[0]?.property['max'], 1);
   assert.equal(report.device.status[0]?.valueType, 'boolean');
-  assert.equal(report.device.status[1]?.valueType, 'string');
+  assert.equal(report.device.status.length, 1);
+  assert.equal(report.device.schema.some(entry => entry.code === 'unlock_password'), false);
   for (const secret of [
     device.id, device.name, device.productId, device.ownerId,
     'must-not-leak', '123456', 'secret-device-id',
@@ -42,6 +43,7 @@ test('diagnostic report includes useful schema metadata but no identifying or li
     assert.equal(serialized.includes(secret), false);
   }
   assert.equal(serialized.includes('"value":'), false);
+  assert.equal(serialized.includes('unlock_password'), false);
 });
 
 test('diagnostic report keeps only allowlisted Thing Model metadata', () => {
