@@ -1,10 +1,11 @@
 import type { API, Characteristic, CharacteristicValue, PlatformAccessory, Service } from 'homebridge';
 import { coalesce } from '../coalesce.js';
 import { convert, isAlarm } from '../engine/classify.js';
-import type { Capability, Classification, LightColor, Range } from '../engine/classify.js';
+import type { Capability, Classification, LightColor } from '../engine/classify.js';
 import { renamedLabel } from '../naming.js';
 import { parseHsv, type Hsv } from '../light-color.js';
 import { batteryLevelFromState, normalizeBatteryLevel } from '../battery.js';
+import { rangeFraction, rangeRawValue } from '../range.js';
 import { pruneServices, serviceKey } from './service-prune.js';
 import { isRepeatedCommand } from '../repeat.js';
 import type { LastCommand } from '../repeat.js';
@@ -217,20 +218,6 @@ export class DeviceAccessory {
 
   private find<K extends Capability['kind']>(kind: K): Of<K> | undefined {
     return this.classification.capabilities.find((c): c is Of<K> => c.kind === kind);
-  }
-
-  private fraction(range: Range): number | undefined {
-    const value = this.number(range.code, range.divisor);
-    if (value === undefined) {
-      return undefined;
-    }
-    const span = range.max - range.min;
-    return span <= 0 ? 0 : Math.min(1, Math.max(0, (value - range.min) / span));
-  }
-
-  private rawValue(range: Range, fraction: number): number {
-    const clamped = Math.min(1, Math.max(0, fraction));
-    return Math.round((range.min + clamped * (range.max - range.min)) * range.divisor);
   }
 
   private bind(characteristic: Characteristic, read: Read, write?: (value: CharacteristicValue) => Promise<void>): void {
@@ -836,7 +823,7 @@ export class DeviceAccessory {
       return value === undefined ? undefined : Math.round(Math.min(1, value.v / light.color.max) * 100);
     }
     if (light.brightness) {
-      const fraction = this.fraction(light.brightness);
+      const fraction = rangeFraction(this.number(light.brightness.code, light.brightness.divisor), light.brightness);
       return fraction === undefined ? undefined : Math.round(fraction * 100);
     }
     return undefined;
@@ -849,7 +836,7 @@ export class DeviceAccessory {
       return;
     }
     if (light.brightness) {
-      await this.command(light.brightness.code, this.rawValue(light.brightness, fraction));
+      await this.command(light.brightness.code, rangeRawValue(light.brightness, fraction));
     }
   }
 
@@ -923,12 +910,12 @@ export class DeviceAccessory {
       this.bind(
         characteristic,
         () => {
-          const fraction = this.fraction(colorTemp);
+          const fraction = rangeFraction(this.number(colorTemp.code, colorTemp.divisor), colorTemp);
           return fraction === undefined ? undefined : Math.round(MIRED_MAX - fraction * (MIRED_MAX - MIRED_MIN));
         },
         async value => {
           const fraction = (MIRED_MAX - Number(value)) / (MIRED_MAX - MIRED_MIN);
-          await this.command(colorTemp.code, this.rawValue(colorTemp, fraction));
+          await this.command(colorTemp.code, rangeRawValue(colorTemp, fraction));
           await this.setMode(light, 'white');
         },
       );
@@ -963,13 +950,13 @@ export class DeviceAccessory {
       const stored = this.values.get(COVER_POSITION_KEY);
       return typeof stored === 'number' ? stored : 100;
     }
-    const fraction = this.fraction(range);
+    const fraction = rangeFraction(this.number(range.code, range.divisor), range);
     return fraction === undefined ? undefined : Math.round((1 - fraction) * 100);
   }
 
   private async setCover(cover: CoverCapability, position: number): Promise<void> {
     if (cover.target) {
-      await this.command(cover.target.code, this.rawValue(cover.target, 1 - position / 100));
+      await this.command(cover.target.code, rangeRawValue(cover.target, 1 - position / 100));
       return;
     }
     if (cover.command) {
