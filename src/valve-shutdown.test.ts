@@ -283,6 +283,23 @@ void test('attemptOff: a failed command is not confirmed, but stale if the run i
   assert.equal(await attemptOff(fake({ sendFails: true, staleAt: 'send' }).steps, 'switch_1'), 'stale');
 });
 
+void test('attemptOff: a failed command ends the order if the device is offline and was last reported off', async () => {
+  const offline = fake({ sendFails: true });
+  assert.equal(await attemptOff({ ...offline.steps, assumedOff: () => true }, 'switch_1'), 'confirmed');
+  assert.equal(await attemptOff({ ...offline.steps, assumedOff: () => false }, 'switch_1'), 'unconfirmed');
+  assert.equal(await attemptOff(offline.steps, 'switch_1'), 'unconfirmed');
+});
+
+void test('attemptOff: an outdated run stays stale even if the device is assumed off', async () => {
+  const outdated = fake({ sendFails: true, staleAt: 'send' });
+  assert.equal(await attemptOff({ ...outdated.steps, assumedOff: () => true }, 'switch_1'), 'stale');
+});
+
+void test('attemptOff: a command that was delivered is still verified, whatever assumedOff says', async () => {
+  const cloud = fake({ delivery: 'cloud', status: [{ code: 'switch_1', value: true }] });
+  assert.equal(await attemptOff({ ...cloud.steps, assumedOff: () => true }, 'switch_1'), 'unconfirmed');
+});
+
 void test('attemptOff: local confirms at once, the cloud confirms after the answer, a run outdated while sending is stale', async () => {
   const local = fake({ delivery: 'local' });
   assert.equal(await attemptOff(local.steps, 'switch_1'), 'confirmed');
