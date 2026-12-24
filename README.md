@@ -238,7 +238,7 @@ You can enable `localConnection` for all outlets and switches, or configure a de
 - `localIp` plus no `localKey`: the plugin reads the key from Tuya Cloud. The IP must be an IPv4 address.
 - `localKey` plus no `localIp`: the plugin discovers the device on the local network.
 - Both values: use the supplied IP and key.
-- Neither value: no per-device local connection.
+- Neither value: the device follows the `localConnection` setting.
 
 Reserve a fixed IP address for manually configured devices (DHCP reservation). Do not use the `ip` value returned by Tuya Cloud; it is not the device's LAN address.
 
@@ -322,6 +322,7 @@ Experimental mappings apply only where the device would otherwise be an ordinary
 | --- | --- |
 | Login fails | App account, country code, app type, data center and linked Tuya project. |
 | Live updates unavailable | Tuya project subscriptions; polling continues as fallback. |
+| Tuya did not give the schema of this device | Usually a short error of the Tuya cloud. The device keeps its place in the Home app, and the plugin tries again by itself. |
 | Local device not found | Same LAN/VLAN, UDP discovery ports, fixed IP or Docker host networking. |
 | Local connection resets | Local key, IP address or another client already connected to the device. |
 | Valve is not confirmed off | Device connectivity and its reported switch state. The plugin keeps retrying, unless the device is offline and was last reported off. |
@@ -335,6 +336,8 @@ Before posting logs or configuration, remove local keys, Access Secret, password
 <details>
 <summary><strong>Show all limitations</strong></summary>
 
+- The plugin needs the Tuya cloud when it starts, also with a local connection: it reads the device list, the schema and the local keys there.
+- Devices in a Tuya home that was created while Homebridge is running appear after a restart of Homebridge.
 - Tuya cloud request quotas apply. Free cloud projects may have monthly limits.
 - Cloud measurements depend on when the device reports them. Some outlets report power, voltage and current only intermittently. Local connection can reduce this delay for supported devices.
 - Battery-powered sensors may report only when a value changes.
