@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildDeviceDiagnosticReport } from './diagnostics.js';
-import { classify } from './engine/classify.js';
 import type { TuyaDevice } from './tuya/types.js';
 
 const device: TuyaDevice = {
@@ -71,22 +70,4 @@ test('diagnostic report keeps only allowlisted Thing Model metadata', () => {
 test('malformed Thing Model data is omitted safely', () => {
   const report = buildDeviceDiagnosticReport({ device, thingModel: { services: 'invalid' } });
   assert.equal(report.device.thingModel, undefined);
-});
-
-test('diagnostic report says what the plugin detected', () => {
-  const report = buildDeviceDiagnosticReport({ device });
-  assert.equal(report.detected.kind, classify(device).kind);
-  assert.ok(report.detected.capabilities.includes('switch(switch_1)'));
-  assert.equal(report.detected.experimental, undefined);
-});
-
-test('the detected part lists unused data points but never a sensitive code', () => {
-  const entry = (code: string): TuyaDevice['schema'][number] => ({ code, mode: 'rw', type: 'String', property: {} });
-  const report = buildDeviceDiagnosticReport({
-    device: { ...device, schema: [...device.schema, entry('mystery_mode'), entry('unlock_password'), entry('local_key_hint')] },
-  });
-  assert.ok(report.detected.unusedCodes.includes('mystery_mode'));
-  const serialized = JSON.stringify(report);
-  assert.equal(serialized.includes('unlock_password'), false);
-  assert.equal(serialized.includes('local_key_hint'), false);
 });

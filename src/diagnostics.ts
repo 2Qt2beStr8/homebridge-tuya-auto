@@ -1,7 +1,3 @@
-import { classify } from './engine/classify.js';
-import type { DeviceKind } from './engine/classify.js';
-import { classifyExtra } from './engine/extra.js';
-import type { ExtraKind } from './engine/extra.js';
 import type { DeviceStatus, TuyaDevice } from './tuya/types.js';
 
 export interface DeviceDiagnosticInput {
@@ -13,16 +9,6 @@ export interface DeviceDiagnosticInput {
 export interface DeviceDiagnosticReport {
   formatVersion: 1;
   generatedAt: string;
-  /** What the plugin makes of the device. Only codes that pass the same filter as the schema. */
-  detected: {
-    kind: DeviceKind;
-    /** For example "switch(switch_1)". */
-    capabilities: string[];
-    /** Data points that the plugin does not use. */
-    unusedCodes: string[];
-    /** Experimental type (fan, thermostat, ...) for a device that has no regular type. */
-    experimental: ExtraKind | undefined;
-  };
   device: {
     category: string;
     product: string | undefined;
@@ -102,16 +88,9 @@ function safeThingModel(value: unknown): unknown {
 export function buildDeviceDiagnosticReport(input: DeviceDiagnosticInput): DeviceDiagnosticReport {
   const { device } = input;
   const status: DeviceStatus[] = Array.isArray(device.status) ? device.status : [];
-  const classification = classify(device);
   return {
     formatVersion: 1,
     generatedAt: (input.generatedAt ?? new Date()).toISOString(),
-    detected: {
-      kind: classification.kind,
-      capabilities: classification.capabilities.filter(item => isSafeCode(item.code)).map(item => `${item.kind}(${item.code})`),
-      unusedCodes: classification.unhandled.filter(isSafeCode),
-      experimental: classification.kind === 'unsupported' || classification.kind === 'switch' ? classifyExtra(device)?.kind : undefined,
-    },
     device: {
       category: device.category,
       product: device.productName || undefined,

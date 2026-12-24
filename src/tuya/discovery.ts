@@ -76,15 +76,12 @@ export class Discovery {
   private readonly sockets: dgram.Socket[] = [];
   private readonly seen = new Map<string, string>();
   private readonly watchers = new Map<string, ((ip: string) => void)[]>();
-  private moved: ((deviceId: string, ip: string) => boolean) | undefined;
+  private moved: ((deviceId: string, ip: string) => void) | undefined;
 
   constructor(private readonly log: Log) {}
 
-  /**
-   * Calls back when a device that was heard before announces itself at a different IP address.
-   * If the callback returns false, the new address could not be used yet. It is offered again at the next announcement.
-   */
-  onMoved(callback: (deviceId: string, ip: string) => boolean): void {
+  /** Calls back when a device that was heard before announces itself at a different IP address. */
+  onMoved(callback: (deviceId: string, ip: string) => void): void {
     this.moved = callback;
   }
 
@@ -107,6 +104,7 @@ export class Discovery {
     }
   }
 
+  /** Calls back once with the IP address of the device, as soon as it is heard. */
   /** Drops remembered IPs and pending watchers for devices no longer present in Tuya. */
   forgetMissing(currentIds: ReadonlySet<string>): void {
     for (const id of this.seen.keys()) {
@@ -121,7 +119,6 @@ export class Discovery {
     }
   }
 
-  /** Calls back once with the IP address of the device, as soon as it is heard. */
   watch(deviceId: string, found: (ip: string) => void): () => void {
     const ip = this.seen.get(deviceId);
     if (ip) {
@@ -163,9 +160,9 @@ export class Discovery {
       return;
     }
     const before = this.seen.get(found.id);
-    const refused = before !== undefined && before !== found.ip && this.moved?.(found.id, found.ip) === false;
-    if (!refused) {
-      this.seen.set(found.id, found.ip);
+    this.seen.set(found.id, found.ip);
+    if (before !== undefined && before !== found.ip) {
+      this.moved?.(found.id, found.ip);
     }
     const callbacks = this.watchers.get(found.id);
     if (callbacks) {

@@ -1,20 +1,17 @@
-<details class="mb-3" id="tools">
-  <summary><strong>Connection check and device diagnostics</strong></summary>
-  <p class="mt-3">The check uses the saved settings. Save your changes first, then check the connection.</p>
-  <p>The diagnostic report is for one device. It contains the device category, schema, data-point names and Thing Model metadata when available, and what the plugin detected. It excludes device and account IDs, device names, live values, passwords, tokens, local keys and network addresses. Nothing is uploaded or sent automatically.</p>
+<section class="mb-4">
+  <h3>Tuya device diagnostics</h3>
+  <p>Generate a support report for one device. The report contains the device category, schema, data-point names and Thing Model metadata when available. It excludes device and account IDs, device names, live values, passwords, tokens, local keys and network addresses. Nothing is uploaded or sent automatically.</p>
   <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
-    <button id="load-devices" class="btn btn-primary">Check connection and load devices</button>
+    <button id="load-devices" class="btn btn-primary">Load Tuya devices</button>
     <select id="device-list" class="form-select" style="max-width: 28rem" disabled>
       <option value="">Select a device…</option>
     </select>
     <button id="export-report" class="btn btn-secondary" disabled>Download diagnostic JSON</button>
   </div>
   <p id="diagnostic-status" role="status" aria-live="polite"></p>
-  <div id="report-box" hidden>
-    <textarea id="report-text" class="form-control" rows="10" readonly aria-label="Diagnostic report" style="font-family: monospace; font-size: 0.8rem"></textarea>
-    <button id="copy-report" class="btn btn-secondary mt-2">Copy report</button>
-  </div>
-</details>
+</section>
+<hr>
+<p class="text-muted">The regular plugin settings are available below.</p>
 <div id="schema-form"></div>
 
 <script>
@@ -23,16 +20,11 @@
   const exportButton = document.getElementById('export-report');
   const select = document.getElementById('device-list');
   const status = document.getElementById('diagnostic-status');
-  const reportBox = document.getElementById('report-box');
-  const reportText = document.getElementById('report-text');
-  const copyButton = document.getElementById('copy-report');
   let pluginConfig;
 
   const setStatus = (message, isError = false) => {
-    status.textContent = isError ? `Error: ${message}` : message;
-    // Normal text color: the gray of text-muted is hardly readable in the dark theme.
-    status.className = isError ? 'text-danger' : '';
-    status.style.fontWeight = isError ? '600' : '';
+    status.textContent = message;
+    status.className = isError ? 'text-danger' : 'text-muted';
   };
 
   homebridge.addEventListener('ready', async () => {
@@ -58,7 +50,6 @@
     loadButton.disabled = true;
     select.disabled = true;
     exportButton.disabled = true;
-    reportBox.hidden = true;
     setStatus('Connecting to Tuya Cloud and reading devices…');
     try {
       const authConfig = {
@@ -70,14 +61,14 @@
         password: pluginConfig.password,
         appSchema: pluginConfig.appSchema,
       };
-      const { devices, message } = await homebridge.request('/devices', { config: authConfig });
+      const devices = await homebridge.request('/devices', { config: authConfig });
       select.replaceChildren(new Option('Select a device…', ''));
       for (const device of devices) {
         const label = [device.name, device.category, device.product].filter(Boolean).join(' — ');
         select.add(new Option(label, device.id));
       }
       select.disabled = false;
-      setStatus(message);
+      setStatus(`${devices.length} device(s) found. Choose one to create its report.`);
     } catch (error) {
       setStatus(error.message || 'Could not load Tuya devices.', true);
     } finally {
@@ -87,7 +78,6 @@
 
   select.addEventListener('change', () => {
     exportButton.disabled = !select.value;
-    reportBox.hidden = true;
   });
 
   exportButton.addEventListener('click', async () => {
@@ -96,41 +86,19 @@
     setStatus('Creating a privacy-filtered report…');
     try {
       const report = await homebridge.request('/diagnostic', { deviceId: select.value });
-      const text = JSON.stringify(report, null, 2);
-      reportText.value = text;
-      reportBox.hidden = false;
-      const blob = new Blob([text], { type: 'application/json' });
+      const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
       link.download = 'tuya-device-diagnostic.json';
       link.click();
       URL.revokeObjectURL(url);
-      setStatus('The report is shown below. Tap "Copy report" and paste it into the issue. A file download was started too, but some browsers block it, for example Safari on an iPhone. Review the report before sharing.');
+      setStatus('Report generated and downloaded. Review it before sharing.');
     } catch (error) {
       setStatus(error.message || 'Could not create the report.', true);
     } finally {
       exportButton.disabled = !select.value;
     }
-  });
-  copyButton.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(reportText.value);
-      setStatus('Report copied. Paste it into the issue.');
-      return;
-    } catch {
-      // The clipboard can be blocked inside the settings frame. Select the text and try the older way.
-    }
-    reportText.focus();
-    reportText.select();
-    reportText.setSelectionRange(0, reportText.value.length);
-    let copied = false;
-    try {
-      copied = document.execCommand('copy');
-    } catch {
-      copied = false;
-    }
-    setStatus(copied ? 'Report copied. Paste it into the issue.' : 'Could not copy automatically. The text is selected: use Copy from the menu that your device shows.', !copied);
   });
 })();
 </script>
