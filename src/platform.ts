@@ -37,6 +37,8 @@ import { runTimeFailureMessage } from './valve-shutdown.js';
 
 const DEFAULT_ENDPOINT = 'https://openapi.tuyaeu.com';
 const REFRESH_INTERVAL_MS = 120_000;
+/** Longest wait before the schema of a device that Tuya did not give is read again. */
+const SCHEMA_RETRY_MAX_MS = 6 * 3_600_000;
 const EXPOSED_KINDS: DeviceKind[] = ['outlet', 'switch', 'light', 'cover', 'climate-sensor', 'sensor'];
 /** How long the plugin waits until the device confirms a command that was sent locally. */
 const LOCAL_CONFIRM_MS = 4_000;
@@ -106,6 +108,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private refreshing = false;
   private synced = false;
   private settingsChecked = false;
+  /** When the device list is read again because the schema of a device is missing. Undefined if none is missing. */
+  private schemaRetryAt: number | undefined;
+  private schemaRetries = 0;
 
   constructor(
     public readonly log: Logging,
@@ -179,7 +184,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       return;
     }
     this.settingsChecked = true;
-    const info = devices.map(device => ({ id: device.id, name: device.name, isOutlet: classify(device).kind === 'outlet' }));
+    const info = devices.map(device => ({ id: device.id, name: device.name, isOutlet: device.schemaMissing === true || classify(device).kind === 'outlet' }));
     for (const problem of checkSettings(this.config.devices, info)) {
       if (problem.reason === 'empty') {
         this.log.warn('Single devices: entry %s has neither a device name nor a device ID, so it is ignored.', problem.name);
@@ -835,6 +840,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     const first = !this.synced;
     this.synced = true;
     const placement = this.placeOutlets(devices);
+    let unknownTypes = 0;
 
     if (devices.length > 0) {
       this.known = new Set(devices.map(device => device.id));
@@ -851,6 +857,13 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       const knownOutlet = this.matter.get(device.id);
       if (knownOutlet) {
         this.renameOutlet(knownOutlet, device.name);
+        continue;
+      }
+      if (device.schemaMissing) {
+        // Without the schema the type is not known. The accessory keeps its place in the Home app until the schema can be read.
+        seen.add(uuid);
+        unknownTypes += 1;
+        this.log.warn('%s: Tuya did not give the schema of this device. It stays as it is and is read again later.', device.name);
         continue;
       }
       const result = classify(device);
@@ -920,7 +933,8 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       this.handlers.set(device.id, handler);
     }
 
-    this.startLocal(devices, log);
+    this.planSchemaRetry(unknownTypes > 0);
+    this.startLocal(devices.filter(device => !device.schemaMissing), log);
     if (devices.length > 0) {
       this.stopRemovedLinks(devices);
     }
@@ -940,7 +954,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     }
 
     this.matter
-      .sync(matterBatch, new Set(devices.map(device => device.id)), log)
+      .sync(matterBatch, new Set(devices.map(device => device.id)), log, unknownTypes > 0)
       .then(removed => {
         for (const id of removed) {
           this.states.delete(id);
@@ -965,6 +979,17 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     }
   }
 
+  /** A missing schema is read again after 2 minutes, then after 4, 8 and so on, at most every 6 hours, so a device that never has one costs few requests. */
+  private planSchemaRetry(missing: boolean): void {
+    if (!missing) {
+      this.schemaRetryAt = undefined;
+      this.schemaRetries = 0;
+      return;
+    }
+    this.schemaRetryAt = Date.now() + Math.min(SCHEMA_RETRY_MAX_MS, REFRESH_INTERVAL_MS * 2 ** this.schemaRetries);
+    this.schemaRetries += 1;
+  }
+
   private async refresh(cloud: TuyaApi, log: Log, homeIds: string[]): Promise<void> {
     if (this.refreshing) {
       return;
@@ -975,8 +1000,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       if (this.stopped) return;
       const added = [...states.keys()].some(id => !this.known.has(id));
       const removed = states.size > 0 && [...this.known].some(id => !states.has(id));
-      if (added || removed) {
-        log.debug('The device list changed. Reading the devices again.');
+      const schemaDue = this.schemaRetryAt !== undefined && Date.now() >= this.schemaRetryAt;
+      if (added || removed || schemaDue) {
+        log.debug(schemaDue ? 'A device has no schema yet. Reading the devices again.' : 'The device list changed. Reading the devices again.');
         const { devices } = await fetchDevices(cloud, log, (name, category, id) => this.wantsModel(name, category, id));
         if (this.stopped) return;
         this.sync(cloud, log, devices);

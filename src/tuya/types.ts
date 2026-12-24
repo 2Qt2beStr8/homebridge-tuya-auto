@@ -22,5 +22,7 @@ export interface TuyaDevice {
   productName: string;
   ownerId: string;
   schema: SchemaEntry[];
+  /** True if Tuya did not give the schema this time. The device type is then not known, which is not the same as "not supported". */
+  schemaMissing?: boolean;
   status: DeviceStatus[];
 }

@@ -365,6 +365,7 @@ export async function fetchDevices(api: TuyaApi, log: Log, wantsModel?: (name: s
         productName: raw.product_name,
         ownerId: raw.owner_id,
         schema,
+        ...(spec.success ? {} : { schemaMissing: true }),
         status,
       });
     }

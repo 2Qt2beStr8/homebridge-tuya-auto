@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Log, TuyaApi } from './tuya/api.js';
 import { TuyaAutoPlatform } from './platform.js';
+import { fetchDevices } from './tuya/devices.js';
 import type { TuyaDevice } from './tuya/types.js';
 import { ReportLog } from './local-report.js';
 
@@ -278,4 +279,64 @@ test('applies device online state from MQTT without discarding its last readings
     online: false,
     status: previous.status,
   });
+});
+
+test('a schema that Tuya does not give at the start keeps the outlet in Matter, and the outlet works after a later try', async () => {
+  let schemaFails = true;
+  const spec = { functions: [{ code: 'switch_1', type: 'Boolean', values: '{}' }], status: [{ code: 'switch_1', type: 'Boolean', values: '{}' }] };
+  const cloud = {
+    uid: 'user',
+    get: (path: string): Promise<unknown> => {
+      if (path.endsWith('/homes')) {
+        return Promise.resolve({ success: true, result: [{ home_id: 1 }] });
+      }
+      if (path.endsWith('/homes/1/devices')) {
+        return Promise.resolve({
+          success: true,
+          result: ['a', 'b'].map(id => ({ id, name: id, category: 'cz', online: true, status: [{ code: 'switch_1', value: true }] })),
+        });
+      }
+      return Promise.resolve(path.includes('/devices/a/') && schemaFails ? { success: false, code: 500, msg: 'system error' } : { success: true, result: spec });
+    },
+  } as unknown as TuyaApi;
+  const removed: string[] = [];
+  const registered: string[] = [];
+  const ids = (list: object[]): string[] => list.map(item => (item as { UUID: string }).UUID);
+  const matter = {
+    deviceTypes: {},
+    registerPlatformAccessories: (_plugin: string, _platform: string, list: object[]) => { registered.push(...ids(list)); return Promise.resolve(); },
+    unregisterPlatformAccessories: (_plugin: string, _platform: string, list: object[]) => { removed.push(...ids(list)); return Promise.resolve(); },
+    updateAccessoryState: () => Promise.resolve(),
+  };
+  const api = { matter, hap: { Service: {}, Characteristic: {}, uuid: { generate: (seed: string) => seed } }, on: () => undefined };
+  const quiet = { info: () => undefined, warn: () => undefined, error: () => undefined, debug: () => undefined };
+  const config = { platform: 'TuyaAuto', accessId: 'x', accessKey: 'x', username: 'x', password: 'x', matter: true };
+  const platform = new TuyaAutoPlatform(quiet as never, config, api as never);
+  platform.configureMatterAccessory({ UUID: 'matter:a:switch_1' });
+  platform.configureMatterAccessory({ UUID: 'matter:b:switch_1' });
+  const target = platform as unknown as {
+    schemaRetryAt: number | undefined;
+    sync: (cloud: TuyaApi, log: Log, devices: TuyaDevice[]) => void;
+    refresh: (cloud: TuyaApi, log: Log, homeIds: string[]) => Promise<void>;
+  };
+  const log = quiet as unknown as Log;
+  const settle = (): Promise<void> => new Promise(done => setTimeout(done, 10));
+
+  target.sync(cloud, log, (await fetchDevices(cloud, log)).devices);
+  await settle();
+  assert.deepEqual(removed, []);
+  assert.deepEqual(registered, ['matter:b:switch_1']);
+  assert.ok(target.schemaRetryAt !== undefined);
+
+  schemaFails = false;
+  await target.refresh(cloud, log, ['1']);
+  await settle();
+  assert.deepEqual(registered, ['matter:b:switch_1'], 'not before the time has come');
+
+  target.schemaRetryAt = 0;
+  await target.refresh(cloud, log, ['1']);
+  await settle();
+  assert.deepEqual(registered, ['matter:b:switch_1', 'matter:a:switch_1']);
+  assert.deepEqual(removed, []);
+  assert.equal(target.schemaRetryAt, undefined);
 });
