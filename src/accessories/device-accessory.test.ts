@@ -474,6 +474,30 @@ void test('a device that is turned off outside HomeKit ends the timer, says so a
   assert.deepEqual(h.cloud.sent(), [['switch', true]]);
 }));
 
+void test('turning the valve off while it is still being turned on switches it off afterwards', withClock(async () => {
+  const h = build({ schema: VALVE_SCHEMA, status: [{ code: 'switch', value: false }], valve: true });
+  const valve = h.accessory.service('Valve', 'switch');
+  let finishOn: () => void = () => undefined;
+  const slow = new Promise<void>(resolve => { finishOn = resolve; });
+  const order: unknown[] = [];
+  h.subject.localCommand = async (_code, value) => {
+    if (value === true) {
+      await slow;
+    }
+    order.push(value);
+    return true;
+  };
+  const on = valve.char('Active').set(1);
+  const off = valve.char('Active').set(0);
+  finishOn();
+  await on;
+  await off;
+  await advance(0);
+  assert.deepEqual(order, [true, false]);
+  assert.equal(h.subject.flag('switch'), false);
+  assert.deepEqual(readShutdown(h.accessory.context, 'switch'), { endsAt: undefined, offPending: false });
+}));
+
 void test('turning the valve off in the Home app sends the command and waits for the confirmation', withClock(async () => {
   const h = build({ schema: VALVE_SCHEMA, status: [{ code: 'switch', value: true }], valve: true });
   const valve = h.accessory.service('Valve', 'switch');

@@ -139,8 +139,9 @@ export class ExtraAccessory {
     });
   }
 
+  /** A garage door is never switched locally: if the command arrives but is not confirmed, the same command through the cloud would reverse the door. */
   private async sendLocally(code: string, value: Value): Promise<boolean> {
-    if (!this.localCommand) {
+    if (!this.localCommand || this.plan.kind === 'garage') {
       return false;
     }
     try {

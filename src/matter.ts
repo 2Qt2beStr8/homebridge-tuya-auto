@@ -407,13 +407,14 @@ export class MatterBridge {
     return new MatterOutlet(this.matter, cloud, log, device, classification, this.uuidFor);
   }
 
-  sync(batch: MatterOutlet[], currentIds: Set<string>, log: Log): Promise<string[]> {
-    const result = this.syncQueue.then(() => this.stopped ? [] : this.syncNow(batch, currentIds, log));
+  /** With keepCached, accessories from an earlier run stay although no outlet claims them. Used while the type of a device is not known. */
+  sync(batch: MatterOutlet[], currentIds: Set<string>, log: Log, keepCached = false): Promise<string[]> {
+    const result = this.syncQueue.then(() => this.stopped ? [] : this.syncNow(batch, currentIds, log, keepCached));
     this.syncQueue = result.then(() => undefined, () => undefined);
     return result;
   }
 
-  private async syncNow(batch: MatterOutlet[], currentIds: Set<string>, log: Log): Promise<string[]> {
+  private async syncNow(batch: MatterOutlet[], currentIds: Set<string>, log: Log, keepCached: boolean): Promise<string[]> {
     if (this.stopped) return [];
     const matter = this.matter;
     if (!matter) {
@@ -432,7 +433,7 @@ export class MatterBridge {
       }
     }
     const wanted = new Set([...nextOutlets.values()].flatMap(outlet => outlet.uuids));
-    const gone = new Set([...this.cached].filter(uuid => !wanted.has(uuid)));
+    const gone = new Set(keepCached ? [] : [...this.cached].filter(uuid => !wanted.has(uuid)));
     for (const id of removed) {
       for (const uuid of this.outlets.get(id)?.uuids ?? []) {
         gone.add(uuid);

@@ -37,11 +37,15 @@ import { runTimeFailureMessage } from './valve-shutdown.js';
 
 const DEFAULT_ENDPOINT = 'https://openapi.tuyaeu.com';
 const REFRESH_INTERVAL_MS = 120_000;
+/** Longest wait before the schema of a device that Tuya did not give is read again. */
+const SCHEMA_RETRY_MAX_MS = 6 * 3_600_000;
 const EXPOSED_KINDS: DeviceKind[] = ['outlet', 'switch', 'light', 'cover', 'climate-sensor', 'sensor'];
 /** How long the plugin waits until the device confirms a command that was sent locally. */
 const LOCAL_CONFIRM_MS = 4_000;
 const LOCAL_CONFIRM_STEP_MS = 100;
 const LOCAL_SWITCH_LIMIT = 2;
+/** After that many commands without a confirmation, the cloud is used this long. Then the local connection gets one new try. */
+const LOCAL_SWITCH_PAUSE_MS = 600_000;
 const DISCOVERY_WARNING_MS = 60_000;
 /** Retry temporary failures while reading a local key from Tuya Cloud. */
 const LOCAL_KEY_RETRY_MS = 60_000;
@@ -85,7 +89,8 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private readonly keyWarned = new Set<string>();
   private readonly keyRetryTimers = new Map<string, NodeJS.Timeout>();
   private readonly localSwitchFailures = new Map<string, number>();
-  private readonly localSwitchOff = new Set<string>();
+  /** Devices that did not confirm local commands, with the time until which the cloud switches them. */
+  private readonly localSwitchOff = new Map<string, number>();
   private readonly dpIds = new Map<string, Map<string, number>>();
   private readonly valveIds = new Set<string>();
   private readonly matter: MatterBridge;
@@ -106,6 +111,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private refreshing = false;
   private synced = false;
   private settingsChecked = false;
+  /** When the device list is read again because the schema of a device is missing. Undefined if none is missing. */
+  private schemaRetryAt: number | undefined;
+  private schemaRetries = 0;
 
   constructor(
     public readonly log: Logging,
@@ -179,7 +187,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       return;
     }
     this.settingsChecked = true;
-    const info = devices.map(device => ({ id: device.id, name: device.name, isOutlet: classify(device).kind === 'outlet' }));
+    const info = devices.map(device => ({ id: device.id, name: device.name, isOutlet: device.schemaMissing === true || classify(device).kind === 'outlet' }));
     for (const problem of checkSettings(this.config.devices, info)) {
       if (problem.reason === 'empty') {
         this.log.warn('Single devices: entry %s has neither a device name nor a device ID, so it is ignored.', problem.name);
@@ -351,7 +359,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     for (const item of status ?? []) {
       merged.set(item.code, item);
     }
-    const state: DeviceState = { online: online ?? previous.online, status: [...merged.values()] };
+    // A device that answers in the local network can be reached, also if the Tuya Cloud calls it offline.
+    const reachable = this.links.get(deviceId)?.connected === true || (online ?? previous.online);
+    const state: DeviceState = { online: reachable, status: [...merged.values()] };
     this.states.set(deviceId, state);
     handler?.update(state);
     this.pushMatter(outlet, state);
@@ -359,9 +369,6 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
 
   private applyLocal(deviceId: string, incoming: DeviceStatus[]): void {
     if (this.stopped) return;
-    // A fresh report proves the local link has recovered, so cloud fallback is no longer needed.
-    this.localSwitchFailures.delete(deviceId);
-    this.localSwitchOff.delete(deviceId);
     this.localReports.record(deviceId, incoming.map(item => item.code), Date.now());
     const latest = this.localLatest.get(deviceId) ?? new Map<string, DeviceStatus>();
     const changed = incoming.filter(item => latest.get(item.code)?.value !== item.value);
@@ -380,7 +387,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     if (!latest || this.links.get(deviceId)?.connected !== true) {
       return state;
     }
-    return { ...state, status: overlayStatus(state.status, latest) };
+    return { ...state, online: true, status: overlayStatus(state.status, latest) };
   }
 
   private startLocal(devices: TuyaDevice[], log: Log): void {
@@ -525,9 +532,10 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     if (!this.discovery) {
       this.discovery = new Discovery(log);
       this.discovery.onMoved((id, ip) => {
-        if (!this.stopped && this.foundInNetwork.has(id)) {
-          this.links.get(id)?.moveTo(ip);
+        if (this.stopped || !this.foundInNetwork.has(id)) {
+          return true;
         }
+        return this.links.get(id)?.moveTo(ip) ?? false;
       });
       this.discovery.start();
     }
@@ -630,7 +638,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private async switchLocally(device: TuyaDevice, code: string, value: string | number | boolean): Promise<boolean> {
     const link = this.links.get(device.id);
     const id = this.dpIds.get(device.id)?.get(code);
-    if (!link?.connected || id === undefined || typeof value === 'string' || this.localSwitchOff.has(device.id)) {
+    if (!link?.connected || id === undefined || typeof value === 'string' || Date.now() < (this.localSwitchOff.get(device.id) ?? 0)) {
       return false;
     }
     const since = Date.now();
@@ -644,8 +652,8 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     const failures = (this.localSwitchFailures.get(device.id) ?? 0) + 1;
     this.localSwitchFailures.set(device.id, failures);
     if (failures >= LOCAL_SWITCH_LIMIT) {
-      this.localSwitchOff.add(device.id);
-      this.log.warn('%s: the device did not confirm %d local commands. The cloud is used for switching until Homebridge restarts.', device.name, failures);
+      this.localSwitchOff.set(device.id, Date.now() + LOCAL_SWITCH_PAUSE_MS);
+      this.log.warn('%s: the device did not confirm %d local commands in a row. The cloud is used for switching for the next %d minutes.', device.name, failures, LOCAL_SWITCH_PAUSE_MS / 60_000);
     } else {
       this.log.debug('%s: the device did not confirm the local command. The cloud is used for this one.', device.name);
     }
@@ -719,7 +727,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       ...this.localLatest.keys(),
       ...this.dpIds.keys(),
       ...this.localSwitchFailures.keys(),
-      ...this.localSwitchOff,
+      ...this.localSwitchOff.keys(),
     ]);
     for (const id of tracked) {
       if (!current.has(id)) this.localReports.forget(id);
@@ -764,7 +772,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     for (const id of [...this.localSwitchFailures.keys()]) {
       if (removed(id)) this.localSwitchFailures.delete(id);
     }
-    for (const id of [...this.localSwitchOff]) {
+    for (const id of [...this.localSwitchOff.keys()]) {
       if (removed(id)) this.localSwitchOff.delete(id);
     }
     for (const [id, unwatch] of this.discoveryWatches) {
@@ -835,6 +843,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     const first = !this.synced;
     this.synced = true;
     const placement = this.placeOutlets(devices);
+    let unknownTypes = 0;
 
     if (devices.length > 0) {
       this.known = new Set(devices.map(device => device.id));
@@ -851,6 +860,13 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       const knownOutlet = this.matter.get(device.id);
       if (knownOutlet) {
         this.renameOutlet(knownOutlet, device.name);
+        continue;
+      }
+      if (device.schemaMissing) {
+        // Without the schema the type is not known. The accessory keeps its place in the Home app until the schema can be read.
+        seen.add(uuid);
+        unknownTypes += 1;
+        this.log.warn('%s: Tuya did not give the schema of this device. It stays as it is and is read again later.', device.name);
         continue;
       }
       const result = classify(device);
@@ -920,7 +936,8 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       this.handlers.set(device.id, handler);
     }
 
-    this.startLocal(devices, log);
+    this.planSchemaRetry(unknownTypes > 0);
+    this.startLocal(devices.filter(device => !device.schemaMissing), log);
     if (devices.length > 0) {
       this.stopRemovedLinks(devices);
     }
@@ -940,7 +957,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     }
 
     this.matter
-      .sync(matterBatch, new Set(devices.map(device => device.id)), log)
+      .sync(matterBatch, new Set(devices.map(device => device.id)), log, unknownTypes > 0)
       .then(removed => {
         for (const id of removed) {
           this.states.delete(id);
@@ -965,6 +982,17 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     }
   }
 
+  /** A missing schema is read again after 2 minutes, then after 4, 8 and so on, at most every 6 hours, so a device that never has one costs few requests. */
+  private planSchemaRetry(missing: boolean): void {
+    if (!missing) {
+      this.schemaRetryAt = undefined;
+      this.schemaRetries = 0;
+      return;
+    }
+    this.schemaRetryAt = Date.now() + Math.min(SCHEMA_RETRY_MAX_MS, REFRESH_INTERVAL_MS * 2 ** this.schemaRetries);
+    this.schemaRetries += 1;
+  }
+
   private async refresh(cloud: TuyaApi, log: Log, homeIds: string[]): Promise<void> {
     if (this.refreshing) {
       return;
@@ -975,8 +1003,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       if (this.stopped) return;
       const added = [...states.keys()].some(id => !this.known.has(id));
       const removed = states.size > 0 && [...this.known].some(id => !states.has(id));
-      if (added || removed) {
-        log.debug('The device list changed. Reading the devices again.');
+      const schemaDue = this.schemaRetryAt !== undefined && Date.now() >= this.schemaRetryAt;
+      if (added || removed || schemaDue) {
+        log.debug(schemaDue ? 'A device has no schema yet. Reading the devices again.' : 'The device list changed. Reading the devices again.');
         const { devices } = await fetchDevices(cloud, log, (name, category, id) => this.wantsModel(name, category, id));
         if (this.stopped) return;
         this.sync(cloud, log, devices);
