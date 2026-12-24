@@ -190,7 +190,7 @@
             "localKey": {
               "title": "Local key (optional)",
               "type": "string",
-              "description": "Leave it empty and enter the local IP address: the plugin then reads the 16-character local key of the device from the Tuya Cloud by itself. A key entered here has priority, so a wrong key stops the local connection and the device stays on the cloud. Without a key and without an IP address, there is no local connection. Never post it publicly. More: see the README, section Local connection.",
+              "description": "Leave it empty and enter the local IP address: the plugin then reads the 16-character local key of the device from the Tuya Cloud by itself. A key entered here has priority, so a wrong key stops the local connection and the device stays on the cloud. Without a key and without an IP address, the device follows the setting for all outlets and switches above. Never post it publicly. More: see the README, section Local connection.",
               "x-schema-form": {
                 "type": "password"
               },
@@ -250,7 +250,7 @@
     {
       "type": "fieldset",
       "title": "Local connection (optional)",
-      "description": "Read and switch outlets and switches directly in your network. It is faster and works when the Tuya Cloud is down.",
+      "description": "Read and switch outlets and switches directly in your network. It is faster and keeps working when the Tuya Cloud is down. Only the start of the plugin needs the Tuya Cloud.",
       "expandable": true,
       "expanded": false,
       "items": [

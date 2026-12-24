@@ -15,6 +15,7 @@ Beta. Please test it before it becomes 1.5.0. The stable version stays 1.4.x unt
 - Fix: a device that cannot be reached at the start (for example without power) is no longer tried with other protocols, so its local connection is back sooner. The log says that it cannot be reached.
 - Fix: a second change of the IP address within 30 seconds is no longer missed.
 - Garage doors (experimental) are only switched through the cloud. A local command that arrives but is not confirmed could have been sent a second time and reversed the door.
+- Documentation: the README and the settings page say correctly when a device without its own IP address and key uses the local connection, and that the plugin needs the Tuya Cloud when it starts. The testing status is up to date.
 
 ## 1.5.0-beta.6
 
@@ -57,6 +58,7 @@ Beta. Please test it before it becomes 1.5.0. Version 1.4.0 stays the stable ver
 ## 1.4.1
 
 - Fix: If Tuya does not give the schema of a device when Homebridge starts, for example because of a short error, the device is no longer taken for an unsupported one. Before, an outlet shown through Matter was removed from Matter in that case, and a HomeKit device did not react until the next restart. Now it stays, and the plugin reads the schema again after 2 minutes, then after longer and longer waits.
+- Documentation: the README and the settings page say correctly when a device without its own IP address and key uses the local connection, and that the plugin needs the Tuya Cloud when it starts.
 
 ## 1.4.0
 
