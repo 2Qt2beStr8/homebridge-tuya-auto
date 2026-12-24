@@ -136,7 +136,7 @@ Devices are classified primarily from their Tuya schema and data-point codes. Un
 | Lights | Lightbulb | On/off, brightness, colour temperature and colour when present in the schema. | Not tested |
 | Curtains and blinds | Window Covering | Position and/or open/close control, depending on the schema. | Not tested |
 | Contact, motion, leak and smoke sensors | Matching HomeKit sensor | Detected from supported data-point codes. | Not tested |
-| Pumps | Irrigation Valve | Simple on/off pumps classified as switches can be shown as timed valves with `shownAs: "valve"`. | One pump tested with a five-minute run on beta.2 |
+| Pumps | Irrigation Valve | Simple on/off pumps classified as switches can be shown as timed valves with `shownAs: "valve"`. | One pump tested, see [Testing status](#testing-status) |
 | Fans | Fan | Requires category `fs` or `fsd`, or `fan_speed_percent`; speed and optional swing. Experimental setting required. | Not tested |
 | Thermostats and air conditioners | Thermostat | Target temperature and recognised heat/cool/auto modes. Experimental setting required. | Not tested |
 | Humidifiers and dehumidifiers | Humidifier / Dehumidifier | Target humidity. Experimental setting required. | Not tested |
@@ -208,7 +208,7 @@ An entry's `shownThrough` overrides the global `matter` setting for that device.
 
 ### Per-device diagnostic export
 
-In the Homebridge plugin settings, open the section **Connection check and device diagnostics** at the top and use **Check connection and load devices**, The check uses the saved settings, so save your changes first. Select one device and choose **Download diagnostic JSON**. The report is shown in a box below the buttons, and **Copy report** puts it in the clipboard so that you can paste it into an issue. The file download is started as well, but some browsers block it, for example Safari on an iPhone. The report includes the device category, schema, data-point names and types, the Thing Model when Tuya provides it, and what the plugin makes of the device (the detected type, the functions it assigned and the data points it does not use). It deliberately omits device and account IDs, device names, live values, credentials, local keys, network addresses and sensitive data-point codes. The report is generated only when requested, downloaded locally and never uploaded automatically. Review the file before sharing it.
+In the Homebridge plugin settings, open the section **Connection check and device diagnostics** at the top and use **Check connection and load devices**. The check uses the saved settings, so save your changes first. Select one device and choose **Download diagnostic JSON**. The report is shown in a box below the buttons, and **Copy report** puts it in the clipboard so that you can paste it into an issue. The file download is started as well, but some browsers block it, for example Safari on an iPhone. The report includes the device category, schema, data-point names and types, the Thing Model when Tuya provides it, and what the plugin makes of the device (the detected type, the functions it assigned and the data points it does not use). It deliberately omits device and account IDs, device names, live values, credentials, local keys, network addresses and sensitive data-point codes. The report is generated only when requested, downloaded locally and never uploaded automatically. Review the file before sharing it.
 
 ## Optional features
 
@@ -238,7 +238,7 @@ You can enable `localConnection` for all outlets and switches, or configure a de
 - `localIp` plus no `localKey`: the plugin reads the key from Tuya Cloud. The IP must be an IPv4 address.
 - `localKey` plus no `localIp`: the plugin discovers the device on the local network.
 - Both values: use the supplied IP and key.
-- Neither value: no per-device local connection.
+- Neither value: the device follows the `localConnection` setting.
 
 With `localConnection` on, a pump or valve is searched for in the network too. Many of them do not announce themselves there. They then stay on the cloud, and the debug log says "not found in the network yet". That is normal.
 
@@ -328,6 +328,7 @@ Experimental mappings apply only where the device would otherwise be an ordinary
 | --- | --- |
 | Login fails | App account, country code, app type, data center and linked Tuya project. |
 | Live updates unavailable | Tuya project subscriptions; polling continues as fallback. |
+| Tuya did not give the schema of this device | Usually a short error of the Tuya cloud. The device keeps its place in the Home app, and the plugin tries again by itself. |
 | Local device not found | Same LAN/VLAN, UDP discovery ports, fixed IP or Docker host networking. |
 | Local connection resets | Local key, IP address or another client already connected to the device. |
 | Valve is not confirmed off | Device connectivity and its reported switch state. The plugin keeps retrying, unless the device is offline and was last reported off. |
@@ -341,6 +342,8 @@ Before posting logs or configuration, remove local keys, Access Secret, password
 <details>
 <summary><strong>Show all limitations</strong></summary>
 
+- The plugin needs the Tuya cloud when it starts, also with a local connection: it reads the device list, the schema and the local keys there.
+- Devices in a Tuya home that was created while Homebridge is running appear after a restart of Homebridge.
 - Tuya cloud request quotas apply. Free cloud projects may have monthly limits.
 - Cloud measurements depend on when the device reports them. Some outlets report power, voltage and current only intermittently. Local connection can reduce this delay for supported devices.
 - Battery-powered sensors may report only when a value changes.
@@ -358,7 +361,7 @@ Before posting logs or configuration, remove local keys, Access Secret, password
 
 The project has been exercised in CI on Node.js 22, 24 and 26, including install, lint, build and automated tests.
 
-Real-device checks have covered outlets (including a heated blanket) in HomeKit and through Matter, temperature/humidity sensors, and an irrigation pump with a Wi-Fi timer. Local connections were tested on real outlets using protocol 3.3. On **1.4.0-beta.4**, local Matter on/off commands for outlets succeeded, and the sensor readings were reported correctly. Protocols 3.4 and 3.5 have so far only been tested with simulated devices. Lights, curtains and the other device types have not been tested on real hardware. The pump was tested on **1.4.0-beta.2** and switched off after its configured five-minute run. On **1.4.0-beta.6**, the pump was unplugged during a five-minute run: the plugin kept retrying the off command at 30-second intervals and ended the order once the plugged-in pump reported off and the status confirmed it. These checks confirm only the tested setups; they are not compatibility guarantees for other models.
+Real-device checks have covered outlets (including a heated blanket) in HomeKit and through Matter, temperature/humidity sensors, and an irrigation pump with a Wi-Fi timer. Local connections were tested on real outlets using protocol 3.3. On **1.4.0-beta.4**, local Matter on/off commands for outlets succeeded, and the sensor readings were reported correctly. Protocols 3.4 and 3.5 have so far only been tested with simulated devices. Lights, curtains and the other device types have not been tested on real hardware. The pump was tested on **1.4.0-beta.2** and switched off after its configured five-minute run. On **1.4.0-beta.6**, the pump was unplugged during a five-minute run: the plugin kept retrying the off command at 30-second intervals and ended the order once the plugged-in pump reported off and the status confirmed it. On **1.5.0-beta.5**, switching the pump off in the Smart Life app during a run ended the timer in HomeKit, six outlets were found in the network without an IP address in the settings, and an outlet reconnected by itself after a power cut. An outlet that got a new IP address was found again after a restart of Homebridge; following a change while Homebridge is running has only been tested with simulated devices. These checks confirm only the tested setups; they are not compatibility guarantees for other models.
 
 ## Disclaimer and license
 
