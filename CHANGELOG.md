@@ -4,6 +4,9 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- Documentation: Matter for outlets is no longer called experimental. It has been tested on real outlets with Apple Home. It stays optional and is not certified.
+- Documentation: following a change of the IP address while Homebridge is running has now been tested on a real outlet.
+
 ## 1.5.0-beta.7
 
 Beta. Please test it before it becomes 1.5.0. The stable version stays 1.4.x until then.
