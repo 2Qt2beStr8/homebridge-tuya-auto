@@ -438,8 +438,6 @@ export class LocalLink {
   private answerTimer: NodeJS.Timeout | undefined;
   private retryTimer: NodeJS.Timeout | undefined;
   private failures = 0;
-  /** Failed attempts in which the device accepted the connection. Only those say something about the protocol. */
-  private protocolFailures = 0;
   private stopped = false;
   private answered = false;
   private everAnswered = false;
@@ -837,11 +835,8 @@ export class LocalLink {
     const tried = this.version;
     const searching = !this.everAnswered;
     const rounds = this.measures ? SEARCH_ROUNDS : SEARCH_ROUNDS / 2;
-    const reached = this.connectedAt !== undefined;
-    // A device that was reached but never answered may need another way of querying or a newer protocol. Try every combination in turn.
-    // Without a connection (device without power, wrong IP address) no protocol was tried, so nothing changes.
-    if (searching && reached) {
-      this.protocolFailures += 1;
+    // A device that never answered may need another way of querying or a newer protocol. Try every combination in turn.
+    if (searching) {
       if (this.plain || !this.measures) {
         this.plain = false;
         this.version = this.version === '3.3' ? '3.4' : this.version === '3.4' ? '3.5' : '3.3';
@@ -856,16 +851,13 @@ export class LocalLink {
     this.reason = undefined;
     const name = this.options.name;
     const ip = this.options.ip;
-    if (searching && !reached && this.failures === 1) {
-      this.log.info('%s: cannot be reached at %s yet (%s). The cloud is used meanwhile. Trying again.', name, ip, reason);
-    }
-    if (searching && reached && this.protocolFailures === 1) {
+    if (searching && this.failures === 1) {
       this.log.info('%s: no local answer from %s yet (%s). Other protocols are tried now. This can take a few minutes.', name, ip, reason);
     }
     const failedMessage = '%s: local connection to %s failed (%s; protocol %s). The cloud is used meanwhile. Trying again.';
-    if (searching && reached && this.protocolFailures === rounds) {
+    if (searching && this.failures === rounds) {
       this.log.warn('%s: local connection to %s failed with protocols 3.3, 3.4 and 3.5 (last attempt: %s). The cloud is used meanwhile. Trying again.', name, ip, reason);
-    } else if (searching ? !reached && this.failures === rounds : this.failures === 1) {
+    } else if (!searching && this.failures === 1) {
       this.log.warn(failedMessage, name, ip, reason, tried);
     } else {
       this.log.debug(failedMessage, name, ip, reason, tried);

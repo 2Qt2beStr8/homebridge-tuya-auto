@@ -44,8 +44,6 @@ const EXPOSED_KINDS: DeviceKind[] = ['outlet', 'switch', 'light', 'cover', 'clim
 const LOCAL_CONFIRM_MS = 4_000;
 const LOCAL_CONFIRM_STEP_MS = 100;
 const LOCAL_SWITCH_LIMIT = 2;
-/** After that many commands without a confirmation, the cloud is used this long. Then the local connection gets one new try. */
-const LOCAL_SWITCH_PAUSE_MS = 600_000;
 const DISCOVERY_WARNING_MS = 60_000;
 /** Retry temporary failures while reading a local key from Tuya Cloud. */
 const LOCAL_KEY_RETRY_MS = 60_000;
@@ -89,8 +87,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private readonly keyWarned = new Set<string>();
   private readonly keyRetryTimers = new Map<string, NodeJS.Timeout>();
   private readonly localSwitchFailures = new Map<string, number>();
-  /** Devices that did not confirm local commands, with the time until which the cloud switches them. */
-  private readonly localSwitchOff = new Map<string, number>();
+  private readonly localSwitchOff = new Set<string>();
   private readonly dpIds = new Map<string, Map<string, number>>();
   private readonly valveIds = new Set<string>();
   private readonly matter: MatterBridge;
@@ -359,9 +356,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     for (const item of status ?? []) {
       merged.set(item.code, item);
     }
-    // A device that answers in the local network can be reached, also if the Tuya Cloud calls it offline.
-    const reachable = this.links.get(deviceId)?.connected === true || (online ?? previous.online);
-    const state: DeviceState = { online: reachable, status: [...merged.values()] };
+    const state: DeviceState = { online: online ?? previous.online, status: [...merged.values()] };
     this.states.set(deviceId, state);
     handler?.update(state);
     this.pushMatter(outlet, state);
@@ -369,6 +364,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
 
   private applyLocal(deviceId: string, incoming: DeviceStatus[]): void {
     if (this.stopped) return;
+    // A fresh report proves the local link has recovered, so cloud fallback is no longer needed.
+    this.localSwitchFailures.delete(deviceId);
+    this.localSwitchOff.delete(deviceId);
     this.localReports.record(deviceId, incoming.map(item => item.code), Date.now());
     const latest = this.localLatest.get(deviceId) ?? new Map<string, DeviceStatus>();
     const changed = incoming.filter(item => latest.get(item.code)?.value !== item.value);
@@ -387,7 +385,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     if (!latest || this.links.get(deviceId)?.connected !== true) {
       return state;
     }
-    return { ...state, online: true, status: overlayStatus(state.status, latest) };
+    return { ...state, status: overlayStatus(state.status, latest) };
   }
 
   private startLocal(devices: TuyaDevice[], log: Log): void {
@@ -532,10 +530,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     if (!this.discovery) {
       this.discovery = new Discovery(log);
       this.discovery.onMoved((id, ip) => {
-        if (this.stopped || !this.foundInNetwork.has(id)) {
-          return true;
+        if (!this.stopped && this.foundInNetwork.has(id)) {
+          this.links.get(id)?.moveTo(ip);
         }
-        return this.links.get(id)?.moveTo(ip) ?? false;
       });
       this.discovery.start();
     }
@@ -638,7 +635,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private async switchLocally(device: TuyaDevice, code: string, value: string | number | boolean): Promise<boolean> {
     const link = this.links.get(device.id);
     const id = this.dpIds.get(device.id)?.get(code);
-    if (!link?.connected || id === undefined || typeof value === 'string' || Date.now() < (this.localSwitchOff.get(device.id) ?? 0)) {
+    if (!link?.connected || id === undefined || typeof value === 'string' || this.localSwitchOff.has(device.id)) {
       return false;
     }
     const since = Date.now();
@@ -652,8 +649,8 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     const failures = (this.localSwitchFailures.get(device.id) ?? 0) + 1;
     this.localSwitchFailures.set(device.id, failures);
     if (failures >= LOCAL_SWITCH_LIMIT) {
-      this.localSwitchOff.set(device.id, Date.now() + LOCAL_SWITCH_PAUSE_MS);
-      this.log.warn('%s: the device did not confirm %d local commands in a row. The cloud is used for switching for the next %d minutes.', device.name, failures, LOCAL_SWITCH_PAUSE_MS / 60_000);
+      this.localSwitchOff.add(device.id);
+      this.log.warn('%s: the device did not confirm %d local commands. The cloud is used for switching until Homebridge restarts.', device.name, failures);
     } else {
       this.log.debug('%s: the device did not confirm the local command. The cloud is used for this one.', device.name);
     }
@@ -727,7 +724,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       ...this.localLatest.keys(),
       ...this.dpIds.keys(),
       ...this.localSwitchFailures.keys(),
-      ...this.localSwitchOff.keys(),
+      ...this.localSwitchOff,
     ]);
     for (const id of tracked) {
       if (!current.has(id)) this.localReports.forget(id);
@@ -772,7 +769,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     for (const id of [...this.localSwitchFailures.keys()]) {
       if (removed(id)) this.localSwitchFailures.delete(id);
     }
-    for (const id of [...this.localSwitchOff.keys()]) {
+    for (const id of [...this.localSwitchOff]) {
       if (removed(id)) this.localSwitchOff.delete(id);
     }
     for (const [id, unwatch] of this.discoveryWatches) {
@@ -909,7 +906,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       seen.add(uuid);
       if (extra === undefined && !EXPOSED_KINDS.includes(result.kind)) {
         if (result.kind === 'unsupported') {
-          this.log.warn('%s: this device type is not supported yet. To get it supported, open a "Device not detected correctly" issue on GitHub and attach the diagnostic JSON (plugin settings > Check connection and load devices > Download diagnostic JSON).', device.name);
+          this.log.warn('%s: this device type is not supported yet. To get it supported, open a "Device not detected correctly" issue on GitHub and attach the diagnostic JSON (plugin settings > Load Tuya devices > Download diagnostic JSON).', device.name);
         } else {
           this.log.warn('%s: %s devices are not available in HomeKit yet.', device.name, result.kind);
         }

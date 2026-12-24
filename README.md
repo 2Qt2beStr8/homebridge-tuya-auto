@@ -136,7 +136,7 @@ Devices are classified primarily from their Tuya schema and data-point codes. Un
 | Lights | Lightbulb | On/off, brightness, colour temperature and colour when present in the schema. | Not tested |
 | Curtains and blinds | Window Covering | Position and/or open/close control, depending on the schema. | Not tested |
 | Contact, motion, leak and smoke sensors | Matching HomeKit sensor | Detected from supported data-point codes. | Not tested |
-| Pumps | Irrigation Valve | Simple on/off pumps classified as switches can be shown as timed valves with `shownAs: "valve"`. | One pump tested, see [Testing status](#testing-status) |
+| Pumps | Irrigation Valve | Simple on/off pumps classified as switches can be shown as timed valves with `shownAs: "valve"`. | One pump tested with a five-minute run on beta.2 |
 | Fans | Fan | Requires category `fs` or `fsd`, or `fan_speed_percent`; speed and optional swing. Experimental setting required. | Not tested |
 | Thermostats and air conditioners | Thermostat | Target temperature and recognised heat/cool/auto modes. Experimental setting required. | Not tested |
 | Humidifiers and dehumidifiers | Humidifier / Dehumidifier | Target humidity. Experimental setting required. | Not tested |
@@ -163,7 +163,7 @@ The schema requires `name`, `accessId`, `accessKey`, `countryCode`, `username` a
 | `password` | App account password or its MD5 hash. | Required |
 | `appSchema` | `smartlife` or `tuyaSmart`. | `smartlife` |
 | `matter` | Expose all eligible outlets through Matter. | `false` |
-| `localConnection` | Try LAN connections for all outlets and switches (a pump or valve is searched for too). | `false` |
+| `localConnection` | Try LAN connections for all outlets and switches. | `false` |
 | `experimentalDevices` | Enable experimental fans, climate and air-device mappings. | `false` |
 | `devices` | Per-device overrides and optional local settings. | No default is defined |
 | `debug` | Include detected data points and measurement details in logs. | `false` |
@@ -208,7 +208,7 @@ An entry's `shownThrough` overrides the global `matter` setting for that device.
 
 ### Per-device diagnostic export
 
-In the Homebridge plugin settings, open the section **Connection check and device diagnostics** at the top and use **Check connection and load devices**. The check uses the saved settings, so save your changes first. Select one device and choose **Download diagnostic JSON**. The report is shown in a box below the buttons, and **Copy report** puts it in the clipboard so that you can paste it into an issue. The file download is started as well, but some browsers block it, for example Safari on an iPhone. The report includes the device category, schema, data-point names and types, the Thing Model when Tuya provides it, and what the plugin makes of the device (the detected type, the functions it assigned and the data points it does not use). It deliberately omits device and account IDs, device names, live values, credentials, local keys, network addresses and sensitive data-point codes. The report is generated only when requested, downloaded locally and never uploaded automatically. Review the file before sharing it.
+In the Homebridge plugin settings, use **Load Tuya devices**, select one device and choose **Download diagnostic JSON**. The report includes the device category, schema, data-point names and types, and the Thing Model when Tuya provides it. It deliberately omits device and account IDs, device names, live values, credentials, local keys, network addresses and sensitive data-point codes. The report is generated only when requested, downloaded locally and never uploaded automatically. Review the file before sharing it.
 
 ## Optional features
 
@@ -240,10 +240,6 @@ You can enable `localConnection` for all outlets and switches, or configure a de
 - Both values: use the supplied IP and key.
 - Neither value: the device follows the `localConnection` setting.
 
-With `localConnection` on, a pump or valve is searched for in the network too. Many of them do not announce themselves there. They then stay on the cloud, and the debug log says "not found in the network yet". That is normal.
-
-A device without `localIp` is found by itself and followed when its IP address changes. A device with `localIp` always uses exactly that address and does not follow a change. Leave `localIp` empty unless the device cannot be found otherwise.
-
 Reserve a fixed IP address for manually configured devices (DHCP reservation). Do not use the `ip` value returned by Tuya Cloud; it is not the device's LAN address.
 
 <details>
@@ -255,9 +251,7 @@ Reserve a fixed IP address for manually configured devices (DHCP reservation). D
 
 - Supported Boolean and numeric commands are tried locally first. Text values (for example operating modes and fan steps) use the cloud.
 - Local confirmation requires the active connection and a fresh report of that same data point with the requested value; reports for other data points do not count. The plugin checks for up to four seconds. If confirmation does not arrive, the command is sent through Tuya Cloud. Colour changes are always sent through the cloud. Local discovery uses UDP announcements; if no announcement arrives, a manually configured IP avoids depending on discovery.
-- After two consecutive unconfirmed local commands, switching for that device uses the cloud for ten minutes. Then the local connection gets a new try.
-- A device that answers locally is shown as reachable, even if Tuya Cloud reports it as offline.
-- Garage doors (experimental) are always switched through the cloud.
+- After two consecutive unconfirmed local commands, switching for that device uses the cloud until Homebridge restarts.
 - If Tuya does not provide data-point IDs, the plugin falls back to the usual outlet IDs.
 - The local key is treated as a password and is never written to the log. It is stored in Homebridge configuration, so protect that file. For manual retrieval, use the Tuya IoT Platform's **Cloud → API Explorer → Device Management → Query Device Details** and copy the device's `local_key`. The key is device-specific and can change after removing and re-adding the device in the app. Never post it in an issue or screenshot.
 
@@ -361,7 +355,7 @@ Before posting logs or configuration, remove local keys, Access Secret, password
 
 The project has been exercised in CI on Node.js 22, 24 and 26, including install, lint, build and automated tests.
 
-Real-device checks have covered outlets (including a heated blanket) in HomeKit and through Matter, temperature/humidity sensors, and an irrigation pump with a Wi-Fi timer. Local connections were tested on real outlets using protocol 3.3. On **1.4.0-beta.4**, local Matter on/off commands for outlets succeeded, and the sensor readings were reported correctly. Protocols 3.4 and 3.5 have so far only been tested with simulated devices. Lights, curtains and the other device types have not been tested on real hardware. The pump was tested on **1.4.0-beta.2** and switched off after its configured five-minute run. On **1.4.0-beta.6**, the pump was unplugged during a five-minute run: the plugin kept retrying the off command at 30-second intervals and ended the order once the plugged-in pump reported off and the status confirmed it. On **1.5.0-beta.5**, switching the pump off in the Smart Life app during a run ended the timer in HomeKit, six outlets were found in the network without an IP address in the settings, and an outlet reconnected by itself after a power cut. An outlet that got a new IP address was found again after a restart of Homebridge; following a change while Homebridge is running has only been tested with simulated devices. These checks confirm only the tested setups; they are not compatibility guarantees for other models.
+Real-device checks have covered outlets (including a heated blanket) in HomeKit and through Matter, temperature/humidity sensors, and an irrigation pump with a Wi-Fi timer. Local connections were tested on real outlets using protocol 3.3. On **1.4.0-beta.4**, local Matter on/off commands for outlets succeeded, and the sensor readings were reported correctly. Protocols 3.4 and 3.5 have so far only been tested with simulated devices. Lights, curtains and the other device types have not been tested on real hardware. The pump was tested on **1.4.0-beta.2** and switched off after its configured five-minute run. On **1.4.0-beta.6**, the pump was unplugged during a five-minute run: the plugin kept retrying the off command at 30-second intervals and ended the order once the plugged-in pump reported off and the status confirmed it. These checks confirm only the tested setups; they are not compatibility guarantees for other models.
 
 ## Disclaimer and license
 

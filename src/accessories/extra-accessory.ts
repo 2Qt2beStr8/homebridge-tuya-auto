@@ -139,9 +139,8 @@ export class ExtraAccessory {
     });
   }
 
-  /** A garage door is never switched locally: if the command arrives but is not confirmed, the same command through the cloud would reverse the door. */
   private async sendLocally(code: string, value: Value): Promise<boolean> {
-    if (!this.localCommand || this.plan.kind === 'garage') {
+    if (!this.localCommand) {
       return false;
     }
     try {
@@ -182,28 +181,31 @@ export class ExtraAccessory {
     info.setCharacteristic(this.Characteristic.SerialNumber, device.id);
   }
 
-  /** Removes cached services that no longer match the current experimental device plan. Devices that were shown as a plain switch before keep no switch service. */
+  /** Devices that were shown as a plain switch before keep no switch service. */
+  /** Removes cached services that no longer match the current experimental device plan. */
   private pruneStale(): void {
-    const S = this.Service;
-    const keep = new Set<string>([serviceKey(S.AccessoryInformation.UUID)]);
-    const mainServices: Partial<Record<ExtraPlan['kind'], { UUID: string }>> = {
-      fan: S.Fanv2,
-      thermostat: S.Thermostat,
-      humidifier: S.HumidifierDehumidifier,
-      purifier: S.AirPurifier,
-      garage: S.GarageDoorOpener,
-    };
-    const sensorServices: Record<AirSensor['kind'], { UUID: string }> = {
-      pm25: S.AirQualitySensor,
-      co2: S.CarbonDioxideSensor,
-      co: S.CarbonMonoxideSensor,
-    };
-    const main = mainServices[this.plan.kind];
-    if (main) {
-      keep.add(serviceKey(main.UUID));
+    const keep = new Set<string>([serviceKey(this.Service.AccessoryInformation.UUID)]);
+    const mainService = this.plan.kind === 'fan'
+      ? this.Service.Fanv2
+      : this.plan.kind === 'thermostat'
+        ? this.Service.Thermostat
+        : this.plan.kind === 'humidifier'
+          ? this.Service.HumidifierDehumidifier
+          : this.plan.kind === 'purifier'
+            ? this.Service.AirPurifier
+            : this.plan.kind === 'garage'
+              ? this.Service.GarageDoorOpener
+              : undefined;
+    if (mainService) {
+      keep.add(serviceKey(mainService.UUID));
     }
     for (const sensor of this.plan.sensors) {
-      keep.add(serviceKey(sensorServices[sensor.kind].UUID, sensor.code));
+      const service = sensor.kind === 'pm25'
+        ? this.Service.AirQualitySensor
+        : sensor.kind === 'co2'
+          ? this.Service.CarbonDioxideSensor
+          : this.Service.CarbonMonoxideSensor;
+      keep.add(serviceKey(service.UUID, sensor.code));
     }
     pruneServices(this.accessory, keep);
   }

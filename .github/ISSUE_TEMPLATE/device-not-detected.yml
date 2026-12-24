@@ -7,7 +7,7 @@ body:
       value: |
         Thanks for helping to improve device detection. The plugin detects devices automatically from their schema, so the schema is all that is needed.
 
-        **Easiest way:** in the Homebridge plugin settings, open **Connection check and device diagnostics** and use **Check connection and load devices**, select the device and choose **Download diagnostic JSON**, then tap **Copy report**. The file leaves out device and account IDs, names, live values, credentials, local keys and network addresses. Paste its content below, after you have looked it over.
+        **Easiest way:** in the Homebridge plugin settings, use **Load Tuya devices**, select the device and choose **Download diagnostic JSON**. The file leaves out device and account IDs, names, live values, credentials, local keys and network addresses. Paste its content below, after you have looked it over.
 
         **Please remove personal data before you post anything:** local keys, user IDs, IP addresses, coordinates, tokens, passwords and device names.
   - type: textarea
