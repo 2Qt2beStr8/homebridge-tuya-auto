@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## 1.5.0-beta.7
+
+Beta. Please test it before it becomes 1.5.0. The stable version stays 1.4.x until then.
+
+- Fix: If Tuya does not give the schema of a device when Homebridge starts, for example because of a short error, the device is no longer taken for an unsupported one. Before, an outlet shown through Matter was removed from Matter in that case, and a HomeKit device did not react until the next restart. Now it stays, and the plugin reads the schema again after 2 minutes, then after longer and longer waits. This fix is also in 1.4.1.
+- Fix: turning an irrigation valve off right after turning it on, before the first command had finished, was lost. The valve then ran until its timer ended. Now it is switched off as soon as the first command is done.
+- Fix: a device that answers in the local network is shown as reachable, also if the Tuya Cloud reports it as offline.
+- Fix: after two local commands in a row that the device did not confirm, the cloud really takes over, for ten minutes. Before, every report of the device reset the count, so each command waited 4 seconds.
+- Fix: a device that cannot be reached at the start (for example without power) is no longer tried with other protocols, so its local connection is back sooner. The log says that it cannot be reached.
+- Fix: a second change of the IP address within 30 seconds is no longer missed.
+- Garage doors (experimental) are only switched through the cloud. A local command that arrives but is not confirmed could have been sent a second time and reversed the door.
+
 ## 1.5.0-beta.6
 
 Beta. Please test it before it becomes 1.5.0. Version 1.4.0 stays the stable version until then.
@@ -41,6 +53,10 @@ Beta. Please test it before it becomes 1.5.0. Version 1.4.0 stays the stable ver
 - Settings page: the button "Load Tuya devices" is now "Check connection and load devices". If the login or the device list fails, the page shows the same help as the log (for example for code 1106, an expired subscription or a missing API authorization) and says when no devices are listed. Errors start with the word "Error", so they do not rely on color.
 - The diagnostic export of a device now also says what the plugin detected: the device type, the functions it assigned and the data points it does not use. A report for a device that is not detected correctly no longer needs the debug log. Codes that look sensitive are left out as before.
 - Internal: the three readers of the Tuya thing model share one function, the choice of services in the experimental device types is a table instead of nested conditions, and the readers of the thing model have their own tests. No change in behavior.
+
+## 1.4.1
+
+- Fix: If Tuya does not give the schema of a device when Homebridge starts, for example because of a short error, the device is no longer taken for an unsupported one. Before, an outlet shown through Matter was removed from Matter in that case, and a HomeKit device did not react until the next restart. Now it stays, and the plugin reads the schema again after 2 minutes, then after longer and longer waits.
 
 ## 1.4.0
 

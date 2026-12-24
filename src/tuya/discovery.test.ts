@@ -68,7 +68,11 @@ test('reports a device that announces a different IP address, but not the first 
   } as unknown as Log;
   const discovery = new Discovery(log);
   const moves: string[] = [];
-  discovery.onMoved((id, ip) => { moves.push(`${id}@${ip}`); });
+  let usable = true;
+  discovery.onMoved((id, ip) => {
+    moves.push(`${id}@${ip}`);
+    return usable;
+  });
   const announce = (ip: string): void => {
     const payload = Buffer.from(JSON.stringify({ gwId: 'device', ip }));
     const message = Buffer.alloc(16 + payload.length + 8);
@@ -83,5 +87,13 @@ test('reports a device that announces a different IP address, but not the first 
   announce('192.168.1.99');
   announce('192.168.1.99');
   assert.deepEqual(moves, ['device@192.168.1.99']);
+
+  // An address that cannot be used yet is offered again.
+  usable = false;
+  announce('192.168.1.50');
+  usable = true;
+  announce('192.168.1.50');
+  announce('192.168.1.50');
+  assert.deepEqual(moves, ['device@192.168.1.99', 'device@192.168.1.50', 'device@192.168.1.50']);
   discovery.stop();
 });

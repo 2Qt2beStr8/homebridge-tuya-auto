@@ -126,8 +126,15 @@ export class ValveController {
     }
   }
 
-  /** The Home app can send the same switch command several times. Commands that overlap in time run once. */
-  private setValve(code: string, service: Service, on: boolean): Promise<void> {
+  /**
+   * The Home app can send the same switch command several times. Commands that overlap in time run once.
+   * A command to turn off that comes while the device is still being turned on waits for that, so it is never lost.
+   */
+  private async setValve(code: string, service: Service, on: boolean): Promise<void> {
+    const turningOn = on ? undefined : this.valveCalls.get(`${code}:on`);
+    if (turningOn) {
+      await turningOn.catch(() => undefined);
+    }
     return coalesce(this.valveCalls, `${code}:${on ? 'on' : 'off'}`, () => this.applyValve(code, service, on));
   }
 

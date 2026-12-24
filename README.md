@@ -255,7 +255,9 @@ Reserve a fixed IP address for manually configured devices (DHCP reservation). D
 
 - Supported Boolean and numeric commands are tried locally first. Text values (for example operating modes and fan steps) use the cloud.
 - Local confirmation requires the active connection and a fresh report of that same data point with the requested value; reports for other data points do not count. The plugin checks for up to four seconds. If confirmation does not arrive, the command is sent through Tuya Cloud. Colour changes are always sent through the cloud. Local discovery uses UDP announcements; if no announcement arrives, a manually configured IP avoids depending on discovery.
-- After two consecutive unconfirmed local commands, switching for that device uses the cloud until Homebridge restarts.
+- After two consecutive unconfirmed local commands, switching for that device uses the cloud for ten minutes. Then the local connection gets a new try.
+- A device that answers locally is shown as reachable, even if Tuya Cloud reports it as offline.
+- Garage doors (experimental) are always switched through the cloud.
 - If Tuya does not provide data-point IDs, the plugin falls back to the usual outlet IDs.
 - The local key is treated as a password and is never written to the log. It is stored in Homebridge configuration, so protect that file. For manual retrieval, use the Tuya IoT Platform's **Cloud → API Explorer → Device Management → Query Device Details** and copy the device's `local_key`. The key is device-specific and can change after removing and re-adding the device in the app. Never post it in an issue or screenshot.
 

@@ -154,7 +154,7 @@ test('cleans per-device local state when a device is removed', () => {
   const localLatest = new Map([['removed', new Map()], ['current', new Map()]]);
   const dpIds = new Map([['removed', new Map()], ['current', new Map()]]);
   const localSwitchFailures = new Map([['removed', 2], ['current', 1]]);
-  const localSwitchOff = new Set(['removed', 'current']);
+  const localSwitchOff = new Map([['removed', 1], ['current', 1]]);
   Object.assign(platform, {
     links: new Map(),
     keyRetryTimers: new Map(),
@@ -189,29 +189,69 @@ test('cleans per-device local state when a device is removed', () => {
 });
 
 
-test('re-enables local switching after a healthy local report', () => {
-  const localSwitchFailures = new Map([['device', 2]]);
-  const localSwitchOff = new Set(['device']);
+test('after two unconfirmed local commands the cloud switches for ten minutes, although the device keeps reporting', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  let sent = 0;
   const platform = Object.create(TuyaAutoPlatform.prototype) as TuyaAutoPlatform;
   Object.assign(platform, {
     stopped: false,
-    localSwitchFailures,
-    localSwitchOff,
+    log: { warn: () => undefined, debug: () => undefined },
+    localSwitchFailures: new Map(),
+    localSwitchOff: new Map(),
     localReports: new ReportLog(),
     localLatest: new Map(),
-    states: new Map(),
+    dpIds: new Map([['device', new Map([['switch_1', 1]])]]),
+    links: new Map([['device', { connected: true, setDps: () => { sent += 1; return true; } }]]),
     applyStatus: () => undefined,
+    confirmLocal: () => Promise.resolve(false),
   });
-
   const target = platform as unknown as {
     applyLocal: (deviceId: string, status: Array<{ code: string; value: boolean }>) => void;
+    switchLocally: (device: { id: string; name: string }, code: string, value: boolean) => Promise<boolean>;
   };
-  target.applyLocal('device', [{ code: 'switch_1', value: true }]);
-
-  assert.equal(localSwitchFailures.has('device'), false);
-  assert.equal(localSwitchOff.has('device'), false);
+  const press = async (): Promise<void> => {
+    assert.equal(await target.switchLocally({ id: 'device', name: 'Device' }, 'switch_1', true), false);
+    target.applyLocal('device', [{ code: 'switch_1', value: false }]);
+  };
+  await press();
+  await press();
+  await press();
+  assert.equal(sent, 2);
+  t.mock.timers.setTime(1_000_000 + 600_000);
+  await press();
+  await press();
+  assert.equal(sent, 3, 'one new try, then the cloud again');
 });
 
+test('a device that answers locally is shown as reachable although the cloud calls it offline', () => {
+  const link = { connected: true };
+  const platform = Object.create(TuyaAutoPlatform.prototype) as TuyaAutoPlatform;
+  Object.assign(platform, {
+    stopped: false,
+    localReports: new ReportLog(),
+    localLatest: new Map(),
+    states: new Map([['device', { online: false, status: [] }]]),
+    handlers: new Map([['device', { update: () => undefined }]]),
+    matter: { get: () => undefined },
+    links: new Map([['device', link]]),
+  });
+  type State = { online: boolean; status: unknown[] };
+  const target = platform as unknown as {
+    states: Map<string, State>;
+    applyLocal: (deviceId: string, status: Array<{ code: string; value: boolean }>) => void;
+    applyStatus: (deviceId: string, status: undefined, online: boolean) => void;
+    withLocal: (deviceId: string, state: State) => State;
+  };
+  target.applyLocal('device', [{ code: 'switch_1', value: true }]);
+  assert.equal(target.states.get('device')?.online, true);
+  target.applyStatus('device', undefined, false);
+  assert.equal(target.states.get('device')?.online, true);
+  assert.equal(target.withLocal('device', { online: false, status: [] }).online, true);
+  link.connected = false;
+  assert.equal(target.withLocal('device', { online: false, status: [] }).online, false);
+  target.applyStatus('device', undefined, false);
+  assert.equal(target.states.get('device')?.online, false);
+});
 
 test('merges partial MQTT status reports without dropping other data points', async () => {
   const updates: Array<{ online: boolean; status: Array<{ code: string; value: unknown }> }> = [];
