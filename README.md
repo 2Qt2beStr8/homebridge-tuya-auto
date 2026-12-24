@@ -225,7 +225,7 @@ Matter can expose outlet power, voltage and current to compatible Matter control
 - The Tuya `add_ele` data point is an increment, not a lifetime total, so it is not exposed as total energy consumption.
 - With a local connection, Matter outlets can also be switched over the LAN.
 
-Matter support is optional and experimental. The plugin is not a certified Matter product.
+Matter support is optional. It has been tested on real outlets with Apple Home; other Matter controllers have not been tested. The plugin is not a certified Matter product.
 
 <a id="local-connection-optional"></a>
 
@@ -361,13 +361,13 @@ Before posting logs or configuration, remove local keys, Access Secret, password
 
 The project has been exercised in CI on Node.js 22, 24 and 26, including install, lint, build and automated tests.
 
-Real-device checks have covered outlets (including a heated blanket) in HomeKit and through Matter, temperature/humidity sensors, and an irrigation pump with a Wi-Fi timer. Local connections were tested on real outlets using protocol 3.3. On **1.4.0-beta.4**, local Matter on/off commands for outlets succeeded, and the sensor readings were reported correctly. Protocols 3.4 and 3.5 have so far only been tested with simulated devices. Lights, curtains and the other device types have not been tested on real hardware. The pump was tested on **1.4.0-beta.2** and switched off after its configured five-minute run. On **1.4.0-beta.6**, the pump was unplugged during a five-minute run: the plugin kept retrying the off command at 30-second intervals and ended the order once the plugged-in pump reported off and the status confirmed it. On **1.5.0-beta.5**, switching the pump off in the Smart Life app during a run ended the timer in HomeKit, six outlets were found in the network without an IP address in the settings, and an outlet reconnected by itself after a power cut. An outlet that got a new IP address was found again after a restart of Homebridge; following a change while Homebridge is running has only been tested with simulated devices. These checks confirm only the tested setups; they are not compatibility guarantees for other models.
+Real-device checks have covered outlets (including a heated blanket) in HomeKit and through Matter, temperature/humidity sensors, and an irrigation pump with a Wi-Fi timer. Local connections were tested on real outlets using protocol 3.3. On **1.4.0-beta.4**, local Matter on/off commands for outlets succeeded, and the sensor readings were reported correctly. Protocols 3.4 and 3.5 have so far only been tested with simulated devices. Lights, curtains and the other device types have not been tested on real hardware. The pump was tested on **1.4.0-beta.2** and switched off after its configured five-minute run. On **1.4.0-beta.6**, the pump was unplugged during a five-minute run: the plugin kept retrying the off command at 30-second intervals and ended the order once the plugged-in pump reported off and the status confirmed it. On **1.5.0-beta.5**, switching the pump off in the Smart Life app during a run ended the timer in HomeKit, six outlets were found in the network without an IP address in the settings, and an outlet reconnected by itself after a power cut. On **1.5.0-beta.7**, an outlet got a new IP address while Homebridge was running: the plugin found it and connected again by itself within seconds. These checks confirm only the tested setups; they are not compatibility guarantees for other models.
 
 ## Disclaimer and license
 
 - This is an independent community project. It is not affiliated with, authorized, maintained, sponsored or endorsed by Tuya Inc. (Tuya Smart Inc.), Apple Inc., the Connectivity Standards Alliance or the Homebridge project.
 - Tuya and Smart Life are trademarks of their respective owners. Apple, HomeKit and Home are trademarks of Apple Inc. Matter is a trademark of the Connectivity Standards Alliance. Homebridge is a project of its respective community. All names are used only to describe compatibility. No logos or artwork of these companies are used.
-- The optional Matter support is experimental and is not certified by the Connectivity Standards Alliance. It relies on the Matter implementation of Homebridge.
+- The optional Matter support is not certified by the Connectivity Standards Alliance. It relies on the Matter implementation of Homebridge.
 - You need your own Tuya IoT Platform account. Its terms of use apply to your use of the Tuya cloud.
 - The software is provided “as is”, without warranty of any kind, and you use it at your own risk. See the LICENSE for details.
 
