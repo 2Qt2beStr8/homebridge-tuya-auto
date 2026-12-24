@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## 1.4.1
+
+- Fix: If Tuya does not give the schema of a device when Homebridge starts, for example because of a short error, the device is no longer taken for an unsupported one. Before, an outlet shown through Matter was removed from Matter in that case, and a HomeKit device did not react until the next restart. Now it stays, and the plugin reads the schema again after 2 minutes, then after longer and longer waits.
+- Documentation: the README and the settings page say correctly when a device without its own IP address and key uses the local connection, and that the plugin needs the Tuya Cloud when it starts.
+
 ## 1.4.0
 
 This release collects the changes of 1.4.0-beta.1 to beta.7. They are listed in detail below.
