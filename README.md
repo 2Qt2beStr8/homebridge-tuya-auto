@@ -2,6 +2,8 @@
 
 ### 🇩🇪 [Deutsche Anleitung: hier klicken](https://github.com/2Qt2beStr8/homebridge-tuya-auto/blob/main/docs/README.de.md)
 
+<br>
+
 <p align="center">
   <img src="https://raw.githubusercontent.com/2Qt2beStr8/homebridge-tuya-auto/main/logo.png" alt="Tuya Auto logo" width="112">
 </p>
