@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import net from 'node:net';
 import type { Log } from './api.js';
-import type { DeviceStatus } from './types.js';
+import type { DeviceStatus, SchemaEntry } from './types.js';
 
 const PREFIX = 0x000055aa;
 const SUFFIX = 0x0000aa55;
@@ -351,6 +351,14 @@ export function dpsOf(message: Record<string, unknown>): Record<string, unknown>
 }
 
 /**
+ * Codes whose local value looks the same as in the cloud. Colours (Json) and raw data arrive in another encoding
+ * over the local connection, so their values keep coming from the cloud.
+ */
+export function localCodes(schema: SchemaEntry[]): string[] {
+  return schema.filter(entry => entry.type !== 'Json' && entry.type !== 'Raw').map(entry => entry.code);
+}
+
+/**
  * Data point number of every code. If Tuya told the numbers of the device, only those are used.
  * Otherwise the usual numbers of Tuya outlets are used for the codes that the device has.
  */
@@ -440,6 +448,8 @@ export class LocalLink {
   private failures = 0;
   /** Failed attempts in which the device accepted the connection. Only those say something about the protocol. */
   private protocolFailures = 0;
+  /** Failed attempts in a row that reached the device. Only those say something about the key. */
+  private reachedFailures = 0;
   private stopped = false;
   private answered = false;
   private everAnswered = false;
@@ -485,9 +495,9 @@ export class LocalLink {
     return true;
   }
 
-  /** Number of failed attempts in a row. It is reset when the device answers. */
+  /** Number of failed attempts in a row in which the device accepted the connection. A device without power does not count. Reset when the device answers. */
   get failedAttempts(): number {
-    return this.failures;
+    return this.reachedFailures;
   }
 
   /** Time of the last data points that the device sent. */
@@ -682,6 +692,7 @@ export class LocalLink {
     }
     this.write(socket, this.pack(CMD_SESS_KEY_FINISH, hmac(this.key, remoteNonce), this.key));
     this.session = this.version === '3.5' ? sessionKey35(this.key, localNonce, remoteNonce) : sessionKey(this.key, localNonce, remoteNonce);
+    this.clearAnswer();
     this.startPolling();
   }
 
@@ -728,7 +739,7 @@ export class LocalLink {
     const { packets, rest } = parseFrames(this.pending);
     this.pending = rest;
     for (const packet of packets) {
-      this.clearAnswer();
+      this.noteLife();
       if (!packet.valid || (packet.cmd !== CMD_DP_QUERY && packet.cmd !== CMD_STATUS)) {
         continue;
       }
@@ -748,7 +759,7 @@ export class LocalLink {
     const { packets, rest } = parseFrames34(this.pending);
     this.pending = rest;
     for (const packet of packets) {
-      this.clearAnswer();
+      this.noteLife();
       if (!packet.valid) {
         continue;
       }
@@ -776,7 +787,7 @@ export class LocalLink {
     const { packets, rest } = parseFrames35(this.pending, this.session ?? this.key);
     this.pending = rest;
     for (const packet of packets) {
-      this.clearAnswer();
+      this.noteLife();
       if (!packet.valid) {
         if (!this.answered) {
           this.fail(this.session ? 'an answer could not be verified' : 'the handshake answer could not be verified. Wrong local key');
@@ -802,12 +813,21 @@ export class LocalLink {
     }
   }
 
+  /** Any sign of life counts for a device that has answered before. Until then only values count, a mere confirmation of receipt does not. */
+  private noteLife(): void {
+    if (this.answered) {
+      this.clearAnswer();
+    }
+  }
+
   private accept(dps: Record<string, unknown>): void {
+    this.clearAnswer();
     this.lastDataAt = Date.now();
     if (!this.answered) {
       this.answered = true;
       this.everAnswered = true;
       this.failures = 0;
+      this.reachedFailures = 0;
       const notes: string[] = [];
       if (this.version !== '3.3') {
         notes.push(`protocol ${this.version}`);
@@ -838,6 +858,9 @@ export class LocalLink {
     const searching = !this.everAnswered;
     const rounds = this.measures ? SEARCH_ROUNDS : SEARCH_ROUNDS / 2;
     const reached = this.connectedAt !== undefined;
+    if (reached) {
+      this.reachedFailures += 1;
+    }
     // A device that was reached but never answered may need another way of querying or a newer protocol. Try every combination in turn.
     // Without a connection (device without power, wrong IP address) no protocol was tried, so nothing changes.
     if (searching && reached) {

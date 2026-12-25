@@ -121,7 +121,8 @@ export function parseRename(deviceId: string, inner: Record<string, unknown>): M
   return name.length > 0 ? { deviceId, renamed: true, name } : { deviceId, renamed: true };
 }
 
-export function parseMessage(raw: string, password: string): MqttUpdate | undefined {
+/** Decrypts a message. Undefined if that is not possible. */
+function openMessage(raw: string, password: string): { protocol: unknown; inner: Record<string, unknown> } | undefined {
   let outer: unknown;
   try {
     outer = JSON.parse(raw);
@@ -143,9 +144,15 @@ export function parseMessage(raw: string, password: string): MqttUpdate | undefi
   } catch {
     return undefined;
   }
-  if (!isRecord(inner)) {
+  return isRecord(inner) ? { protocol, inner } : undefined;
+}
+
+export function parseMessage(raw: string, password: string): MqttUpdate | undefined {
+  const message = openMessage(raw, password);
+  if (!message) {
     return undefined;
   }
+  const { protocol, inner } = message;
   const deviceId = inner['devId'];
   if (typeof deviceId !== 'string') {
     return undefined;
@@ -161,6 +168,19 @@ export function parseMessage(raw: string, password: string): MqttUpdate | undefi
     return parseRename(deviceId, inner);
   }
   return undefined;
+}
+
+/**
+ * True if a message that was not used may stand for a change that the plugin does not know, for example a new device.
+ * A status message whose data points all come without a code does not count: the status list of the cloud leaves them out too.
+ */
+export function mayHideChange(raw: string, password: string): boolean {
+  const message = openMessage(raw, password);
+  const status = message?.inner['status'];
+  if (message?.protocol !== 4 || !Array.isArray(status)) {
+    return true;
+  }
+  return (status as unknown[]).some(entry => isRecord(entry) && typeof entry['code'] === 'string');
 }
 
 /** Short reason why a message was not used. It names the kind of message only, never its values. */
@@ -212,6 +232,14 @@ export class TuyaMqtt {
   private stopped = false;
   private generation = 0;
   private announced = false;
+  /** Tuya confirmed the subscription of this connection. */
+  private subscribed = false;
+  /** At least one message was understood since the last start, so live updates really arrive. */
+  private received = false;
+  /** Changes may have been missed since the last complete status update. */
+  private gap = true;
+  /** Counts the gaps, to notice one that happens while the status is being read. */
+  private gaps = 0;
 
   constructor(
     private readonly cloud: TuyaApi,
@@ -220,8 +248,31 @@ export class TuyaMqtt {
     private readonly connectClient: typeof connect = connect,
   ) {}
 
+  /** True while live updates are known to arrive without a gap. Then the devices have to be read much less often. */
+  get live(): boolean {
+    return this.received && !this.gap;
+  }
+
+  /** Call it before the status of all devices is read, and the function that it returns afterwards. Then nothing is missing any more, unless there was a new gap in between. */
+  catchUp(): () => void {
+    const { subscribed, gaps } = this;
+    return () => {
+      if (subscribed && gaps === this.gaps) {
+        this.gap = false;
+      }
+    };
+  }
+
+  private noteGap(): void {
+    this.gap = true;
+    this.gaps += 1;
+  }
+
   async start(): Promise<void> {
     this.stopped = false;
+    this.subscribed = false;
+    this.received = false;
+    this.noteGap();
     const generation = ++this.generation;
     this.closeClient();
     const res = await this.cloud.post<AccessConfig>(ACCESS_CONFIG_PATH, {
@@ -311,6 +362,7 @@ export class TuyaMqtt {
           this.log.warn('Live updates: subscribe failed: %s', error.message);
           return;
         }
+        this.subscribed = true;
         if (!this.announced) {
           this.log.info('Live updates connected (MQTT).');
           this.announced = true;
@@ -323,8 +375,12 @@ export class TuyaMqtt {
       if (this.client !== client || this.stopped) return;
       const update = parseMessage(payload.toString('utf8'), config.password);
       if (update) {
+        this.received = true;
         this.onUpdate(update);
       } else {
+        if (mayHideChange(payload.toString('utf8'), config.password)) {
+          this.noteGap();
+        }
         this.ignoredCount += 1;
         const now = Date.now();
         if (now - this.ignoredLoggedAt >= IGNORED_LOG_MS) {
@@ -344,6 +400,8 @@ export class TuyaMqtt {
     });
     client.on('close', () => {
       if (this.client !== client || this.stopped) return;
+      this.subscribed = false;
+      this.noteGap();
       this.log.debug('Live updates: connection closed.');
     });
   }

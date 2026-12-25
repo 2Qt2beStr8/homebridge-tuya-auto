@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import type net from 'node:net';
 import type { Log } from './api.js';
+import type { SchemaEntry } from './types.js';
 import { test } from 'node:test';
-import { crc32, dpCodes, dpsOf, encrypt, frame, LocalLink, localKeyValid, overlayStatus, parseFrames, readPayload, toStatus, versionHeader } from './local.js';
+import { crc32, dpCodes, dpsOf, encrypt, frame, LocalLink, localCodes, localKeyValid, overlayStatus, parseFrames, readPayload, toStatus, versionHeader } from './local.js';
 
 const key = Buffer.from('107849d94b35efcd', 'utf8');
 
@@ -215,5 +216,50 @@ test('only a device that accepted the connection is tried with another protocol'
   fail(true);
   assert.equal(version(), '3.4');
   assert.ok(lines.some(line => line.includes('Other protocols')));
+  link.stop();
+});
+
+test('colours and raw data are not taken from the local connection, because they arrive in another encoding', () => {
+  const entry = (code: string, type: string): SchemaEntry => ({ code, type: type as SchemaEntry['type'], mode: 'rw', property: {} });
+  const schema = [entry('switch_led', 'Boolean'), entry('bright_value_v2', 'Integer'), entry('work_mode', 'Enum'), entry('colour_data_v2', 'Json'), entry('scene', 'Raw')];
+  assert.deepEqual(localCodes(schema), ['switch_led', 'bright_value_v2', 'work_mode']);
+});
+
+test('a device that only confirms the receipt but never sends a value is given up, and a device without power does not count as a key problem', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const sockets: FakeSocket[] = [];
+  const link = new LocalLink(
+    { deviceId: 'device', name: 'Device', ip: '127.0.0.1', key: key.toString('utf8') },
+    { info: () => undefined, warn: () => undefined, debug: () => undefined, error: () => undefined } as unknown as Log,
+    () => {},
+    (() => {
+      const socket = new FakeSocket();
+      sockets.push(socket);
+      return socket as unknown as net.Socket;
+    }),
+  );
+  link.start();
+  const first = sockets[0];
+  assert.ok(first);
+  let destroyed = false;
+  first.destroy = (() => {
+    destroyed = true;
+    return first;
+  }) as typeof first.destroy;
+  first.emit('connect');
+  for (let second = 1; second <= 9; second += 1) {
+    t.mock.timers.tick(1000);
+    if (!destroyed) {
+      first.emit('data', frame(second, 0x12, Buffer.alloc(4)));
+    }
+  }
+  assert.equal(destroyed, true);
+  first.emit('close');
+  assert.equal(link.failedAttempts, 1);
+
+  t.mock.timers.tick(5_000);
+  sockets.at(-1)?.emit('close');
+  assert.equal(sockets.length, 2);
+  assert.equal(link.failedAttempts, 1, 'the second attempt did not reach the device');
   link.stop();
 });

@@ -4,8 +4,23 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## 1.5.0-beta.8
+
+Beta. Please test it before it becomes 1.5.0. The stable version stays 1.4.x until then.
+
+- Far fewer requests to the Tuya Cloud: while live updates arrive, the plugin reads the status of all devices every 10 minutes instead of every 2. By calculation that is about 5,000 to 6,000 requests per month for one Tuya home instead of about 22,000. If the connection drops or a message cannot be understood, it reads the status within 2 minutes, as before. Every new connection to Tuya, about every 2 hours, has to deliver a message before it counts.
+- Fix: devices that report in Fahrenheit are shown correctly. Before, 72 °F appeared as 72 °C. This also applies to thermostats (experimental).
+- Fix: the colour of a lamp with a local connection is read from the cloud. The local value has another encoding and could not be used.
+- Fix: a device that only confirms the receipt of local queries but never sends a value is no longer taken for connected. The plugin tries the other protocols and then uses the cloud.
+- Fix: if a device gets a new local key while Homebridge is running, the plugin now really reads it again. The check existed but practically never ran.
+- Fix: if Tuya does not give the schema of one device, only the Matter accessory of that device is kept. Before, outlets that had been removed from Tuya stayed in Matter too.
+- Fix: an empty device list from Tuya no longer cancels the next try to read a missing schema.
+- The log reports a missing schema once per device, with the reason that Tuya gave. Before, it repeated the warning at every try.
+- Code 28841004 (the monthly number of requests is used up) is explained in the log and on the settings page.
+- These changes are covered by automatic tests. Fahrenheit devices, lamps and devices that only confirm the receipt have not been tested on real hardware.
 - Documentation: Matter for outlets is no longer called experimental. It has been tested on real outlets with Apple Home. It stays optional and is not certified.
 - Documentation: following a change of the IP address while Homebridge is running has now been tested on a real outlet.
+- Documentation: there is a German guide, linked at the top of the README.
 
 ## 1.5.0-beta.7
 
