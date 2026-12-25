@@ -32,8 +32,7 @@ Mit diesem Plugin für [Homebridge](https://homebridge.io) steuerst du deine Ger
 - ein Konto in der App **Smart Life** oder **Tuya Smart**, in der deine Geräte schon eingerichtet sind
 - ein kostenloses **Cloud-Projekt** bei Tuya, die Einrichtung steht in Schritt 1
 
-> [!IMPORTANT]
-> Du brauchst **zwei verschiedene Zugänge**: einen für die App (Smart Life oder Tuya Smart) und einen Entwicklerzugang für die Tuya IoT Platform. Beide haben eigene Anmeldedaten. Das wird am häufigsten verwechselt.
+> ℹ️ **Wichtig:** Du brauchst **zwei verschiedene Zugänge**: einen für die App (Smart Life oder Tuya Smart) und einen Entwicklerzugang für die Tuya IoT Platform. Beide haben eigene Anmeldedaten. Das wird am häufigsten verwechselt.
 
 ## Installation Schritt für Schritt
 
@@ -75,8 +74,7 @@ Das Testabo von **IoT Core** läuft von Zeit zu Zeit ab und muss dann verlänger
 
 Danach erscheinen die Geräte in Apple Home. Empfohlen ist, das Plugin in einer eigenen [Child Bridge](https://github.com/homebridge/homebridge/wiki/Child-Bridges) laufen zu lassen, also in einem getrennten Prozess. Dann betrifft ein Neustart nur dieses Plugin.
 
-> [!WARNING]
-> Benutze immer nur **ein** Tuya-Plugin mit demselben Cloud-Projekt und App-Konto. Sonst melden sich die Plugins gegenseitig ab.
+> ⚠️ **Warnung:** Benutze immer nur **ein** Tuya-Plugin mit demselben Cloud-Projekt und App-Konto. Sonst melden sich die Plugins gegenseitig ab.
 
 <details>
 <summary>Lieber von Hand? Installation über npm</summary>
@@ -114,8 +112,7 @@ Ohne eigenes Cloud-Projekt funktioniert Tuya Auto nicht. Einige andere Plugins m
 
 „Noch nicht“ heißt: Die Funktion ist nach den Angaben von Tuya eingebaut, aber noch niemand hat sie an einem echten Gerät bestätigt. **Hast du so ein Gerät? Dann freue ich mich sehr über eine [Rückmeldung](#hilfe-bei-problemen), gerne auf Deutsch.**
 
-> [!CAUTION]
-> Verlass dich bei Rauch- und Wassermeldern nicht allein auf Apple Home. Die Meldung hängt von Internet, Tuya-Cloud und Homebridge ab.
+> ⛔ **Vorsicht:** Verlass dich bei Rauch- und Wassermeldern nicht allein auf Apple Home. Die Meldung hängt von Internet, Tuya-Cloud und Homebridge ab.
 
 ## Wichtige Einstellungen kurz erklärt
 
@@ -128,8 +125,7 @@ Schalte **Local connection for all outlets and switches** ein, dann spricht das 
 - Homebridge und die Geräte müssen im selben Netzwerk sein. Läuft Homebridge in **Docker**, braucht der Container normalerweise den Netzwerkmodus `host`.
 - Trage eine IP-Adresse (**Local IP address**) nur ein, wenn ein Gerät nicht von selbst gefunden wird. Mit fester IP folgt das Plugin keinem Adresswechsel. Reserviere die Adresse dann im Router.
 
-> [!WARNING]
-> Viele Tuya-Geräte erlauben nur eine oder wenige lokale Verbindungen gleichzeitig. Verbinde dasselbe Gerät nicht zusätzlich lokal mit Home Assistant, ioBroker oder einem anderen Plugin.
+> ⚠️ **Warnung:** Viele Tuya-Geräte erlauben nur eine oder wenige lokale Verbindungen gleichzeitig. Verbinde dasselbe Gerät nicht zusätzlich lokal mit Home Assistant, ioBroker oder einem anderen Plugin.
 
 Getestet ist die lokale Verbindung an echten Steckdosen mit dem Tuya-Protokoll 3.3. Die Protokolle 3.4 und 3.5 sind eingebaut, aber bisher nur mit simulierten Geräten geprüft.
 
@@ -160,8 +156,7 @@ Hier stellst du ein einzelnes Gerät anders ein als den Rest:
 
 Mit **Experimental device types** zeigt das Plugin auch Ventilatoren, Thermostate, Klimageräte, Luftbefeuchter, Luftentfeuchter, Luftreiniger, Garagentore und Luftqualitätssensoren. Sie sind noch nicht an echten Geräten getestet und deshalb ausgeschaltet. Wird ein Gerät dadurch anders angezeigt, musst du seine Räume und Automationen neu einrichten.
 
-> [!CAUTION]
-> Probiere ein Garagentor nur aus, wenn du es dabei **siehst** und niemand darunter steht.
+> ⛔ **Vorsicht:** Probiere ein Garagentor nur aus, wenn du es dabei **siehst** und niemand darunter steht.
 
 ## Pumpe oder Ventil mit Timer
 
@@ -173,8 +168,7 @@ Wasserventile erkennt das Plugin selbst. Eine einfache Pumpe stellst du unter **
 - Schaltest du in der Tuya-App **ein**, startet **kein** Timer. Das Gerät läuft dann, bis es jemand ausschaltet. Starte die Bewässerung deshalb in Apple Home.
 - Feste Zeitpläne legt das Plugin nicht an. Dafür nimmst du eine Automation in Apple Home oder in der Tuya-App.
 
-> [!CAUTION]
-> Läuft Homebridge nicht, zum Beispiel nach einem Stromausfall, kann das Plugin nicht ausschalten. Es holt das nach, sobald Homebridge wieder läuft. Nur Geräte mit eigenem eingebautem Timer schalten sich auch ohne Homebridge ab. Lass eine Bewässerung nicht unbeaufsichtigt laufen, wenn dadurch ein Schaden entstehen könnte.
+> ⛔ **Vorsicht:** Läuft Homebridge nicht, zum Beispiel nach einem Stromausfall, kann das Plugin nicht ausschalten. Es holt das nach, sobald Homebridge wieder läuft. Nur Geräte mit eigenem eingebautem Timer schalten sich auch ohne Homebridge ab. Lass eine Bewässerung nicht unbeaufsichtigt laufen, wenn dadurch ein Schaden entstehen könnte.
 
 ## Sicherheit
 
