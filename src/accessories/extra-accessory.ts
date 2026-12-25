@@ -1,6 +1,7 @@
 import type { API, Characteristic, CharacteristicValue, PlatformAccessory, Service } from 'homebridge';
 import type { AirSensor, ExtraPlan, FanSpeed, Scaled } from '../engine/extra.js';
 import { renamedLabel } from '../naming.js';
+import { toCelsius, toFahrenheit } from '../temperature.js';
 import { pruneServices, serviceKey } from './service-prune.js';
 import type { Log, TuyaApi } from '../tuya/api.js';
 import { sendCommands } from '../tuya/devices.js';
@@ -114,6 +115,12 @@ export class ExtraAccessory {
   private real(range: Scaled): number | undefined {
     const value = this.values.get(range.code);
     return typeof value === 'number' ? value / range.divisor : undefined;
+  }
+
+  /** A temperature of the device in Celsius. */
+  private celsius(range: Scaled): number | undefined {
+    const value = this.real(range);
+    return value !== undefined && range.fahrenheit ? toCelsius(value) : value;
   }
 
   private raw(range: Scaled, value: number): number {
@@ -390,16 +397,21 @@ export class ExtraAccessory {
     });
 
     const current = this.plan.current;
-    this.bind(service.getCharacteristic(C.CurrentTemperature), () => (current ? this.real(current) : this.real(target)));
+    this.bind(service.getCharacteristic(C.CurrentTemperature), () => this.celsius(current ?? target));
     const targetTemperature = service.getCharacteristic(C.TargetTemperature);
     if (target.max > target.min) {
-      targetTemperature.setProps({ minValue: target.min, maxValue: target.max, minStep: target.step > 0 ? target.step : 1 });
+      targetTemperature.setProps(
+        target.fahrenheit
+          ? { minValue: toCelsius(target.min), maxValue: toCelsius(target.max), minStep: 0.1 }
+          : { minValue: target.min, maxValue: target.max, minStep: target.step > 0 ? target.step : 1 },
+      );
     }
     this.bind(
       targetTemperature,
-      () => this.real(target),
+      () => this.celsius(target),
       async value => {
-        await this.command(target.code, this.raw(target, Number(value)));
+        const wanted = Number(value);
+        await this.command(target.code, this.raw(target, target.fahrenheit ? Math.round(toFahrenheit(wanted) / target.step) * target.step : wanted));
       },
     );
   }

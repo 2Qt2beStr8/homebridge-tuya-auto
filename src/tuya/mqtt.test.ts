@@ -215,3 +215,78 @@ test('ignores non-finite numeric datapoint values', () => {
   const raw = JSON.stringify({ protocol: 4, t: 1, data: encrypt(inner) });
   assert.deepEqual(parseMessage(raw, PASSWORD), { deviceId: 'dev1', status: [{ code: 'switch_1', value: true }] });
 });
+
+/** A connected TuyaMqtt with a client that the test controls. */
+async function liveSetup(subscribeError?: Error): Promise<{ mqtt: TuyaMqtt; client: EventEmitter; receive: (protocol: number, inner: object) => void }> {
+  const config = { url: 'ssl://example.com:8883', client_id: 'c', username: 'u', password: PASSWORD, source_topic: { device: 'topic' }, expire_time: 7200 };
+  const cloud = { uid: 'user', post: () => Promise.resolve({ success: true, result: config }) } as unknown as TuyaApi;
+  const client = Object.assign(new EventEmitter(), {
+    end: () => undefined,
+    subscribe: (_topic: string, done: (error?: Error) => void) => { done(subscribeError); },
+  });
+  const log = { info() {}, warn() {}, error() {}, debug() {} } as unknown as Log;
+  const mqtt = new TuyaMqtt(cloud, log, () => undefined, (() => client) as unknown as typeof connect);
+  await mqtt.start();
+  const receive = (protocol: number, inner: object): void => {
+    client.emit('message', 'topic', Buffer.from(JSON.stringify({ protocol, t: 1, data: encrypt(JSON.stringify(inner)) })));
+  };
+  return { mqtt, client, receive };
+}
+
+const report = { devId: 'dev1', status: [{ code: 'switch_1', value: true }] };
+
+test('live updates count as arriving after a subscription, a message and a complete status update, until the connection drops', async () => {
+  const { mqtt, client, receive } = await liveSetup();
+  client.emit('connect');
+  mqtt.catchUp()();
+  assert.equal(mqtt.live, false, 'no message yet');
+  receive(4, report);
+  assert.equal(mqtt.live, true);
+  client.emit('close');
+  assert.equal(mqtt.live, false);
+  client.emit('connect');
+  assert.equal(mqtt.live, false, 'messages may have been missed');
+  mqtt.catchUp()();
+  assert.equal(mqtt.live, true);
+  await mqtt.start();
+  client.emit('connect');
+  mqtt.catchUp()();
+  assert.equal(mqtt.live, false, 'every new start has to prove itself');
+  mqtt.stop();
+});
+
+test('live updates do not count as arriving when the subscription fails', async () => {
+  const { mqtt, client, receive } = await liveSetup(new Error('refused'));
+  client.emit('connect');
+  receive(4, report);
+  mqtt.catchUp()();
+  assert.equal(mqtt.live, false);
+  mqtt.stop();
+});
+
+test('a connection that drops while the status is being read leaves a gap', async () => {
+  const { mqtt, client, receive } = await liveSetup();
+  client.emit('connect');
+  receive(4, report);
+  const caughtUp = mqtt.catchUp();
+  client.emit('close');
+  client.emit('connect');
+  caughtUp();
+  assert.equal(mqtt.live, false);
+  mqtt.stop();
+});
+
+test('a message that may stand for an unknown change asks for a status update, one about data points without a code does not', async () => {
+  const { mqtt, client, receive } = await liveSetup();
+  client.emit('connect');
+  receive(4, report);
+  mqtt.catchUp()();
+  receive(4, { devId: 'dev1', status: [{ dpId: 104, value: 5 }] });
+  assert.equal(mqtt.live, true);
+  receive(20, { devId: 'dev2', bizCode: 'bindUser', bizData: {} });
+  assert.equal(mqtt.live, false);
+  mqtt.catchUp()();
+  receive(4, { devId: 'dev1', status: [{ code: 'phase_a', value: { power: 5 } }] });
+  assert.equal(mqtt.live, false);
+  mqtt.stop();
+});

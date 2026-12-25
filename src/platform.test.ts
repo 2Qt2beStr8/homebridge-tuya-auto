@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Log, TuyaApi } from './tuya/api.js';
-import { TuyaAutoPlatform } from './platform.js';
-import { fetchDevices } from './tuya/devices.js';
+import { TuyaAutoPlatform, describeWithHint } from './platform.js';
+import { TuyaCloudError, fetchDevices } from './tuya/devices.js';
 import type { TuyaDevice } from './tuya/types.js';
 import { ReportLog } from './local-report.js';
 
@@ -78,7 +78,7 @@ test('does not reconnect with a refreshed local key after shutdown', async () =>
     stopped: false,
     known: new Set(['device']),
     cloud,
-    cloudKeys: new Map([['device', { ip: '127.0.0.1', key: 'old-key-12345678', checkedAt: 0 }]]),
+    cloudKeys: new Map([['device', { device: { id: 'device', name: 'Device' }, ip: '127.0.0.1', key: 'old-key-12345678', checkedAt: 0 }]]),
     links: new Map([['device', link]]),
     localLatest: new Map(),
     localPending: new Set(),
@@ -88,9 +88,9 @@ test('does not reconnect with a refreshed local key after shutdown', async () =>
 
   const target = platform as unknown as {
     stopped: boolean;
-    recheckKey: (device: { id: string; name: string }, logger: Log) => void;
+    recheckKey: (deviceId: string, logger: Log) => void;
   };
-  target.recheckKey({ id: 'device', name: 'Device' }, log);
+  target.recheckKey('device', log);
   target.stopped = true;
   resolve({ success: true, result: { local_key: 'new-key-12345678' } });
   await new Promise<void>(done => setImmediate(done));
@@ -379,4 +379,124 @@ test('a schema that Tuya does not give at the start keeps the outlet in Matter, 
   assert.deepEqual(registered, ['matter:b:switch_1', 'matter:a:switch_1']);
   assert.deepEqual(removed, []);
   assert.equal(target.schemaRetryAt, undefined);
+});
+
+/** A platform with outlets a, b, ... in Matter. Tuya refuses the schema of the device in `failing`. */
+function matterSetup(ids: string[], failing: string, cachedIds: string[]): {
+  target: { schemaRetryAt: number | undefined; sync: (cloud: TuyaApi, log: Log, devices: TuyaDevice[]) => void };
+  cloud: TuyaApi;
+  log: Log;
+  warnings: string[];
+  removed: string[];
+} {
+  const spec = { functions: [{ code: 'switch_1', type: 'Boolean', values: '{}' }], status: [{ code: 'switch_1', type: 'Boolean', values: '{}' }] };
+  const cloud = {
+    uid: 'user',
+    get: (path: string): Promise<unknown> => {
+      if (path.endsWith('/homes')) {
+        return Promise.resolve({ success: true, result: [{ home_id: 1 }] });
+      }
+      if (path.endsWith('/homes/1/devices')) {
+        return Promise.resolve({ success: true, result: ids.map(id => ({ id, name: id, category: 'cz', online: true, status: [{ code: 'switch_1', value: true }] })) });
+      }
+      return Promise.resolve(path.includes(`/devices/${failing}/`) ? { success: false, code: 2009, msg: 'not support this device' } : { success: true, result: spec });
+    },
+  } as unknown as TuyaApi;
+  const removed: string[] = [];
+  const warnings: string[] = [];
+  const matter = {
+    deviceTypes: {},
+    registerPlatformAccessories: () => Promise.resolve(),
+    unregisterPlatformAccessories: (_plugin: string, _platform: string, list: object[]) => {
+      removed.push(...list.map(item => (item as { UUID: string }).UUID));
+      return Promise.resolve();
+    },
+    updateAccessoryState: () => Promise.resolve(),
+  };
+  const api = { matter, hap: { Service: {}, Characteristic: {}, uuid: { generate: (seed: string) => seed } }, on: () => undefined };
+  const log = { info: () => undefined, warn: (text: string) => { warnings.push(text); }, error: () => undefined, debug: () => undefined } as unknown as Log;
+  const config = { platform: 'TuyaAuto', accessId: 'x', accessKey: 'x', username: 'x', password: 'x', matter: true };
+  const platform = new TuyaAutoPlatform(log as never, config, api as never);
+  for (const id of cachedIds) {
+    platform.configureMatterAccessory({ UUID: `matter:${id}:switch_1`, context: { deviceId: id } });
+  }
+  return { target: platform as unknown as ReturnType<typeof matterSetup>['target'], cloud, log, warnings, removed };
+}
+
+const shortly = (): Promise<void> => new Promise(done => setTimeout(done, 10));
+
+test('a device without a schema keeps its own Matter accessory only, and is reported once', async () => {
+  const { target, cloud, log, warnings, removed } = matterSetup(['infrared', 'outlet'], 'infrared', ['infrared', 'outlet', 'gone']);
+  for (let i = 0; i < 3; i += 1) {
+    target.sync(cloud, log, (await fetchDevices(cloud, log)).devices);
+    await shortly();
+  }
+  assert.deepEqual(removed, ['matter:gone:switch_1']);
+  assert.equal(warnings.length, 1);
+});
+
+test('an empty device list in between does not cancel the next try to read a missing schema', async () => {
+  const { target, cloud, log } = matterSetup(['a'], 'a', []);
+  target.sync(cloud, log, (await fetchDevices(cloud, log)).devices);
+  await shortly();
+  assert.ok(target.schemaRetryAt !== undefined);
+  target.sync(cloud, log, []);
+  await shortly();
+  assert.ok(target.schemaRetryAt !== undefined);
+});
+
+test('a used-up quota is explained, an unknown error is passed on as it is', () => {
+  assert.match(describeWithHint(new TuyaCloudError('no quota', 28841004)), /^no quota The monthly number of requests .*next month\.$/);
+  assert.equal(describeWithHint(new TuyaCloudError('strange', 99999)), 'strange');
+  assert.equal(describeWithHint(new Error('timeout')), 'timeout');
+});
+
+test('while live updates arrive, only every fifth status update is done', () => {
+  const mqtt = { live: false };
+  const platform = Object.create(TuyaAutoPlatform.prototype) as TuyaAutoPlatform;
+  Object.assign(platform, { mqtt, skippedRefreshes: 0, schemaRetryAt: undefined });
+  const target = platform as unknown as { schemaRetryAt: number | undefined; skipRefresh: () => boolean };
+  const ticks = (count: number): boolean[] => Array.from({ length: count }, () => target.skipRefresh());
+  assert.deepEqual(ticks(3), [false, false, false]);
+  mqtt.live = true;
+  assert.deepEqual(ticks(6), [true, true, true, true, false, true]);
+  target.schemaRetryAt = 0;
+  assert.deepEqual(ticks(1), [false], 'a missing schema is not kept waiting');
+  target.schemaRetryAt = undefined;
+  mqtt.live = false;
+  assert.deepEqual(ticks(1), [false]);
+});
+
+test('a regular status update closes a gap of the live updates and reads a local key again after the connection kept failing', async () => {
+  const steps: string[] = [];
+  const stopped: string[] = [];
+  const connected: string[] = [];
+  const cloud = {
+    get: (path: string): Promise<unknown> => {
+      steps.push(path.includes('/homes/') ? 'status' : 'key');
+      return Promise.resolve(path.includes('/homes/') ? { success: true, result: [{ id: 'device', name: 'Device', category: 'cz', online: true, status: [{ code: 'switch_1', value: true }] }] } : { success: true, result: { local_key: 'new-key-12345678' } });
+    },
+  } as unknown as TuyaApi;
+  const log = { info: () => undefined, warn: () => undefined, error: () => undefined, debug: () => undefined } as unknown as Log;
+  const platform = Object.create(TuyaAutoPlatform.prototype) as TuyaAutoPlatform;
+  Object.assign(platform, {
+    stopped: false,
+    log,
+    mqtt: { catchUp: () => { steps.push('before'); return () => { steps.push('after'); }; } },
+    cloud,
+    known: new Set(['device']),
+    states: new Map(),
+    handlers: new Map(),
+    matter: { get: () => undefined },
+    cloudKeys: new Map([['device', { device: { id: 'device', name: 'Device' }, ip: undefined, key: 'old-key-12345678', checkedAt: 0 }]]),
+    links: new Map([['device', { failedAttempts: 3, connected: false, stop: () => { stopped.push('device'); } }]]),
+    localLatest: new Map(),
+    localPending: new Set(),
+    connectLocal: (_device: unknown, _ip: unknown, key: string) => { connected.push(key); },
+  });
+  await (platform as unknown as { refresh: (cloud: TuyaApi, log: Log, homeIds: string[]) => Promise<void> }).refresh(cloud, log, ['1']);
+  await shortly();
+  assert.deepEqual(steps, ['before', 'status', 'after', 'key']);
+  assert.deepEqual(stopped, ['device']);
+  assert.deepEqual(connected, ['new-key-12345678']);
 });

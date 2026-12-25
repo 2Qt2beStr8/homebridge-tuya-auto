@@ -73,6 +73,7 @@ export const LOGIN_HINTS: Record<number, string> = {
 /** Errors that Tuya answers after the login, usually when the devices are read. */
 const CLOUD_HINTS: Record<number, string> = {
   28841002: 'The subscription of the cloud project has expired. Extend the trial period in the Tuya IoT Platform under Cloud > Cloud Services > IoT Core.',
+  28841004: 'The monthly number of requests of the trial edition is used up. It starts again on the first day of the next month.',
   28841105: 'The cloud project is not allowed to use this API. In the Tuya IoT Platform, subscribe to and authorize IoT Core, Authorization Token Management and Device Status Notification.',
 };
 

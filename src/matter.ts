@@ -356,7 +356,8 @@ export class MatterOutlet {
 
 export class MatterBridge {
   private readonly outlets = new Map<string, MatterOutlet>();
-  private cached = new Set<string>();
+  /** Accessories that Homebridge knows, with the device they belong to. Undefined if Homebridge did not tell the device. */
+  private readonly cached = new Map<string, string | undefined>();
   private syncQueue: Promise<void> = Promise.resolve();
   private stopped = false;
 
@@ -374,8 +375,8 @@ export class MatterBridge {
     return this.enabled && this.matter !== undefined;
   }
 
-  remember(uuid: string): void {
-    this.cached.add(uuid);
+  remember(uuid: string, deviceId?: string): void {
+    this.cached.set(uuid, deviceId);
   }
 
   stop(): void {
@@ -407,14 +408,14 @@ export class MatterBridge {
     return new MatterOutlet(this.matter, cloud, log, device, classification, this.uuidFor);
   }
 
-  /** With keepCached, accessories from an earlier run stay although no outlet claims them. Used while the type of a device is not known. */
-  sync(batch: MatterOutlet[], currentIds: Set<string>, log: Log, keepCached = false): Promise<string[]> {
-    const result = this.syncQueue.then(() => this.stopped ? [] : this.syncNow(batch, currentIds, log, keepCached));
+  /** Accessories of the devices in unknownIds stay although no outlet claims them, because the type of these devices is not known right now. */
+  sync(batch: MatterOutlet[], currentIds: Set<string>, log: Log, unknownIds: ReadonlySet<string> = new Set()): Promise<string[]> {
+    const result = this.syncQueue.then(() => this.stopped ? [] : this.syncNow(batch, currentIds, log, unknownIds));
     this.syncQueue = result.then(() => undefined, () => undefined);
     return result;
   }
 
-  private async syncNow(batch: MatterOutlet[], currentIds: Set<string>, log: Log, keepCached: boolean): Promise<string[]> {
+  private async syncNow(batch: MatterOutlet[], currentIds: Set<string>, log: Log, unknownIds: ReadonlySet<string>): Promise<string[]> {
     if (this.stopped) return [];
     const matter = this.matter;
     if (!matter) {
@@ -433,7 +434,8 @@ export class MatterBridge {
       }
     }
     const wanted = new Set([...nextOutlets.values()].flatMap(outlet => outlet.uuids));
-    const gone = new Set(keepCached ? [] : [...this.cached].filter(uuid => !wanted.has(uuid)));
+    const maybeUnknown = (deviceId: string | undefined): boolean => (deviceId === undefined ? unknownIds.size > 0 : unknownIds.has(deviceId));
+    const gone = new Set([...this.cached].filter(([uuid, deviceId]) => !wanted.has(uuid) && !maybeUnknown(deviceId)).map(([uuid]) => uuid));
     for (const id of removed) {
       for (const uuid of this.outlets.get(id)?.uuids ?? []) {
         gone.add(uuid);
@@ -459,8 +461,10 @@ export class MatterBridge {
       for (const outlet of activeBatch) {
         this.outlets.set(outlet.id, outlet);
       }
-      for (const uuid of wanted) {
-        this.cached.add(uuid);
+      for (const outlet of nextOutlets.values()) {
+        for (const uuid of outlet.uuids) {
+          this.cached.set(uuid, outlet.id);
+        }
       }
       if (this.stopped) return removed;
       log.info('%d outlet(s) registered with Matter.', activeBatch.length);

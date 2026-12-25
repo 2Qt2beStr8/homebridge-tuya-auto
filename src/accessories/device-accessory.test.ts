@@ -6,6 +6,8 @@ import type { Log, TuyaApi } from '../tuya/api.js';
 import type { DeviceStatus, SchemaEntry, TuyaDevice } from '../tuya/types.js';
 import { readShutdown } from '../valve-shutdown.js';
 import { DeviceAccessory } from './device-accessory.js';
+import { ExtraAccessory } from './extra-accessory.js';
+import { classifyExtra } from '../engine/extra.js';
 
 /**
  * A small stand-in for the parts of Homebridge that DeviceAccessory uses.
@@ -694,4 +696,36 @@ void test('a temperature and humidity sensor reports scaled values and a low bat
   assert.equal(h.accessory.service('TemperatureSensor').char('CurrentTemperature').get(), 21.5);
   assert.equal(h.accessory.service('HumiditySensor').char('CurrentRelativeHumidity').get(), 48);
   assert.equal(h.accessory.service('Battery').char('StatusLowBattery').get(), 1);
+});
+
+void test('a sensor that counts in Fahrenheit is shown in Celsius', () => {
+  const h = build({ schema: [entry('temp_current', 'Integer', { unit: '℉', min: -40, max: 2120, scale: 1 }, 'ro')], status: [{ code: 'temp_current', value: 720 }] });
+  const temperature = h.accessory.service('TemperatureSensor').char('CurrentTemperature');
+  assert.equal(temperature.get(), 22.2);
+  assert.deepEqual([temperature.props['minValue'], temperature.props['maxValue']], [-20, 100]);
+});
+
+void test('a sensor that counts in Celsius stays as it is', () => {
+  const h = build({ schema: [entry('temp_current', 'Integer', { unit: '℃', min: -200, max: 600, scale: 1 }, 'ro')], status: [{ code: 'temp_current', value: 215 }] });
+  assert.equal(h.accessory.service('TemperatureSensor').char('CurrentTemperature').get(), 21.5);
+});
+
+void test('a thermostat that counts in Fahrenheit is read and set in Celsius', async () => {
+  const h = build({ schema: SWITCH, status: [] });
+  const accessory = new FakeAccessory();
+  const cloud = new FakeCloud();
+  const device: TuyaDevice = {
+    id: 'dev2', name: 'Thermostat', category: 'wk', online: true, productId: 'p', productName: 'P', ownerId: 'o',
+    schema: [entry('switch', 'Boolean'), entry('temp_set', 'Integer', { unit: '℉', min: 41, max: 95, scale: 0, step: 1 }), entry('temp_current', 'Integer', { unit: '℉', min: 0, max: 200, scale: 0 }, 'ro')],
+    status: [{ code: 'switch', value: true }, { code: 'temp_set', value: 70 }, { code: 'temp_current', value: 68 }],
+  };
+  const plan = classifyExtra(device);
+  assert.ok(plan);
+  new ExtraAccessory(h.subject.api, cloud as unknown as TuyaApi, h.subject.log, accessory as unknown as PlatformAccessory, device, plan);
+  const service = accessory.service('Thermostat');
+  assert.equal(service.char('CurrentTemperature').get(), 20);
+  assert.equal(service.char('TargetTemperature').get(), 21.1);
+  assert.deepEqual([service.char('TargetTemperature').props['minValue'], service.char('TargetTemperature').props['maxValue']], [5, 35]);
+  await service.char('TargetTemperature').set(22.2);
+  assert.deepEqual(cloud.sent(), [['temp_set', 72]]);
 });

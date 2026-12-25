@@ -19,7 +19,7 @@ Mit diesem Plugin für [Homebridge](https://homebridge.io) steuerst du deine Ger
 | Funktion | Was sie macht |
 | --- | --- |
 | **Automatische Erkennung** | Gerätetyp und Werte liest das Plugin aus den Angaben von Tuya. |
-| **Schnelle Aktualisierung** | Änderungen kommen meist sofort an. Fällt das aus, fragt das Plugin alle zwei Minuten nach. |
+| **Schnelle Aktualisierung** | Änderungen kommen meist sofort an. Fällt das aus, fragt das Plugin alle zwei Minuten nach. Ab Version 1.5 fragt es sonst nur alle zehn Minuten nach und braucht so weniger Anfragen bei Tuya. |
 | **Neue Geräte** | Hinzugefügte, entfernte und umbenannte Geräte werden im laufenden Betrieb übernommen. |
 | **Lokale Verbindung** (optional) | Steckdosen und Schalter lassen sich direkt im Heimnetz schalten, ohne Umweg über die Cloud. |
 | **Bewässerung** | Eine Pumpe oder ein Wasserventil bekommt in Apple Home einen Timer. |
@@ -183,6 +183,7 @@ Wasserventile erkennt das Plugin selbst. Eine einfache Pumpe stellst du unter **
 | Anmeldung schlägt fehl (Code 1106) | Stimmen Landesvorwahl, App-Konto, App-Passwort und App? Ist das App-Konto mit dem Projekt verknüpft (**Devices > Link App Account**)? Wenn ja, trenne es dort und verknüpfe es neu. |
 | Anmeldung schlägt fehl (Code 1004 oder 2406) | Stimmen Rechenzentrum, Access ID und Access Secret? Bei 2406 auch: Ist das App-Konto verknüpft? |
 | Code 28841002 | Das Testabo ist abgelaufen. Verlängere es auf der Tuya IoT Platform unter **Cloud > Cloud Services > IoT Core**. |
+| Code 28841004 | Die Anfragen deines Tuya-Projekts sind für diesen Monat aufgebraucht. Am 1. des nächsten Monats geht es weiter. Prüfe, ob noch andere Programme dasselbe Projekt nutzen. |
 | Code 28841105 | Dem Projekt fehlt ein Dienst. Abonniere die drei Dienste aus Schritt 1. |
 | „Live updates unavailable“ im Log | Prüfe die drei Dienste. Das Plugin läuft weiter und fragt alle zwei Minuten nach. |
 | „Tuya did not give the schema of this device“ im Log | Meist eine kurze Störung bei Tuya. Das Plugin versucht es von selbst noch einmal. |
@@ -211,7 +212,8 @@ Die Formulare sind auf Englisch, du kannst sie aber **gerne auf Deutsch ausfüll
 
 ## Gut zu wissen
 
-- Kostenlose Cloud-Projekte haben bei Tuya eine begrenzte Zahl an Anfragen pro Monat.
+- Tuya begrenzt die Anfragen pro Monat. Im Dezember 2026 nannte Tuya für IoT Core 26.000 im Monat. Rechnerisch braucht das Plugin für ein Zuhause bis Version 1.4 rund 22.000, ab Version 1.5 meist nur noch 5.000 bis 6.000. Andere Programme mit demselben Projekt zählen mit.
+- Ab Version 1.5 rechnet das Plugin die Werte von Fühlern um, die in Fahrenheit messen.
 - Batteriesensoren melden sich oft nur, wenn sich ein Wert ändert.
 - Sehr kleine Verbraucher zeigen manche Steckdosen mit 0 Watt an, auch in der Tuya-App.
 - Apple Home rundet Temperaturen auf 0,5 °C.

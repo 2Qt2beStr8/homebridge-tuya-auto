@@ -332,9 +332,6 @@ export async function fetchDevices(api: TuyaApi, log: Log, wantsModel?: (name: s
     log.debug('Fetching devices of a home');
     for (const raw of await listHomeDevices(api, homeId)) {
       const spec = await api.get<RawSpec>(`/v1.0/devices/${encodeURIComponent(raw.id)}/specifications`);
-      if (!spec.success) {
-        log.warn('Fetching the schema of %s failed (code %s): %s', raw.name, spec.code, spec.msg);
-      }
       const listedStatus = parseDeviceStatus(raw.status);
       const status = listedStatus.length > 0 ? listedStatus : await fetchStatusFallback(api, raw.id);
       let schema = spec.success ? buildSchema(spec.result) : [];
@@ -365,7 +362,7 @@ export async function fetchDevices(api: TuyaApi, log: Log, wantsModel?: (name: s
         productName: raw.product_name,
         ownerId: raw.owner_id,
         schema,
-        ...(spec.success ? {} : { schemaMissing: true }),
+        ...(spec.success ? {} : { schemaMissing: `code ${spec.code}: ${spec.msg}` }),
         status,
       });
     }

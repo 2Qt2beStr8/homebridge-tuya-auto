@@ -33,7 +33,7 @@ Tuya Auto is a dynamic platform plugin for [Homebridge](https://homebridge.io). 
 ## At a glance
 
 - **Automatic discovery:** device types and value scaling are inferred from Tuya data points and schema.
-- **Live state updates:** Tuya MQTT messages are used when available; cloud polling runs every two minutes as a fallback.
+- **Live state updates:** Tuya MQTT messages are used when available. While they arrive, the cloud is polled only every ten minutes; otherwise every two minutes.
 - **Dynamic device list:** added, removed and renamed devices are synchronised while Homebridge is running.
 - **Optional local control:** supported outlets and switches can be read and switched directly over the LAN (Tuya protocols 3.3, 3.4 and 3.5).
 - **Irrigation timers:** switches can be exposed as HomeKit irrigation valves, including pumps with a device-specific run-time setting.
@@ -258,7 +258,7 @@ Reserve a fixed IP address for manually configured devices (DHCP reservation). D
 **Local command behaviour:**
 
 - Supported Boolean and numeric commands are tried locally first. Text values (for example operating modes and fan steps) use the cloud.
-- Local confirmation requires the active connection and a fresh report of that same data point with the requested value; reports for other data points do not count. The plugin checks for up to four seconds. If confirmation does not arrive, the command is sent through Tuya Cloud. Colour changes are always sent through the cloud. Local discovery uses UDP announcements; if no announcement arrives, a manually configured IP avoids depending on discovery.
+- Local confirmation requires the active connection and a fresh report of that same data point with the requested value; reports for other data points do not count. The plugin checks for up to four seconds. If confirmation does not arrive, the command is sent through Tuya Cloud. Colours are always read and changed through the cloud. Local discovery uses UDP announcements; if no announcement arrives, a manually configured IP avoids depending on discovery.
 - After two consecutive unconfirmed local commands, switching for that device uses the cloud for ten minutes. Then the local connection gets a new try.
 - A device that answers locally is shown as reachable, even if Tuya Cloud reports it as offline.
 - Garage doors (experimental) are always switched through the cloud.
@@ -332,6 +332,7 @@ Experimental mappings apply only where the device would otherwise be an ordinary
 | --- | --- |
 | Login fails | App account, country code, app type, data center and linked Tuya project. |
 | Live updates unavailable | Tuya project subscriptions; polling continues as fallback. |
+| Code 28841004 | The monthly number of requests of the Tuya project is used up. It starts again on the first day of the next month. Check whether other programs use the same project. |
 | Tuya did not give the schema of this device | Usually a short error of the Tuya cloud. The device keeps its place in the Home app, and the plugin tries again by itself. |
 | Local device not found | Same LAN/VLAN, UDP discovery ports, fixed IP or Docker host networking. |
 | Local connection resets | Local key, IP address or another client already connected to the device. |
@@ -348,7 +349,7 @@ Before posting logs or configuration, remove local keys, Access Secret, password
 
 - The plugin needs the Tuya cloud when it starts, also with a local connection: it reads the device list, the schema and the local keys there.
 - Devices in a Tuya home that was created while Homebridge is running appear after a restart of Homebridge.
-- Tuya cloud request quotas apply. Free cloud projects may have monthly limits.
+- Tuya limits the requests of a cloud project. In December 2026 its product page listed 26,000 API calls per month for IoT Core. By calculation, the plugin needs about 5,000 to 6,000 per month for one Tuya home while live updates arrive, and about 22,000 while they do not. Every further home adds about 4,300 or 21,600, and every device that Tuya lists without values adds up to 4,300. Other programs that use the same project count too.
 - Cloud measurements depend on when the device reports them. Some outlets report power, voltage and current only intermittently. Local connection can reduce this delay for supported devices.
 - Battery-powered sensors may report only when a value changes.
 - Very small electrical loads can be reported as zero or fluctuate; the Smart Life app may show the same readings.

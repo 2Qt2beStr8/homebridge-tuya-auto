@@ -5,6 +5,7 @@ import { renamedLabel } from '../naming.js';
 import { parseHsv, type Hsv } from '../light-color.js';
 import { batteryLevelFromState, normalizeBatteryLevel } from '../battery.js';
 import { rangeFraction, rangeRawValue } from '../range.js';
+import { toCelsius } from '../temperature.js';
 import { pruneServices, serviceKey } from './service-prune.js';
 import type { AccessoryContext, Of, Read, Value } from './accessory-context.js';
 import { ValveController } from './valve-controller.js';
@@ -614,7 +615,10 @@ export class DeviceAccessory implements AccessoryContext {
     const service = this.accessory.getService(this.Service.TemperatureSensor) ?? this.accessory.addService(this.Service.TemperatureSensor, this.name);
     const characteristic = service.getCharacteristic(this.Characteristic.CurrentTemperature);
     characteristic.setProps({ minValue: temperature.min, maxValue: temperature.max });
-    this.bind(characteristic, () => this.number(temperature.code, temperature.divisor));
+    this.bind(characteristic, () => {
+      const value = this.number(temperature.code, temperature.divisor);
+      return value !== undefined && temperature.fahrenheit ? toCelsius(value) : value;
+    });
   }
 
   private setupHumidity(): void {
