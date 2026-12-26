@@ -46,7 +46,7 @@ This is planned. There is no date, and plans can change. More is in the [project
 
 | Idea | What you get |
 | --- | --- |
-| **Simpler sign-in** | Sign in with a QR code in the Smart Life or Tuya Smart app, without a Tuya cloud project of your own. We are still checking how well this works. |
+| **Simpler sign-in** | Sign in with a QR code in the Smart Life or Tuya Smart app, without a Tuya cloud project of your own. It is not certain yet whether this works well enough. |
 
 **What do you miss?** [Tell us your wish](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new?template=feature-request.yml). The form takes a minute, and you are welcome to write in English or German. If your wish is [already there](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues?q=is%3Aissue+label%3Aenhancement), give it a 👍 so we can see what matters most.
 
