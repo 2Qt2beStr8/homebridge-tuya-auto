@@ -730,7 +730,7 @@ test('a watched outlet in Matter gets its own sensors, which follow the power an
   sync(noCloud, log, [lamp('Reading lamp')]);
   assert.equal(accessory?.services.get('OccupancySensor:finished')?.get('ConfiguredName'), 'Reading lamp finished');
   sync(noCloud, log, [lamp('Reading lamp', 'code 1: later')]);
-  assert.deepEqual(unregistered, [], 'the sensors stay while the device exists');
+  assert.equal(unregistered.length, 0, 'the sensors stay while the device exists');
 
   live({ deviceId: 'lamp-id', status: [{ code: 'switch_1', value: false }] });
   assert.deepEqual([sensor(accessory, 'running'), sensor(accessory, 'finished')], [0, 1]);
