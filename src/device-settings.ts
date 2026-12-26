@@ -17,6 +17,8 @@ export interface DeviceSetting {
   maxOnAction?: 'tell' | 'off';
   /** The appliance should always run, for example a freezer. It is told if it uses no power for this long. */
   alwaysOnMinutes?: number;
+  /** Only tell it, or also switch the outlet on again if somebody has switched it off. */
+  alwaysOnAction?: 'tell' | 'on';
 }
 
 /** True if the plugin has to watch this outlet, so that it gets sensors of its own. */

@@ -252,6 +252,25 @@
               "maximum": 1440,
               "description": "For an appliance that should never stop, for example a freezer (180), an aquarium pump or a server (10). The sensor \"stopped\" in the Home app reports if it uses no power for longer than this. An outlet that is off or cannot be reached is reported after 10 minutes at the latest. The plugin then never switches this outlet off by itself."
             },
+            "alwaysOnAction": {
+              "title": "When it was switched off",
+              "type": "string",
+              "description": "Only with a time for \"Should always run\". The plugin can switch the outlet on again after one minute, for example after \"Turn everything off\". To keep it off, switch it off once more within 10 minutes. Only use this for appliances that may start unattended.",
+              "oneOf": [
+                {
+                  "title": "Only tell me",
+                  "enum": [
+                    "tell"
+                  ]
+                },
+                {
+                  "title": "Switch it on again",
+                  "enum": [
+                    "on"
+                  ]
+                }
+              ]
+            },
             "localIp": {
               "title": "Local IP address (optional)",
               "type": "string",
@@ -372,6 +391,7 @@
               "key": "devices[].alwaysOnMinutes",
               "placeholder": "For example 180 for a freezer"
             },
+            "devices[].alwaysOnAction",
             {
               "key": "devices[].localIp",
               "placeholder": "192.168.178.50"

@@ -165,6 +165,7 @@ Hier stellst du ein einzelnes Gerät anders ein als den Rest:
 | Left on after (minutes) | meldet die Steckdose, wenn sie länger als diese Zeit an ist |
 | When it was left on | nur melden oder auch ausschalten |
 | Should always run: longest pause (minutes) | meldet, wenn das Gerät länger steht oder die Steckdose aus oder nicht erreichbar ist |
+| When it was switched off | nur melden oder die Steckdose auch wieder einschalten |
 | Local IP address | feste IP-Adresse des Geräts, nur falls nötig |
 | Local key | lokaler Schlüssel, normalerweise leer lassen |
 
@@ -176,7 +177,7 @@ Mit **Experimental device types** zeigt das Plugin auch Ventilatoren, Thermostat
 
 ## Steckdosen, die mitdenken
 
-Alles hier ist von Haus aus **ausgeschaltet**. Du aktivierst es für einzelne Steckdosen unter **Single devices**. Ohne diese Einstellungen gibt es keine neuen Sensoren, und das Plugin schaltet nie von sich aus etwas aus.
+Alles hier ist von Haus aus **ausgeschaltet**. Du aktivierst es für einzelne Steckdosen unter **Single devices**. Ohne diese Einstellungen gibt es keine neuen Sensoren, und das Plugin schaltet nie von sich aus etwas ein oder aus.
 
 ### Läuft das Gerät, oder ist es fertig?
 
@@ -216,12 +217,16 @@ Das Gegenstück für Geräte, die nie stehen bleiben dürfen, zum Beispiel Gefri
 Gut zu wissen:
 
 - Ein Gefrierschrank macht ständig Pausen. Beginne mit 180 Minuten und nimm mehr, wenn er sich grundlos meldet. Für Pumpe oder Server reichen 10 Minuten.
+- Mit **Switch it on again** schaltet das Plugin die Steckdose nach einer Minute auch wieder ein. Das hilft nach „Schalte alles aus“, oder wenn sie nach einem Stromausfall aus bleibt. Ist sie beim Start von Homebridge aus, wird sie ebenfalls eingeschaltet.
+- **Soll sie ausbleiben**, zum Beispiel zum Abtauen? Schalte sie innerhalb von 10 Minuten nach dem Wiedereinschalten noch einmal aus. Dann bleibt sie aus, bis jemand sie einschaltet.
 - So eine Steckdose schaltet das Plugin **nie** von sich aus ab, auch wenn „Left on“ oder der Standby für sie eingestellt ist.
 - Misst die Steckdose keinen Verbrauch, prüft das Plugin nur, ob sie an und erreichbar ist.
 - Am besten mit lokaler Verbindung: Über die Cloud können alte Messwerte täuschen, und ohne Internet geht es dann gar nicht.
 - Haben Homebridge oder die ganze Wohnung keinen Strom, kann nichts gemeldet werden.
 
-> ⛔ **Vorsicht:** Das ist eine Hilfe im Alltag und **keine Sicherheitseinrichtung**. Es funktioniert nur, wenn Homebridge läuft und die Steckdose erreichbar ist. Lass Geräte deshalb nicht unbeaufsichtigt.
+> ⛔ **Vorsicht:** Lass nur Geräte wieder einschalten, die unbeaufsichtigt anlaufen dürfen: niemals Bügeleisen, Heizgerät, Herd oder Werkzeug.
+>
+> Das ist eine Hilfe im Alltag und **keine Sicherheitseinrichtung**. Es funktioniert nur, wenn Homebridge läuft und die Steckdose erreichbar ist. Lass Geräte deshalb nicht unbeaufsichtigt.
 
 Diese Funktionen sind neu und bisher nur mit simulierten Geräten getestet.
 

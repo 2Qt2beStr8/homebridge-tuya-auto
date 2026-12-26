@@ -12,6 +12,8 @@ import type { EnergyPrice } from '../run-text.js';
 import type { Classification } from '../engine/classify.js';
 import type { Log } from '../tuya/api.js';
 import { SwitchOffOrder } from '../switch-off.js';
+import { SwitchOnAgain, readSwitchOn } from '../switch-on.js';
+import type { SwitchOnEvent } from '../switch-on.js';
 import type { DeviceState } from '../tuya/devices.js';
 import type { TuyaDevice } from '../tuya/types.js';
 import type { Delivery, Reading } from '../valve-shutdown.js';
@@ -24,6 +26,7 @@ const METER_KEY = 'meter';
 const LEFT_ON_KEY = 'leftOn';
 const FINISHED_AT_KEY = 'finishedAt';
 const ALWAYS_ON_KEY = 'alwaysOn';
+const SWITCH_ON_KEY = 'switchOn';
 /** The standby is not switched off right now, for example because the power is just rising. Look again after this time. */
 const STANDBY_AGAIN_MS = 60_000;
 
@@ -34,6 +37,7 @@ export interface ApplianceSetting {
   maxOnMinutes?: number;
   maxOnAction?: 'tell' | 'off';
   alwaysOnMinutes?: number;
+  alwaysOnAction?: 'tell' | 'on';
 }
 
 /** What the plugin does for this outlet. */
@@ -52,7 +56,9 @@ type OffReason = 'left-on' | 'standby';
 
 /** How the plugin reaches the outlet. The outlet itself may be in HomeKit or in Matter. */
 export interface ApplianceHooks {
+  /** Switches it off. */
   send: (code: string) => Promise<Delivery>;
+  switchOn: (code: string) => Promise<Delivery>;
   /** Reads the state of the outlet from the Tuya Cloud. */
   read: () => Promise<readonly Reading[]>;
   /** True if the power readings are fresh, which is only sure with a local connection. */
@@ -74,6 +80,7 @@ export class ApplianceAccessory {
   private readonly meter: RunMeter | undefined;
   private readonly leftOn: LeftOnWatch | undefined;
   private readonly alwaysOn: AlwaysOnWatch | undefined;
+  private readonly onAgain: SwitchOnAgain | undefined;
   private readonly switches: string[];
   private readonly power: { code: string; divisor: number } | undefined;
   private readonly standbyMs: number | undefined;
@@ -154,6 +161,11 @@ export class ApplianceAccessory {
           this.log.warn('%s: the outlet has only reported 0 W so far. Very small loads are often reported as 0 W. The plugin can tell if the outlet is off or cannot be reached, but not if the appliance has stopped.', accessory.displayName);
         },
       });
+      if (setting.alwaysOnAction === 'on') {
+        const stored = readSwitchOn(accessory.context[SWITCH_ON_KEY]);
+        accessory.context[SWITCH_ON_KEY] = stored;
+        this.onAgain = new SwitchOnAgain({ codes: this.switches, send: hooks.switchOn, onEvent: (event, reason) => { this.switchedOn(event, reason); } }, stored);
+      }
     }
     this.setup('running', this.watch !== undefined, () => this.watch?.running === true);
     this.setup('finished', this.watch !== undefined, () => this.finished);
@@ -202,6 +214,9 @@ export class ApplianceAccessory {
     }
     this.order.update(this.on);
     this.alwaysOn?.update({ reachable: state.online, on, power: this.watts });
+    if (!state.online || on !== undefined) {
+      this.onAgain?.update(!state.online ? 'away' : on === true ? 'on' : 'off', this.onCodes);
+    }
     this.push();
   }
 
@@ -224,6 +239,7 @@ export class ApplianceAccessory {
     this.meter?.stop();
     this.leftOn?.stop();
     this.alwaysOn?.stop();
+    this.onAgain?.stop();
     this.order.cancel();
     for (const timer of [this.finishedTimer, this.standbyTimer, this.leftOnTimer]) {
       if (timer) {
@@ -322,6 +338,22 @@ export class ApplianceAccessory {
       this.log.warn(reason === 'off' ? '%s: should always run, but the outlet has been off for %s minutes.' : '%s: should always run, but the outlet cannot be reached for %s minutes. Is the power gone?', name, outletMinutes);
     }
     this.push();
+    this.save();
+  }
+
+  private switchedOn(event: SwitchOnEvent, reason: string): void {
+    const name = this.accessory.displayName;
+    if (event === 'waiting') {
+      this.log.info('%s: should always run, but is switched off. The plugin switches it on again in one minute.', name);
+    } else if (event === 'done') {
+      this.log.info('%s: switched on again by the plugin. To keep it off, switch it off once more within 10 minutes.', name);
+    } else if (event === 'stays-off') {
+      this.log.warn('%s: was switched off again shortly after the plugin had switched it on, so it stays off. The plugin helps again after somebody has switched it on.', name);
+    } else if (event === 'failed') {
+      this.log.warn('%s: could not be switched on again (%s). The plugin tries again.', name, reason);
+    } else {
+      this.log.warn('%s: could not be switched on again so far. Please check the outlet. The plugin keeps trying every 15 minutes.', name);
+    }
     this.save();
   }
 

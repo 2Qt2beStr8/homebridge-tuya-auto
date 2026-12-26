@@ -51,8 +51,8 @@ const REFRESH_INTERVAL_MS = 120_000;
 const LIVE_SKIPS = 4;
 /** In the storage folder of Homebridge. */
 const PROTOCOL_FILE = 'tuya-auto-protocols.json';
-/** A change to "off" within this time after an order of the plugin comes from that order. The state is read 8 seconds after the command. */
-const OWN_OFF_MS = 20_000;
+/** A change within this time after an order of the plugin comes from that order. The state is read 8 seconds after the command. */
+const OWN_SWITCH_MS = 20_000;
 /** Context key of the sensors of a watched appliance: the ID of its device. */
 const APPLIANCE_OF = 'applianceOf';
 /** The same failure of the status updates is reported at most this often. */
@@ -277,6 +277,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     if (minutesSetting(setting.alwaysOnMinutes) !== undefined && !simple) {
       this.log.warn('%s: only outlets and plain switches can be watched for running all the time, so this setting is ignored.', device.name);
     }
+    if (setting.alwaysOnAction === 'on' && minutesSetting(setting.alwaysOnMinutes) === undefined) {
+      this.log.warn('%s: is only switched on again if "Should always run" has a time, so this setting is ignored.', device.name);
+    }
     const tasks = {
       power: found,
       appliance: setting.appliance === true && found !== undefined,
@@ -297,7 +300,8 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     const { standbyOffMinutes, ...others } = setting;
     const used = simple && standbyOffMinutes !== undefined ? { ...others, standbyOffMinutes } : others;
     const appliance = new ApplianceAccessory(this.api, log, accessory, device, classification, tasks, used, {
-      send: code => this.switchOutletOff(device, code),
+      send: code => this.switchOutlet(device, code, false),
+      switchOn: code => this.switchOutlet(device, code, true),
       read: () => this.readOutlet(device.id),
       fresh: () => this.links.get(device.id)?.connected === true,
       record: run => {
@@ -317,7 +321,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     const limits = appliance.alwaysOnLimits;
     if (limits) {
       const idle = limits.watts === undefined ? '' : `, or if it uses less than ${limits.watts.toFixed(1)} W for ${setting.alwaysOnMinutes} minutes`;
-      this.log.info('%s: should always run. The plugin tells if the outlet is off or cannot be reached for %s minutes%s.', device.name, limits.outletMinutes, idle);
+      this.log.info('%s: should always run. The plugin tells if the outlet is off or cannot be reached for %s minutes%s.%s', device.name, limits.outletMinutes, idle, setting.alwaysOnAction === 'on' ? ' If it is switched off, the plugin switches it on again.' : '');
     }
     if (tasks.leftOn) {
       this.log.info('%s: after %s minutes the outlet counts as left on%s.', device.name, setting.maxOnMinutes, setting.maxOnAction === 'off' ? ' and is switched off' : '');
@@ -336,21 +340,21 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     return rest;
   }
 
-  /** Switches an outlet off by order of the plugin, through the local network if possible. */
-  private async switchOutletOff(device: TuyaDevice, code: string): Promise<Delivery> {
+  /** Switches an outlet by order of the plugin, through the local network if possible. */
+  private async switchOutlet(device: TuyaDevice, code: string, value: boolean): Promise<Delivery> {
     const shown = this.matter.get(device.id) ?? this.handlers.get(device.id);
-    const release = shown instanceof ExtraAccessory ? undefined : shown?.expectOff(code);
+    const release = shown instanceof ExtraAccessory ? undefined : shown?.expect(code, value);
     try {
-      if (await this.switchLocally(device, code, false)) {
+      if (await this.switchLocally(device, code, value)) {
         return 'local';
       }
       if (!this.cloud) {
         throw new Error('no connection to the Tuya Cloud');
       }
-      await sendCommands(this.cloud, device.id, [{ code, value: false }]);
+      await sendCommands(this.cloud, device.id, [{ code, value }]);
       return 'cloud';
     } finally {
-      setTimeout(() => release?.(), OWN_OFF_MS).unref();
+      setTimeout(() => release?.(), OWN_SWITCH_MS).unref();
     }
   }
 

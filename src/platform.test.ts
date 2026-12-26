@@ -1231,3 +1231,50 @@ test('an open alarm of an appliance that should always run survives a restart, a
   assert.equal(sensor(first.registered[0], 'stopped'), 0);
   second.shutdown();
 });
+
+test('an outlet that should always run is only switched on again if that was chosen, and never without a time', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  for (const [setting, expected] of [[{ alwaysOnMinutes: 180 }, 0], [{ alwaysOnAction: 'on' }, 0], [{ alwaysOnMinutes: 180, alwaysOnAction: 'tell' }, 0], [{ alwaysOnMinutes: 180, alwaysOnAction: 'on' }, 1]] as const) {
+    const { target, sync, live, registered, log, lines, shutdown } = applianceSetup(setting);
+    const { cloud, commands } = obeyingCloud();
+    target.cloud = cloud;
+    sync(cloud, log, [{ ...lamp(), status: [{ code: 'switch_1', value: true }, { code: 'cur_power', value: 900 }] }]);
+    await pass(t, 60);
+    live({ deviceId: 'lamp-id', status: [{ code: 'switch_1', value: false }] });
+    await pass(t, 59);
+    assert.equal(commands.length, 0);
+    await pass(t, 1);
+    assert.deepEqual(commands, expected === 1 ? [{ code: 'switch_1', value: true }] : [], JSON.stringify(setting));
+    if (expected === 1) {
+      live(turnedOn(900));
+      await pass(t, 15 * 60, 10);
+      assert.equal(commands.length, 1);
+      assert.equal(sensor(registered[0], 'stopped'), 0, 'no alarm, it was fixed in time');
+      assert.equal(lines.some(line => line.includes('turned on (changed outside Matter)')), false);
+      assert.equal(lines.filter(line => line.includes('switched on again by the plugin')).length, 1);
+    }
+    assert.equal(lines.filter(line => line.includes('is only switched on again if')).length, 'alwaysOnMinutes' in setting ? 0 : 1);
+    shutdown();
+  }
+});
+
+test('an outlet that was meant to stay off stays off over a restart of Homebridge', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const setting = { alwaysOnMinutes: 180, alwaysOnAction: 'on' };
+  const { cloud, commands } = obeyingCloud();
+  const first = applianceSetup(setting);
+  first.target.cloud = cloud;
+  first.sync(cloud, first.log, [lamp()]);
+  await pass(t, 60);
+  assert.equal(commands.length, 1, 'an outlet that is off at the start is switched on as well');
+  first.live(turnedOn(900));
+  first.live({ deviceId: 'lamp-id', status: [{ code: 'switch_1', value: false }] });
+  first.shutdown();
+
+  const second = applianceSetup(setting, first.registered);
+  second.target.cloud = cloud;
+  second.sync(cloud, second.log, [lamp()]);
+  await pass(t, 3600, 10);
+  assert.equal(commands.length, 1);
+  second.shutdown();
+});

@@ -222,6 +222,7 @@ Per-device properties:
 | `maxOnMinutes` | Optional. After this time, an outlet or plain switch that is still on is reported by the sensor "left on". |
 | `maxOnAction` | `tell` (default) only reports it, `off` switches it off as well. |
 | `alwaysOnMinutes` | Optional. For an appliance that should always run: the longest normal pause. The sensor "stopped" reports a longer one, and an outlet that is off or cannot be reached. |
+| `alwaysOnAction` | `tell` (default) only reports it, `on` also switches an outlet on again that was switched off. |
 | `localIp` | Optional IPv4 address of the device on your LAN. |
 | `localKey` | Optional 16-character local key. If omitted while `localIp` is set, the plugin tries to read it from Tuya Cloud. |
 
@@ -297,7 +298,7 @@ Reserve a fixed IP address for manually configured devices (DHCP reservation). D
 
 ### Outlets that think along
 
-All of this is off by default. You turn it on for single outlets under **Single devices**. Without these settings the plugin adds no sensors and never switches an outlet off by itself.
+All of this is off by default. You turn it on for single outlets under **Single devices**. Without these settings the plugin adds no sensors and never switches an outlet on or off by itself.
 
 #### Appliance running and finished
 
@@ -339,12 +340,17 @@ This is the opposite, for an appliance that should never stop, for example a fre
 What you should know:
 
 - A freezer pauses all the time. Start with 180 minutes and choose more if it is reported without a reason, for example in winter. For a pump or a server, 10 minutes are enough.
+- With **When it was switched off: Switch it on again**, the plugin also switches the outlet on again after one minute. This helps after "Turn everything off", or when the outlet comes back switched off after a power cut. It is also done if the outlet is off when Homebridge starts.
+- **To keep it off**, for example to defrost the freezer, switch it off once more within 10 minutes after the plugin has switched it on. It then stays off until somebody switches it on. An outlet that switches itself off because of too much power also stays off this way.
+- With several sockets in one device, it counts as off when all of them are off. Then those are switched on again that were on last.
 - The plugin never switches such an outlet off by itself. If "left on" or the standby is set for the same outlet, both are ignored, and the log says so.
 - An outlet that does not measure its power is only checked for being on and reachable. The same is true if it reports a small load as 0 W.
 - The local connection is recommended. Through the cloud, old readings can hide a stop or cause a false report. If the internet is down, only outlets with a local connection are checked.
 - If Homebridge or your whole home has no power, nothing can be reported.
 
 > [!CAUTION]
+> Let the plugin only switch on what may start unattended: never an iron, a heater, a cooker or a tool.
+>
 > These functions are a convenience, not a safety device. They need a running Homebridge and a reachable outlet. Do not leave appliances unattended because of them.
 
 The functions of this section are new and have only been tested with simulated devices.
