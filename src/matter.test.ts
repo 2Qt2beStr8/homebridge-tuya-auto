@@ -140,6 +140,24 @@ void test('retries registering a Matter outlet after registration fails', async 
 });
 
 
+void test('an outlet that already started without the Tuya Cloud is not registered a second time', async () => {
+  const registered: string[] = [];
+  const matter: MatterApi = {
+    deviceTypes: {},
+    registerPlatformAccessories: (_plugin, _platform, list) => { registered.push(...(list as { UUID: string }[]).map(item => item.UUID)); return Promise.resolve(); },
+    unregisterPlatformAccessories: () => Promise.reject(new Error('nothing to remove')),
+    updateAccessoryState: () => Promise.resolve(),
+  };
+  const log = { info: () => undefined, warn: () => undefined, error: () => undefined, debug: () => undefined } as unknown as Log;
+  const bridge = new MatterBridge(matter, true, seed => seed);
+  const first = setup(true).outlet;
+  const adding = bridge.add([first], log);
+  const syncing = bridge.sync([setup(true).outlet], new Set(['device1']), log);
+  await Promise.all([adding, syncing]);
+  assert.deepEqual(registered, ['matter:device1:switch_1']);
+  assert.equal(bridge.get('device1'), first);
+});
+
 void test('serializes overlapping Matter syncs so removals follow registrations', async () => {
   let finishRegistration!: () => void;
   const registration = new Promise<void>(resolve => {

@@ -1,9 +1,29 @@
+import { minutesSetting } from './left-on.js';
+
 export interface DeviceSetting {
   /** Device ID from the Tuya app. An entry with an ID matches this device only, whatever its name is. */
   id?: string;
   name?: string;
   shownThrough?: 'homekit' | 'matter';
   shownAs?: 'switch' | 'valve';
+  /** Two sensors tell whether the appliance behind the outlet is running and when it has finished. */
+  appliance?: boolean;
+  applianceWatts?: number;
+  applianceMinutes?: number;
+  /** Switches the outlet off this long after the appliance has finished. */
+  standbyOffMinutes?: number;
+  /** The outlet was left on: tell it after this time, or switch it off as well. */
+  maxOnMinutes?: number;
+  maxOnAction?: 'tell' | 'off';
+  /** The appliance should always run, for example a freezer. It is told if it uses no power for this long. */
+  alwaysOnMinutes?: number;
+  /** Only tell it, or also switch the outlet on again if somebody has switched it off. */
+  alwaysOnAction?: 'tell' | 'on';
+}
+
+/** True if the plugin has to watch this outlet, so that it gets sensors of its own. */
+export function wantsWatch(setting: DeviceSetting | undefined): boolean {
+  return setting?.appliance === true || minutesSetting(setting?.maxOnMinutes) !== undefined || minutesSetting(setting?.alwaysOnMinutes) !== undefined;
 }
 
 export interface DeviceInfo {

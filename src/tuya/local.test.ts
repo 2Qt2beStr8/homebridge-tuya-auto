@@ -4,7 +4,9 @@ import type net from 'node:net';
 import type { Log } from './api.js';
 import type { SchemaEntry } from './types.js';
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
 import { crc32, dpCodes, dpsOf, encrypt, frame, LocalLink, localCodes, localKeyValid, overlayStatus, parseFrames, readPayload, toStatus, versionHeader } from './local.js';
+import type { FoundProtocol } from './local.js';
 
 const key = Buffer.from('107849d94b35efcd', 'utf8');
 
@@ -322,5 +324,74 @@ test('the search tries every protocol once, without a second round for an unansw
     t.mock.timers.tick(60_000);
   }
   assert.deepEqual(tried, ['3.3', '3.3 plain', '3.4', '3.5', '3.3', '3.3 plain', '3.4', '3.5', '3.3']);
+  link.stop();
+});
+
+/** Lets every connection of a link fail right after it was accepted, and returns what was tried and logged. */
+function failingLink(t: TestContext, known: FoundProtocol, tries: number): { tried: string[]; warningsAfter: number[]; infosAfter: number[] } {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const sockets: FakeSocket[] = [];
+  let warnings = 0;
+  let infos = 0;
+  const link = new LocalLink(
+    { deviceId: 'device', name: 'Device', ip: '127.0.0.1', key: key.toString('utf8'), measure: [18, 19, 20], known },
+    { info: () => { infos += 1; }, warn: () => { warnings += 1; }, debug: () => undefined, error: () => undefined } as unknown as Log,
+    () => {},
+    (() => {
+      const socket = new FakeSocket();
+      sockets.push(socket);
+      return socket as unknown as net.Socket;
+    }),
+  );
+  const result = { tried: [] as string[], warningsAfter: [] as number[], infosAfter: [] as number[] };
+  link.start();
+  for (let i = 0; i < tries; i += 1) {
+    const inner = link as unknown as { version: string; plain: boolean };
+    result.tried.push(inner.version + (inner.plain ? ' plain' : ''));
+    sockets.at(-1)?.emit('connect');
+    sockets.at(-1)?.emit('close');
+    result.warningsAfter.push(warnings);
+    result.infosAfter.push(infos);
+    t.mock.timers.tick(60_000);
+  }
+  link.stop();
+  return result;
+}
+
+test('a known protocol is tried first and twice, then the others, and the warning comes when all have failed', t => {
+  const { tried, warningsAfter, infosAfter } = failingLink(t, { version: '3.5', plain: false }, 7);
+  assert.deepEqual(tried, ['3.5', '3.5', '3.3', '3.3 plain', '3.4', '3.5', '3.3']);
+  assert.deepEqual(warningsAfter, [0, 0, 0, 0, 1, 1, 1]);
+  assert.deepEqual(infosAfter, [0, 1, 1, 1, 1, 1, 1]);
+});
+
+test('a device that needed the plain query gets it after one normal try, as before', t => {
+  assert.deepEqual(failingLink(t, { version: '3.3', plain: true }, 3).tried, ['3.3', '3.3 plain', '3.4']);
+});
+
+test('the protocol is told when the device answers for the first time, not after a reconnect', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const sockets: FakeSocket[] = [];
+  const found: FoundProtocol[] = [];
+  const link = new LocalLink(
+    { deviceId: 'device', name: 'Device', ip: '127.0.0.1', key: key.toString('utf8'), onFound: value => { found.push(value); } },
+    { info: () => undefined, warn: () => undefined, debug: () => undefined, error: () => undefined } as unknown as Log,
+    () => {},
+    (() => {
+      const socket = new FakeSocket();
+      sockets.push(socket);
+      return socket as unknown as net.Socket;
+    }),
+  );
+  const answer = frame(1, 0x0a, encrypt(key, Buffer.from(JSON.stringify({ dps: { '1': true } }), 'utf8')));
+  link.start();
+  for (let i = 0; i < 2; i += 1) {
+    sockets.at(-1)?.emit('connect');
+    sockets.at(-1)?.emit('data', answer);
+    assert.equal(link.connected, true);
+    sockets.at(-1)?.emit('close');
+    t.mock.timers.tick(60_000);
+  }
+  assert.deepEqual(found, [{ version: '3.3', plain: false }]);
   link.stop();
 });

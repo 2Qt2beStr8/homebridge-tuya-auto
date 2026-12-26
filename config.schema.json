@@ -126,6 +126,24 @@
         "default": false,
         "description": "The plugin reads and switches outlets and switches directly in your network. It reads the local key from the Tuya Cloud and finds the IP address by itself, so you enter nothing per device. Devices that do not answer stay on the cloud. This includes a pump or valve: it is searched for too, but many of them do not announce themselves in the network and then simply stay on the cloud. Without an IP address per device, the plugin follows a device when its IP address changes. Only a few programs can use the local connection of a device at the same time: stop other programs that do (for example the Tuya adapter of ioBroker). Single devices below can still set their own IP address or key."
       },
+      "energyTotals": {
+        "title": "Count the energy of all outlets",
+        "type": "boolean",
+        "default": false,
+        "description": "For every outlet that measures its power. This page then shows how much it used today, this month and last month, and what that means for a year. This helps to find out what uses most."
+      },
+      "energyPrice": {
+        "title": "Price per kWh (optional)",
+        "type": "number",
+        "minimum": 0,
+        "description": "For example 0.35. With it, the plugin also tells what the energy costs. Leave empty to see the energy only."
+      },
+      "currency": {
+        "title": "Currency (optional)",
+        "type": "string",
+        "maxLength": 8,
+        "description": "The default is EUR."
+      },
       "devices": {
         "title": "Single devices",
         "type": "array",
@@ -177,6 +195,84 @@
                   "title": "Irrigation valve with timer",
                   "enum": [
                     "valve"
+                  ]
+                }
+              ]
+            },
+            "appliance": {
+              "title": "Tell when the appliance is running and when it has finished",
+              "type": "boolean",
+              "default": false,
+              "description": "For an outlet that measures power, for example with a washing machine or a coffee machine. Adds two sensors to the Home app, \"running\" and \"finished\". Turn on their notifications in the Home app. Works best with the local connection."
+            },
+            "applianceWatts": {
+              "title": "Running from (watts, optional)",
+              "type": "number",
+              "minimum": 0.1,
+              "description": "For a watched appliance, or one that should always run. Leave empty: the plugin learns the limit by itself. Enter a value if the appliance needs more than 10 W in standby."
+            },
+            "applianceMinutes": {
+              "title": "Finished after (minutes, optional)",
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 120,
+              "description": "Only for a watched appliance. The power has to stay below the limit for this long. The default is 5. Choose more if the appliance makes long breaks."
+            },
+            "standbyOffMinutes": {
+              "title": "Switch off the standby after (minutes, optional)",
+              "type": "number",
+              "minimum": 1,
+              "maximum": 1440,
+              "description": "Only for a watched appliance. When it has finished, the plugin switches the outlet off after this time. Needs the local connection, so the plugin has fresh readings. Leave empty to keep the outlet on."
+            },
+            "maxOnMinutes": {
+              "title": "Left on after (minutes, optional)",
+              "type": "number",
+              "minimum": 1,
+              "maximum": 1440,
+              "description": "For outlets and plain switches, for example with an iron or a heated blanket. If it is on for longer than this, the sensor \"left on\" in the Home app reports it. The time counts from switching on. Leave empty to turn this off."
+            },
+            "maxOnAction": {
+              "title": "When it was left on",
+              "type": "string",
+              "description": "The plugin repeats the command until the outlet confirms that it is off. This is a convenience, not a safety device.",
+              "oneOf": [
+                {
+                  "title": "Only tell me",
+                  "enum": [
+                    "tell"
+                  ]
+                },
+                {
+                  "title": "Tell me and switch it off",
+                  "enum": [
+                    "off"
+                  ]
+                }
+              ]
+            },
+            "alwaysOnMinutes": {
+              "title": "Should always run: longest pause (minutes, optional)",
+              "type": "number",
+              "minimum": 1,
+              "maximum": 1440,
+              "description": "For an appliance that should never stop, for example a freezer (180), an aquarium pump or a server (10). The sensor \"stopped\" in the Home app reports if it uses no power for longer than this. An outlet that is off or cannot be reached is reported after 10 minutes at the latest. The plugin then never switches this outlet off by itself."
+            },
+            "alwaysOnAction": {
+              "title": "When it was switched off",
+              "type": "string",
+              "description": "Only with a time for \"Should always run\". The plugin can switch the outlet on again after one minute, for example after \"Turn everything off\". To keep it off, switch it off once more within 10 minutes. Only use this for appliances that may start unattended.",
+              "oneOf": [
+                {
+                  "title": "Only tell me",
+                  "enum": [
+                    "tell"
+                  ]
+                },
+                {
+                  "title": "Switch it on again",
+                  "enum": [
+                    "on"
                   ]
                 }
               ]
@@ -250,7 +346,7 @@
     {
       "type": "fieldset",
       "title": "Local connection (optional)",
-      "description": "Read and switch outlets and switches directly in your network. It is faster and keeps working when the Tuya Cloud is down. Only the start of the plugin needs the Tuya Cloud.",
+      "description": "Read and switch outlets and switches directly in your network. It is faster and keeps working when the Tuya Cloud is down, also when Homebridge starts without internet. Only the very first start needs the Tuya Cloud.",
       "expandable": true,
       "expanded": false,
       "items": [
@@ -279,6 +375,29 @@
             },
             "devices[].shownThrough",
             "devices[].shownAs",
+            "devices[].appliance",
+            {
+              "key": "devices[].applianceWatts",
+              "placeholder": "Leave empty to learn it"
+            },
+            {
+              "key": "devices[].applianceMinutes",
+              "placeholder": "5"
+            },
+            {
+              "key": "devices[].standbyOffMinutes",
+              "placeholder": "Leave empty to keep it on"
+            },
+            {
+              "key": "devices[].maxOnMinutes",
+              "placeholder": "For example 180"
+            },
+            "devices[].maxOnAction",
+            {
+              "key": "devices[].alwaysOnMinutes",
+              "placeholder": "For example 180 for a freezer"
+            },
+            "devices[].alwaysOnAction",
             {
               "key": "devices[].localIp",
               "placeholder": "192.168.178.50"
@@ -288,6 +407,24 @@
               "placeholder": "16 characters, or leave empty"
             }
           ]
+        }
+      ]
+    },
+    {
+      "type": "fieldset",
+      "title": "Energy and cost (optional)",
+      "description": "The results are shown at the top of this page. The energy of single runs is measured for outlets whose appliance is watched (see Single devices).",
+      "expandable": true,
+      "expanded": false,
+      "items": [
+        "energyTotals",
+        {
+          "key": "energyPrice",
+          "placeholder": "0.35"
+        },
+        {
+          "key": "currency",
+          "placeholder": "EUR"
         }
       ]
     },

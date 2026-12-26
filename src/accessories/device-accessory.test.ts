@@ -523,6 +523,24 @@ void test('after a restart, an overdue shutdown is carried out at once', withClo
   assert.deepEqual(h.cloud.sent(), [['switch', false]]);
 }));
 
+void test('after a restart without the Tuya Cloud, an overdue shutdown goes through the local connection', withClock(async () => {
+  const h = build({
+    schema: VALVE_SCHEMA,
+    status: [{ code: 'switch', value: true }],
+    valve: true,
+    context: { 'valveEnd:switch': 900_000 },
+  });
+  const local: [string, unknown][] = [];
+  // The platform sets this right after the accessory was created.
+  h.subject.localCommand = (code, value) => {
+    local.push([code, value]);
+    return Promise.resolve(true);
+  };
+  await advance(0);
+  assert.deepEqual(local, [['switch', false]]);
+  assert.deepEqual(h.cloud.sent(), []);
+}));
+
 void test('after a restart, a stored end time in the future continues the timer and switches off when it is reached', withClock(async () => {
   const h = build({
     schema: VALVE_SCHEMA,

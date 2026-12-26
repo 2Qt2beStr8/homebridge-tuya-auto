@@ -27,6 +27,8 @@ export interface DeviceDiagnosticReport {
     category: string;
     product: string | undefined;
     online: boolean;
+    /** The code of the answer if Tuya did not give the schema, for example "code 2009". Then the schema is empty and the kind says nothing. */
+    schemaError: string | undefined;
     schema: Array<{
       code: string;
       mode: string;
@@ -116,6 +118,7 @@ export function buildDeviceDiagnosticReport(input: DeviceDiagnosticInput): Devic
       category: device.category,
       product: device.productName || undefined,
       online: device.online,
+      schemaError: /^code -?\d+/.exec(device.schemaMissing ?? '')?.[0],
       schema: device.schema.filter(entry => isSafeCode(entry.code)).map(entry => ({
         code: entry.code,
         mode: entry.mode,

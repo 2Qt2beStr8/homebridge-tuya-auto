@@ -2,6 +2,12 @@ name: Feature request
 description: Suggest an improvement or a new device capability
 labels: [enhancement]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for your idea. Please look first whether [your wish is already there](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues?q=is%3Aissue+label%3Aenhancement). If so, a 👍 on it helps more than a second entry.
+
+        🇩🇪 Du darfst gerne auf Deutsch schreiben.
   - type: textarea
     id: problem
     attributes:
@@ -27,6 +33,6 @@ body:
     id: version
     attributes:
       label: Plugin version
-      placeholder: 1.4.0-beta.3
+      placeholder: 1.5.0
     validations:
       required: false

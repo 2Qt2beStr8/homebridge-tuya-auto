@@ -38,6 +38,14 @@ Tuya Auto is a dynamic platform plugin for [Homebridge](https://homebridge.io). 
 - **Optional local control:** supported outlets and switches can be read and switched directly over the LAN (Tuya protocols 3.3, 3.4 and 3.5).
 - **Irrigation timers:** switches can be exposed as HomeKit irrigation valves, including pumps with a device-specific run-time setting.
 - **Optional Matter:** outlets can be exposed through Matter to make power, voltage and current available to compatible Home apps.
+- **Outlets that think along** (optional): get told when the washing machine has finished and what the run has cost, when the heated blanket was left on or the freezer has stopped, and let the plugin switch off the standby. See [Outlets that think along](#outlets-that-think-along).
+- **Energy by day and month** (optional): see in the plugin settings which outlet uses most, and what it costs in a year.
+
+## Coming soon
+
+The ideas that stood here are part of this version. What comes next is not decided yet, and your wish can make the difference. The larger topics are in the [project roadmap](ROADMAP.md).
+
+**What do you miss?** [Tell us your wish](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new?template=feature-request.yml). The form takes a minute, and you are welcome to write in English or German. If your wish is [already there](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues?q=is%3Aissue+label%3Aenhancement), give it a 👍 so we can see what matters most.
 
 ## In 3 steps
 
@@ -57,6 +65,7 @@ Solid boxes and lines are always used. Dashed ones are optional features. Withou
 
 ## Contents
 
+- [Coming soon](#coming-soon)
 - [In 3 steps](#in-3-steps)
 - [How it works](#how-it-works)
 - [Requirements](#requirements)
@@ -67,6 +76,8 @@ Solid boxes and lines are always used. Dashed ones are optional features. Withou
 - [Optional features](#optional-features)
   - [Matter for outlets](#matter-for-outlets)
   - [Local connection](#local-connection)
+  - [Energy by day and month](#energy-by-day-and-month)
+  - [Outlets that think along](#outlets-that-think-along)
   - [Irrigation valves and pumps](#irrigation-valves-and-pumps)
   - [Experimental device types](#experimental-device-types)
 - [Troubleshooting](#troubleshooting)
@@ -169,6 +180,9 @@ The schema requires `name`, `accessId`, `accessKey`, `countryCode`, `username` a
 | `matter` | Expose all eligible outlets through Matter. | `false` |
 | `localConnection` | Try LAN connections for all outlets and switches (a pump or valve is searched for too). | `false` |
 | `experimentalDevices` | Enable experimental fans, climate and air-device mappings. | `false` |
+| `energyTotals` | Count the energy of all outlets that measure their power, see [Energy by day and month](#energy-by-day-and-month). | `false` |
+| `energyPrice` | Optional price of one kWh, for example `0.35`. Used for the cost of the energy. | none |
+| `currency` | Optional currency of this price. | `EUR` |
 | `devices` | Per-device overrides and optional local settings. | No default is defined |
 | `debug` | Include detected data points and measurement details in logs. | `false` |
 
@@ -205,6 +219,14 @@ Per-device properties:
 | `name` | Device name exactly as shown in the Tuya app (case-insensitive). Not required when `id` is set. |
 | `shownThrough` | `homekit` or `matter`. Matter is supported for outlets only. |
 | `shownAs` | `switch` or `valve`. Use `valve` to give a plain on/off device an irrigation timer. |
+| `appliance` | `true` adds two sensors, "running" and "finished", for the appliance behind an outlet that measures power. See [Outlets that think along](#outlets-that-think-along). |
+| `applianceWatts` | Optional limit in watts. Without it, the plugin learns the limit. |
+| `applianceMinutes` | Optional, default 5. The power has to stay below the limit for this long before the appliance has finished. |
+| `standbyOffMinutes` | Optional. Switches the outlet off this long after the watched appliance has finished. Needs the local connection. |
+| `maxOnMinutes` | Optional. After this time, an outlet or plain switch that is still on is reported by the sensor "left on". |
+| `maxOnAction` | `tell` (default) only reports it, `off` switches it off as well. |
+| `alwaysOnMinutes` | Optional. For an appliance that should always run: the longest normal pause. The sensor "stopped" reports a longer one, and an outlet that is off or cannot be reached. |
+| `alwaysOnAction` | `tell` (default) only reports it, `on` also switches an outlet on again that was switched off. |
 | `localIp` | Optional IPv4 address of the device on your LAN. |
 | `localKey` | Optional 16-character local key. If omitted while `localIp` is set, the plugin tries to read it from Tuya Cloud. |
 
@@ -255,6 +277,14 @@ Reserve a fixed IP address for manually configured devices (DHCP reservation). D
 
 **Network discovery** listens for Tuya announcements on UDP ports 6666 and 6667. Homebridge and the device must be on the same local network; discovery does not cross VLANs. Docker deployments generally need host networking for this discovery method.
 
+**Start without the Tuya cloud:** if Tuya does not answer when Homebridge starts, for example after a power cut, devices with a local connection start anyway. The same is true when the monthly quota is used up.
+
+- It needs one successful start before, with a working local connection. The plugin then keeps the device list, the data-point numbers and the local keys that it read from Tuya.
+- A device becomes active when it has answered itself, so the Home app never gets an old state. Until then, it cannot be operated in the Home app. The same is true for all devices without a local connection until Tuya answers. Nothing is removed.
+- If the login takes longer than ten seconds, the local devices do not wait for it. When Tuya answers later, the plugin takes over what is new, without a restart.
+- The data is in the file `tuya-auto-start.json` in the Homebridge storage folder. It is encrypted with your Access Secret and app password, so the file alone is of no use to others. Whoever can also read your Homebridge configuration can decrypt it. You can delete the file at any time, and it is removed when no local connection is set up any more.
+- This is new and has only been tested with simulated devices.
+
 **Local command behaviour:**
 
 - Supported Boolean and numeric commands are tried locally first. Text values (for example operating modes and fan steps) use the cloud.
@@ -263,12 +293,89 @@ Reserve a fixed IP address for manually configured devices (DHCP reservation). D
 - A device that answers locally is shown as reachable, even if Tuya Cloud reports it as offline.
 - Garage doors (experimental) are always switched through the cloud.
 - If Tuya does not provide data-point IDs, the plugin falls back to the usual outlet IDs.
-- The local key is treated as a password and is never written to the log. It is stored in Homebridge configuration, so protect that file. For manual retrieval, use the Tuya IoT Platform's **Cloud → API Explorer → Device Management → Query Device Details** and copy the device's `local_key`. The key is device-specific and can change after removing and re-adding the device in the app. Never post it in an issue or screenshot.
+- The first connection to a device with protocol 3.4 or 3.5 can take a minute or two, because the plugin searches for the protocol. It then remembers it in the file `tuya-auto-protocols.json` in the Homebridge storage folder, so the search is not needed after a restart. The file holds device IDs and protocols, no keys. You can delete it at any time; the plugin then searches again.
+- The local key is treated as a password and is never written to the log. A key that you enter is stored in Homebridge configuration, so protect that file. For manual retrieval, use the Tuya IoT Platform's **Cloud → API Explorer → Device Management → Query Device Details** and copy the device's `local_key`. The key is device-specific and can change after removing and re-adding the device in the app. Never post it in an issue or screenshot.
 
 </details>
 
 > [!WARNING]
 > Many Tuya devices allow only one or a few simultaneous LAN clients. Do not connect another local integration to the same device at the same time (for example Home Assistant, ioBroker or another Tuya plugin). A competing connection can interrupt local control.
+
+### Energy by day and month
+
+Turn on **Count the energy of all outlets** under **Energy and cost**. From then on, the plugin counts every outlet that measures its power. No entry under **Single devices** is needed, and nothing changes in the Home app. The plugin settings show for every outlet, and for all together, under **Energy of the outlets**:
+
+- how much it used today, this month and last month
+- what that means for a year, as soon as one whole day has been counted
+- the cost, if you have entered your price
+
+The outlet that uses most comes first. The values are written every 15 minutes and when Homebridge stops.
+
+- The plugin adds up the power readings. This is not a calibrated meter, so do not use it for billing. Loads that the outlet reports as 0 W are not counted.
+- The power is only known while Homebridge is running and the outlet can be reached. **"at least"** means that more than 5 % of the time is missing.
+- **"about"** means that readings came from the cloud. The local connection is more exact.
+- The yearly value is an estimate from the last 30 days. A heater in winter or an air conditioner in summer gives a wrong picture. While an outlet cannot be reached, for example because it is unplugged, it counts as using nothing. Time in which Homebridge was not running is left out.
+- The sums are in the file `tuya-auto-energy.json` in the Homebridge storage folder: the last 62 days and 25 months, with device IDs and names, but no keys. Nothing is sent anywhere. To start again from zero, stop Homebridge, delete the file and start Homebridge again.
+- This is new and has only been tested with simulated devices.
+
+### Outlets that think along
+
+All of this is off by default. You turn it on for single outlets under **Single devices**. Without these settings the plugin adds no sensors and never switches an outlet on or off by itself.
+
+#### Appliance running and finished
+
+The plugin can tell from the power of an outlet whether the appliance behind it is running, for example a washing machine or a coffee machine. Add the outlet under **Single devices** and turn on **Tell when the appliance is running and when it has finished**. The Home app then gets two occupancy sensors, "running" and "finished". Turn on their notifications in the Home app, or use them in automations. This works for outlets in HomeKit and in Matter.
+
+- **Running:** the power was above the limit for 10 seconds.
+- **Finished:** the power was below the limit for 5 minutes, so short breaks do not count. The time can be changed. If the outlet itself is switched off, the appliance has finished at once. The "finished" sensor stays on for 10 minutes or until the next start.
+- **Limit:** the plugin learns it. It is a fifth of the highest power that was held for 10 seconds, at least 1 W and at most 10 W. During the very first run it can still be too low. If the appliance needs more than 10 W in standby, enter a limit.
+- To make the plugin learn again, for example for another appliance at the same outlet, turn the setting off, restart, and turn it on again.
+- Outlets often report very small loads as 0 W. Such an appliance cannot be watched, and the log says so.
+- The local connection is recommended. Through the cloud, some outlets report their power only now and then.
+- While the outlet is offline, nothing changes.
+
+#### Energy per run
+
+After every run, the log tells how long the appliance ran and how much energy it used, for example `It ran for 1 h 52 min and used 0.84 kWh (0.29 EUR).` The plugin settings show the last five runs and the average under **Energy of the last runs**. For the cost, enter your price under **Energy and cost**. The Home app has no place for these values, so its notification only says that the appliance has finished.
+
+- The plugin adds up the power readings of the outlet. This is not a calibrated meter, so do not use it for billing.
+- **"about"** means that readings came from the cloud. Some outlets report there only now and then. The local connection is more exact.
+- **"at least"** means that the power was not known for a part of the run, for example because Homebridge was off for more than three minutes.
+- The time below the limit at the end does not count, breaks in between do. The very first run can be wrong, because the plugin is still learning the limit.
+- The last 20 runs are kept in the file `tuya-auto-runs.json` in the Homebridge storage folder, with device IDs and names, but no keys. Nothing is sent anywhere. You can delete the file at any time.
+
+#### Switch off the standby
+
+With **Switch off the standby after (minutes)**, the plugin switches the outlet off when its watched appliance has finished and this time is over. It needs the local connection: without a fresh reading the outlet stays on, so that a run that has just started is not cut off. A new run starts the time anew. For appliances with long breaks, choose a longer "finished" time first.
+
+#### Left on
+
+With **Left on after (minutes)**, the sensor "left on" reports an outlet or plain switch that has been on for too long, for example with an iron or a heated blanket. The time counts from switching on, also over a restart of Homebridge, and it does not matter how much power the appliance uses. If you choose **Tell me and switch it off**, the plugin repeats the command until the outlet confirms that it is off.
+
+#### Should always run
+
+This is the opposite, for an appliance that should never stop, for example a freezer, an aquarium pump or a server. Enter its longest normal pause under **Should always run: longest pause (minutes)**. The Home app then gets the sensor "stopped". Turn on its notifications. It reports when:
+
+- the appliance has used no power for longer than this pause. The limit is a tenth of the highest power so far, at least 1 W and at most 10 W, or the value under **Running from (watts)**. For another appliance at the same outlet, let the plugin learn again as described above.
+- the outlet is off or cannot be reached for ten minutes, for example because a fuse has blown. If the pause you entered is shorter, that time counts.
+
+What you should know:
+
+- A freezer pauses all the time. Start with 180 minutes and choose more if it is reported without a reason, for example in winter. For a pump or a server, 10 minutes are enough.
+- With **When it was switched off: Switch it on again**, the plugin also switches the outlet on again after one minute. This helps after "Turn everything off", or when the outlet comes back switched off after a power cut. It is also done if the outlet is off when Homebridge starts.
+- **To keep it off**, for example to defrost the freezer, switch it off once more within 10 minutes after the plugin has switched it on. It then stays off until somebody switches it on. An outlet that switches itself off because of too much power also stays off this way.
+- With several sockets in one device, it counts as off when all of them are off. Then those are switched on again that were on last.
+- The plugin never switches such an outlet off by itself. If "left on" or the standby is set for the same outlet, both are ignored, and the log says so.
+- An outlet that does not measure its power is only checked for being on and reachable. The same is true if it reports a small load as 0 W.
+- The local connection is recommended. Through the cloud, old readings can hide a stop or cause a false report. If the internet is down, only outlets with a local connection are checked.
+- If Homebridge or your whole home has no power, nothing can be reported.
+
+> [!CAUTION]
+> Let the plugin only switch on what may start unattended: never an iron, a heater, a cooker or a tool.
+>
+> These functions are a convenience, not a safety device. They need a running Homebridge and a reachable outlet. Do not leave appliances unattended because of them.
+
+The functions of this section are new and have only been tested with simulated devices.
 
 ### Irrigation valves and pumps
 
@@ -351,7 +458,7 @@ Before posting logs or configuration, remove local keys, Access Secret, password
 <details>
 <summary><strong>Show all limitations</strong></summary>
 
-- The plugin needs the Tuya cloud when it starts, also with a local connection: it reads the device list, the schema and the local keys there.
+- The very first start needs the Tuya cloud, also with a local connection: the plugin reads the device list, the schema and the local keys there. Later starts also work without it, but only for devices with a local connection.
 - A device that you add or remove in the Tuya app appears or disappears after up to ten minutes.
 - Devices in a Tuya home that was created while Homebridge is running appear after a restart of Homebridge.
 - Tuya limits the requests of a cloud project. In December 2026 its product page listed 26,000 API calls per month for IoT Core. By calculation, the plugin needs about 5,000 to 6,000 per month for one Tuya home while live updates arrive, and about 22,000 while they do not. Every further home adds about 4,300 or 21,600, and every device that Tuya lists without values adds up to 4,300. Other programs that use the same project count too.

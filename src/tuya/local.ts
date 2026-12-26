@@ -427,6 +427,13 @@ export function versionHeader(version: LocalProtocol): Buffer {
 /** A connection moves to a new IP address at most this often, so two devices answering for one ID cannot make it jump. */
 const MOVE_MIN_MS = 30_000;
 
+/** The way in which a device answered. */
+export interface FoundProtocol {
+  version: LocalProtocol;
+  /** True if the device only answered the plain query. */
+  plain: boolean;
+}
+
 export interface LocalOptions {
   deviceId: string;
   name: string;
@@ -434,6 +441,10 @@ export interface LocalOptions {
   key: string;
   /** Data point numbers of current, power and voltage. Without them the usual numbers are used. An empty list means the device has none. */
   measure?: number[];
+  /** What worked in an earlier run. It is tried first. If it no longer works, the other protocols are searched as usual. */
+  known?: FoundProtocol | undefined;
+  /** Called when the device answers for the first time. */
+  onFound?: (found: FoundProtocol) => void;
   /** Called when a connection that worked has ended. It is not called after stop(). */
   onEnd?: () => void;
 }
@@ -458,7 +469,7 @@ export class LocalLink {
   private everAnswered = false;
   private movedAt = 0;
   /** Protocol that is tried now. A device that never answered is tried with all of them. */
-  private version: LocalProtocol = '3.3';
+  private version: LocalProtocol;
   /** True while the plain query is used without the command that asks the device to measure again. */
   private plain = false;
   private localNonce: Buffer | undefined;
@@ -476,6 +487,11 @@ export class LocalLink {
     private readonly connectClient: (options: net.NetConnectOpts) => net.Socket = net.connect,
   ) {
     this.key = Buffer.from(options.key, 'utf8');
+    this.version = this.firstVersion;
+  }
+
+  private get firstVersion(): LocalProtocol {
+    return this.options.known?.version ?? '3.3';
   }
 
   get connected(): boolean {
@@ -831,7 +847,10 @@ export class LocalLink {
     this.lastDataAt = Date.now();
     if (!this.answered) {
       this.answered = true;
-      this.everAnswered = true;
+      if (!this.everAnswered) {
+        this.everAnswered = true;
+        this.options.onFound?.({ version: this.version, plain: this.plain });
+      }
       this.failures = 0;
       this.reachedFailures = 0;
       const notes: string[] = [];
@@ -873,8 +892,13 @@ export class LocalLink {
     }
     // A device that was reached but never answered may need another way of querying or a newer protocol. Try every combination in turn.
     // Without a connection (device without power, wrong IP address) no protocol was tried, so nothing changes.
+    // A protocol that worked before gets a second try, because the device may only have been busy for a moment.
+    const known = this.options.known;
+    const searchStart = known && !known.plain ? 2 : 1;
     if (searching && reached) {
       this.protocolFailures += 1;
+    }
+    if (searching && reached && this.protocolFailures >= searchStart) {
       // Without an answer to the handshake no query was sent, so the plain query would fail in the same way.
       const handshakeFailed = tried !== '3.3' && this.session === undefined;
       if (this.plain || !this.measures || handshakeFailed) {
@@ -894,11 +918,11 @@ export class LocalLink {
     if (searching && !reached && this.failures === 1) {
       this.log.info('%s: cannot be reached at %s yet (%s). The cloud is used meanwhile. Trying again.', name, ip, reason);
     }
-    if (searching && reached && this.protocolFailures === 1) {
+    if (searching && reached && this.protocolFailures === searchStart) {
       this.log.info('%s: no local answer from %s yet (%s). Other protocols are tried now. This can take a few minutes.', name, ip, reason);
     }
     const failedMessage = '%s: local connection to %s failed (%s; protocol %s). The cloud is used meanwhile. Trying again.';
-    const allTried = searching && reached && tried === '3.5' && this.version === '3.3';
+    const allTried = searching && reached && tried !== this.version && this.version === this.firstVersion;
     if (allTried && !this.searchReported) {
       this.searchReported = true;
       this.log.warn('%s: local connection to %s failed with protocols 3.3, 3.4 and 3.5 (last attempt: %s). The cloud is used meanwhile. Trying again.', name, ip, reason);

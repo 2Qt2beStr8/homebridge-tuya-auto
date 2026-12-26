@@ -4,6 +4,29 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## 1.6.0-beta.1
+
+Beta. Please test it before it becomes 1.6.0. The stable version stays 1.5.0 until then. It includes the changes of 1.5.1-beta.1.
+
+- New: the plugin tells when the appliance behind an outlet is running and when it has finished. Turn it on for an outlet under Single devices. The Home app gets two sensors for notifications and automations. The limit between standby and running is learned, breaks do not count, and it works for outlets in HomeKit and in Matter. It needs an outlet that measures its power.
+- New: after every run of a watched appliance, the log tells its duration and energy. The settings page shows the last runs and the average. With your price per kWh, both also tell the cost.
+- New: the plugin can switch an outlet off when its watched appliance has finished and only uses standby power. This needs the local connection, so that a run that has just started is not cut off.
+- New: the plugin can report an outlet or plain switch that was left on for too long and, if you want, switch it off. It repeats the command until the outlet confirms it.
+- New: the plugin can report when an appliance that should always run has stopped, for example a freezer. It notices when it uses no power for longer than its usual pause, and when the outlet is off or cannot be reached. Such an outlet is never switched off by the plugin. If you want, it is switched on again when somebody has switched it off, for example with "Turn everything off". Switched off a second time within 10 minutes, it stays off.
+- New: the plugin can count the energy of all outlets that measure their power. The settings page shows today, this month and last month, and what it means for a year. The outlet that uses most comes first.
+- All of these are off by default. No sensor is added and no run is measured until you turn it on for an outlet. So far they have only been tested with simulated devices.
+- New: devices with a local connection start without the Tuya Cloud, for example after a power cut, during an outage or when the monthly quota is used up. The very first start still needs it. A device becomes active when it has answered itself, and nothing is removed meanwhile. When Tuya answers again, the plugin goes on as usual without a restart.
+- For this, the plugin keeps the device list and the local keys in the file `tuya-auto-start.json`. It is encrypted with your Access Secret and app password. Without a local connection nothing is kept.
+- After such a start, a valve whose time ran out meanwhile is switched off at once through the local connection.
+- Fix: a change that arrived just while Matter was registering an outlet after the start is no longer lost.
+- Local connection: the plugin remembers which protocol a device speaks. After a restart it is tried first, so devices with protocol 3.4 and 3.5 are connected within seconds instead of after 35 to 75 seconds. If the protocol no longer works, for example after a firmware update, the plugin searches again.
+- A device that was only busy for a moment gets a second try with its known protocol before the search starts.
+- The protocols are kept in the file `tuya-auto-protocols.json` in the Homebridge storage folder. It holds device IDs and protocols, no keys.
+- Tested with real network connections to simulated devices. Protocols 3.4 and 3.5 have not been tested on real hardware.
+- If the Tuya Cloud lists no devices at the start, the log says what to check, as the settings page does.
+- The diagnostic report of a device says when Tuya did not give its schema, and why. Before, such a report just looked empty.
+- Documentation: a section "Coming soon" with a link to the form for wishes.
+
 ## 1.5.1-beta.1
 
 Beta. Please test it before it becomes 1.5.1. The stable version stays 1.5.0 until then.
