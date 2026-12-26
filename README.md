@@ -39,6 +39,18 @@ Tuya Auto is a dynamic platform plugin for [Homebridge](https://homebridge.io). 
 - **Irrigation timers:** switches can be exposed as HomeKit irrigation valves, including pumps with a device-specific run-time setting.
 - **Optional Matter:** outlets can be exposed through Matter to make power, voltage and current available to compatible Home apps.
 
+## Coming soon
+
+These ideas are planned. There is no date, and plans can change.
+
+| Idea | What you get |
+| --- | --- |
+| **Outlets that think along** (in the current beta) | Get told when the washing machine has finished or the heated blanket was left on, and let the plugin switch off the standby. |
+| **Energy per run** | How much electricity a run of the washing machine used, and what it cost. |
+| **Start without internet** | Devices with a local connection also work if Homebridge starts while the Tuya cloud cannot be reached. |
+
+**What do you miss?** [Tell us your wish](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new?template=feature-request.yml). The form takes a minute, and you are welcome to write in English or German. If your wish is [already there](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues?q=is%3Aissue+label%3Aenhancement), give it a 👍 so we can see what matters most.
+
 ## In 3 steps
 
 | Step | What you do | Details |
@@ -57,6 +69,7 @@ Solid boxes and lines are always used. Dashed ones are optional features. Withou
 
 ## Contents
 
+- [Coming soon](#coming-soon)
 - [In 3 steps](#in-3-steps)
 - [How it works](#how-it-works)
 - [Requirements](#requirements)
