@@ -33,7 +33,6 @@ Diese Ideen sind geplant. Einen Termin gibt es nicht, und Pläne können sich ä
 | --- | --- |
 | **Steckdosen, die mitdenken** (schon in der aktuellen Beta) | Meldet, wenn die Waschmaschine fertig ist oder die Heizdecke vergessen wurde, sagt dir, was der Lauf gekostet hat, und schaltet auf Wunsch den Standby ab. |
 | **Start ohne Internet** (schon in der aktuellen Beta) | Geräte mit lokaler Verbindung funktionieren auch, wenn Homebridge startet, während die Tuya-Cloud nicht erreichbar ist. |
-| **Einfachere Anmeldung** | Per QR-Code mit der Smart-Life- oder Tuya-Smart-App anmelden, ohne eigenes Cloud-Projekt. Ob das gut genug funktioniert, ist noch offen. |
 
 **Was fehlt dir?** [Schreib uns deinen Wunsch](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new?template=feature-request.yml), gerne auf Deutsch. Das Formular dauert eine Minute. Gibt es deinen Wunsch [schon](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues?q=is%3Aissue+label%3Aenhancement)? Dann gib ihm einen 👍, damit wir sehen, was am wichtigsten ist.
 
