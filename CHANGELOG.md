@@ -4,6 +4,23 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## 1.5.0
+
+This release collects the changes of 1.5.0-beta.1 to beta.10. They are listed in detail below.
+
+- Far fewer requests to the Tuya Cloud: while live updates arrive, the plugin reads the status of all devices every 10 minutes instead of every 2. By calculation that is about 5,000 to 6,000 requests per month for one Tuya home instead of about 22,000.
+- Settings page: a connection check with the same help as in the log, and a diagnostic report that says what the plugin detected and can be copied, also on an iPhone.
+- Irrigation valve: turning it off right after turning it on is no longer lost. The log says when a timer ends because the device was turned off outside HomeKit.
+- Local connection: colours are read from the cloud, a new local key is noticed while Homebridge is running, a device that never sends a value is no longer taken for connected, messages of protocol 3.4 are checked with their signature, and after two unconfirmed commands the cloud takes over for ten minutes.
+- Reachability: a device that answers in the local network is shown as reachable. When that connection ends, the word of the Tuya Cloud counts at once.
+- Live updates: the old connection is kept until the access to Tuya has been renewed, and a live message is no longer overwritten by an older answer.
+- Devices that report in Fahrenheit are shown correctly.
+- After a power cut with a wrong clock (code 1013), the plugin tries to log in again after 30 seconds instead of 15 minutes.
+- A deleted home in the Tuya app no longer stops the status updates of the other homes.
+- The log explains more error codes and no longer repeats the same failure every few minutes.
+- Documentation: German guide, more error codes, current test status. Matter for outlets is no longer called experimental. It stays optional and is not certified.
+- Lights, curtains, alarm sensors, Fahrenheit devices, the experimental device types and the protocols 3.4 and 3.5 have not been tested on real hardware.
+
 ## 1.5.0-beta.10
 
 Beta. Please test it before it becomes 1.5.0. The stable version stays 1.4.x until then.
