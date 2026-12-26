@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## 1.5.0-beta.10
+
+Beta. Please test it before it becomes 1.5.0. The stable version stays 1.4.x until then.
+
+- Fix: a live message that arrives while the plugin reads the status of all devices is no longer overwritten by the older answer. Before, a switch could show the wrong state until the next status update, which can take 10 minutes since 1.5.0-beta.8.
+- Fix: when a local connection ends, the plugin at once goes by what the Tuya Cloud says about the device. Before, a device that is offline could be shown as reachable for up to 10 minutes. After a reconnect the device is reachable again with its first report.
+- Fix: if a home is deleted in the Tuya app, the status updates of the other homes continue. Before, all of them failed until Homebridge was restarted.
+- Fix: a command from the Home app over the local connection was also logged as "changed outside HomeKit".
+- Fix: a curtain that only knows open and close shows its new position at once. A garage door (experimental) that does not arrive is no longer shown as moving for up to 10 minutes.
+- Fix: if a pump or valve is removed from the Tuya account while the plugin is trying to turn it off, the attempts end.
+- The log no longer repeats the same failure every 2 or 5 minutes, for example without internet or with a used-up quota, and it no longer contains the ID of a Tuya home.
+- Documentation: the README explains the same error codes as the German guide, and says that a new device can take up to 10 minutes to appear.
 ## 1.5.0-beta.9
 
 Beta. Please test it before it becomes 1.5.0. The stable version stays 1.4.x until then.
@@ -13,6 +25,7 @@ Beta. Please test it before it becomes 1.5.0. The stable version stays 1.4.x unt
 - Local connection, protocol 3.4: every message of the device is checked with its signature, as with protocol 3.5. A wrong local key is noticed at once. This has only been tested with simulated devices.
 - A failed token renewal can no longer lead to two logins at the same time.
 - The settings page no longer accepts an impossible IP address such as 999.999.999.999.
+
 ## 1.5.0-beta.8
 
 Beta. Please test it before it becomes 1.5.0. The stable version stays 1.4.x until then.

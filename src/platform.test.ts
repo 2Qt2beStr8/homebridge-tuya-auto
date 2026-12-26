@@ -162,6 +162,7 @@ test('cleans per-device local state when a device is removed', () => {
     localSkipped,
     cloudKeys,
     keyWarned,
+    cloudOnline: new Map([['removed', true], ['current', true]]),
     localLatest,
     dpIds,
     localSwitchFailures,
@@ -491,6 +492,7 @@ test('a regular status update closes a gap of the live updates and reads a local
     cloudKeys: new Map([['device', { device: { id: 'device', name: 'Device' }, ip: undefined, key: 'old-key-12345678', checkedAt: 0 }]]),
     links: new Map([['device', { failedAttempts: 3, connected: false, stop: () => { stopped.push('device'); } }]]),
     localLatest: new Map(),
+    cloudOnline: new Map(),
     localPending: new Set(),
     connectLocal: (_device: unknown, _ip: unknown, key: string) => { connected.push(key); },
   });
@@ -499,4 +501,101 @@ test('a regular status update closes a gap of the live updates and reads a local
   assert.deepEqual(steps, ['before', 'status', 'after', 'key']);
   assert.deepEqual(stopped, ['device']);
   assert.deepEqual(connected, ['new-key-12345678']);
+});
+
+interface StatusTarget {
+  states: Map<string, { online: boolean; status: { code: string; value: unknown }[] }>;
+  refresh: (cloud: TuyaApi, log: Log, homeIds: string[]) => Promise<void>;
+  applyLiveUpdate: (update: object) => void;
+  applyLocal: (deviceId: string, status: object[]) => void;
+  localEnded: (deviceId: string) => void;
+  reportRefreshFailure: (text: string, log: Log) => void;
+}
+
+/** A platform with one switch called d. `link` stands for its local connection. */
+function statusSetup(link = { connected: false }): { target: StatusTarget; log: Log; warnings: string[]; infos: string[] } {
+  const warnings: string[] = [];
+  const infos: string[] = [];
+  const log = { info: (text: string) => { infos.push(text); }, warn: (text: string, ...args: unknown[]) => { warnings.push([text, ...args].join(' ')); }, error: () => undefined, debug: () => undefined } as unknown as Log;
+  const platform = Object.create(TuyaAutoPlatform.prototype) as TuyaAutoPlatform;
+  Object.assign(platform, {
+    stopped: false, log, known: new Set(['d']), cloudKeys: new Map(), links: new Map([['d', link]]), localLatest: new Map(), cloudOnline: new Map([['d', true]]),
+    localReports: { record: () => undefined }, matter: { get: () => undefined },
+    states: new Map([['d', { online: true, status: [{ code: 'switch_1', value: false }] }]]),
+    handlers: new Map([['d', { rename: () => undefined, update: () => undefined }]]),
+  });
+  return { target: platform as unknown as StatusTarget, log, warnings, infos };
+}
+
+const homeAnswer = (on: boolean, online = true): object => ({ success: true, result: [{ id: 'd', name: 'D', category: 'cz', online, status: [{ code: 'switch_1', value: on }] }] });
+
+test('a live message that arrives while the status is being read is newer than the answer', async () => {
+  const { target, log } = statusSetup();
+  let resolve!: (value: object) => void;
+  const cloud = { get: () => new Promise(done => { resolve = done; }) } as unknown as TuyaApi;
+  const running = target.refresh(cloud, log, ['1']);
+  target.applyLiveUpdate({ deviceId: 'd', status: [{ code: 'switch_1', value: true }] });
+  target.applyLiveUpdate({ deviceId: 'd', online: false });
+  resolve(homeAnswer(false));
+  await running;
+  assert.deepEqual(target.states.get('d'), { online: false, name: 'D', status: [{ code: 'switch_1', value: true }] });
+  const next = target.refresh(cloud, log, ['1']);
+  resolve(homeAnswer(false));
+  await next;
+  assert.equal(target.states.get('d')?.status[0]?.value, false, 'older messages do not count for the next answer');
+});
+
+test('when the local connection ends, the word of the Tuya Cloud counts, and the first report after a reconnect is taken over', () => {
+  const link = { connected: true };
+  const { target } = statusSetup(link);
+  target.applyLocal('d', [{ code: 'switch_1', value: false }]);
+  target.applyLiveUpdate({ deviceId: 'd', online: false });
+  assert.equal(target.states.get('d')?.online, true, 'the device answers locally');
+  link.connected = false;
+  target.localEnded('d');
+  assert.equal(target.states.get('d')?.online, false);
+  link.connected = true;
+  target.applyLocal('d', [{ code: 'switch_1', value: false }]);
+  assert.equal(target.states.get('d')?.online, true);
+});
+
+test('a deleted home does not stop the status updates of the others', async () => {
+  const { target, log } = statusSetup();
+  const homeIds = ['7654321', '1'];
+  const answer = (path: string): object => {
+    if (path.endsWith('/homes')) return { success: true, result: [{ home_id: 1 }] };
+    return path.includes('/homes/7654321/') ? { success: false, code: 1106, msg: 'permission deny' } : homeAnswer(true);
+  };
+  await target.refresh({ uid: 'u', get: (path: string) => Promise.resolve(answer(path)) } as unknown as TuyaApi, log, homeIds);
+  assert.equal(target.states.get('d')?.status[0]?.value, true);
+  assert.deepEqual(homeIds, ['1']);
+});
+
+test('a refused home that still exists, and a network error, fail as before without the ID of the home', async () => {
+  const { target, log } = statusSetup();
+  for (const [code, reads] of [[1106, 1], [-1, 0]] as const) {
+    let lists = 0;
+    const cloud = { uid: 'u', get: (path: string) => {
+      if (path.endsWith('/homes')) lists += 1;
+      return Promise.resolve(path.endsWith('/homes') ? { success: true, result: [{ home_id: 7654321 }] } : { success: false, code, msg: 'refused' });
+    } } as unknown as TuyaApi;
+    await assert.rejects(target.refresh(cloud, log, ['7654321']), (error: Error) => error.message.includes('refused') && !error.message.includes('7654321'));
+    assert.equal(lists, reads);
+  }
+});
+
+test('the same failure of the status updates is reported once an hour, and the end of it once', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const { target, log, warnings, infos } = statusSetup();
+  for (let i = 0; i < 40; i += 1) {
+    target.reportRefreshFailure('no network', log);
+    t.mock.timers.tick(120_000);
+  }
+  assert.equal(warnings.length, 2);
+  target.reportRefreshFailure('quota', log);
+  assert.equal(warnings.length, 3);
+  const cloud = { get: () => Promise.resolve(homeAnswer(true)) } as unknown as TuyaApi;
+  await target.refresh(cloud, log, ['1']);
+  await target.refresh(cloud, log, ['1']);
+  assert.deepEqual(infos, ['Status updates work again.']);
 });

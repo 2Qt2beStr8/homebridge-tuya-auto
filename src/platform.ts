@@ -23,7 +23,7 @@ import type { FailureKind } from './retry.js';
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
 import { TuyaApi, cloudHint } from './tuya/api.js';
 import type { Log } from './tuya/api.js';
-import { TuyaCloudError, fetchDevices, fetchDpIds, fetchStatuses, issueProperty, sendCommands } from './tuya/devices.js';
+import { TuyaCloudError, fetchDevices, fetchDpIds, fetchStatuses, issueProperty, listHomeIds, sendCommands } from './tuya/devices.js';
 import type { DeviceState } from './tuya/devices.js';
 import { Discovery } from './tuya/discovery.js';
 import { LocalLink, dpCodes, localCodes, localKeyValid, measureIds, overlayStatus, resolveDpIds, toStatus } from './tuya/local.js';
@@ -39,6 +39,8 @@ const DEFAULT_ENDPOINT = 'https://openapi.tuyaeu.com';
 const REFRESH_INTERVAL_MS = 120_000;
 /** While live updates arrive, only every fifth status update is done (every 10 minutes). Tuya limits the requests per month. */
 const LIVE_SKIPS = 4;
+/** The same failure of the status updates is reported at most this often. */
+const FAILURE_REPEAT_MS = 3_600_000;
 /** Longest wait before the schema of a device that Tuya did not give is read again. */
 const SCHEMA_RETRY_MAX_MS = 6 * 3_600_000;
 const EXPOSED_KINDS: DeviceKind[] = ['outlet', 'switch', 'light', 'cover', 'climate-sensor', 'sensor'];
@@ -89,6 +91,11 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private readonly links = new Map<string, LocalLink>();
   private readonly localLatest = new Map<string, Map<string, DeviceStatus>>();
   private readonly localReports = new ReportLog();
+  /** What the Tuya Cloud last said about the reachability of a device. A device with a local connection counts as reachable anyway. */
+  private readonly cloudOnline = new Map<string, boolean>();
+  /** Live messages that arrive while the status of all devices is being read. They are newer than the answer. */
+  private newer: Map<string, { online: boolean | undefined; status: Map<string, DeviceStatus> }> | undefined;
+  private refreshFailure: { text: string; at: number } | undefined;
   private readonly localSkipped = new Set<string>();
   private readonly localPending = new Set<string>();
   /** Keys that the plugin read from the Tuya Cloud, with the device, its IP address from the settings and the time of the last check. */
@@ -341,7 +348,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         }
         this.refresh(cloud, log, homeIds).catch((error: unknown) => {
           this.skippedRefreshes = LIVE_SKIPS;
-          log.warn('Status update failed: %s', describeWithHint(error));
+          this.reportRefreshFailure(describeWithHint(error), log);
         });
       }, REFRESH_INTERVAL_MS);
       this.timer.unref();
@@ -358,6 +365,17 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     if (update.renamed) {
       this.applyRename(update);
       return;
+    }
+    if (update.online !== undefined) {
+      this.cloudOnline.set(update.deviceId, update.online);
+    }
+    if (this.newer) {
+      const entry = this.newer.get(update.deviceId) ?? { online: undefined, status: new Map<string, DeviceStatus>() };
+      entry.online = update.online ?? entry.online;
+      for (const item of update.status ?? []) {
+        entry.status.set(item.code, item);
+      }
+      this.newer.set(update.deviceId, entry);
     }
     this.applyStatus(update.deviceId, update.status, update.online);
   }
@@ -395,6 +413,18 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     }
     this.localLatest.set(deviceId, latest);
     this.applyStatus(deviceId, changed, undefined);
+  }
+
+  /** The local connection has ended: from now on it counts what the Tuya Cloud says. The next local report is taken over completely, also if its values are the same. */
+  private localEnded(deviceId: string): void {
+    this.localLatest.delete(deviceId);
+    this.applyStatus(deviceId, undefined, this.cloudOnline.get(deviceId));
+  }
+
+  /** Puts live messages that arrived in the meantime on top of an answer of the Tuya Cloud. */
+  private withNewer(deviceId: string, state: DeviceState): DeviceState {
+    const entry = this.newer?.get(deviceId);
+    return entry ? { ...state, online: entry.online ?? state.online, status: overlayStatus(state.status, entry.status) } : state;
   }
 
   private withLocal(deviceId: string, state: DeviceState): DeviceState {
@@ -619,7 +649,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         this.dpIds.set(device.id, resolved);
         const codes = dpCodes(names, fromTuya);
         log.debug('%s: %d data point(s) known for the local connection', device.name, codes.size);
-        const link = new LocalLink({ deviceId: device.id, name: device.name, ip, key, measure: measureIds(resolved) }, log, dps => {
+        const link = new LocalLink({ deviceId: device.id, name: device.name, ip, key, measure: measureIds(resolved), onEnd: () => this.localEnded(device.id) }, log, dps => {
           this.applyLocal(device.id, toStatus(dps, codes));
         });
         this.links.set(device.id, link);
@@ -741,6 +771,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       ...this.localSwitchFailures.keys(),
       ...this.localSwitchOff.keys(),
     ]);
+    for (const id of [...this.cloudOnline.keys()]) {
+      if (!current.has(id)) this.cloudOnline.delete(id);
+    }
     for (const id of tracked) {
       if (!current.has(id)) this.localReports.forget(id);
     }
@@ -862,6 +895,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     }
 
     for (const device of devices) {
+      this.cloudOnline.set(device.id, device.online);
       const uuid = this.api.hap.uuid.generate(device.id);
       const existing = this.handlers.get(device.id);
       if (existing) {
@@ -991,6 +1025,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         this.cached.delete(accessory.UUID);
         const deviceId = accessory.context['deviceId'];
         if (typeof deviceId === 'string') {
+          this.handlers.get(deviceId)?.dispose();
           this.handlers.delete(deviceId);
           this.states.delete(deviceId);
         }
@@ -1021,6 +1056,34 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     return true;
   }
 
+  /** Without a pause, an outage or a used-up quota would fill the log with the same line every two minutes. */
+  private reportRefreshFailure(text: string, log: Log): void {
+    const last = this.refreshFailure;
+    if (last?.text === text && Date.now() - last.at < FAILURE_REPEAT_MS) {
+      log.debug('Status update failed again: %s', text);
+      return;
+    }
+    this.refreshFailure = { text, at: Date.now() };
+    log.warn('Status update failed: %s', text);
+  }
+
+  /** Reads the status of all devices. If Tuya refuses, a home may have been deleted: then the list of homes is read again. */
+  private async readStatuses(cloud: TuyaApi, homeIds: string[]): Promise<Map<string, DeviceState>> {
+    try {
+      return await fetchStatuses(cloud, homeIds, this.states);
+    } catch (error) {
+      if (errorKind(error) === 'temporary') {
+        throw error;
+      }
+      const homes = await listHomeIds(cloud);
+      if (homes.length === homeIds.length && homes.every(id => homeIds.includes(id))) {
+        throw error;
+      }
+      homeIds.splice(0, homeIds.length, ...homes);
+      return await fetchStatuses(cloud, homeIds, this.states);
+    }
+  }
+
   private async refresh(cloud: TuyaApi, log: Log, homeIds: string[]): Promise<void> {
     if (this.refreshing) {
       return;
@@ -1028,9 +1091,14 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     this.refreshing = true;
     try {
       const caughtUp = this.mqtt?.catchUp();
-      const states = await fetchStatuses(cloud, homeIds, this.states);
+      this.newer = new Map();
+      const states = await this.readStatuses(cloud, homeIds);
       if (this.stopped) return;
       caughtUp?.();
+      if (this.refreshFailure) {
+        this.refreshFailure = undefined;
+        log.info('Status updates work again.');
+      }
       for (const id of this.cloudKeys.keys()) {
         this.recheckKey(id, log);
       }
@@ -1043,7 +1111,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         if (this.stopped) return;
         this.sync(cloud, log, devices);
       }
-      for (const [id, cloudState] of states) {
+      for (const [id, answer] of states) {
+        const cloudState = this.withNewer(id, answer);
+        this.cloudOnline.set(id, cloudState.online);
         const handler = this.handlers.get(id);
         const outlet = this.matter.get(id);
         if (handler || outlet) {
@@ -1060,6 +1130,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         }
       }
     } finally {
+      this.newer = undefined;
       this.refreshing = false;
     }
   }

@@ -729,3 +729,55 @@ void test('a thermostat that counts in Fahrenheit is read and set in Celsius', a
   await service.char('TargetTemperature').set(22.2);
   assert.deepEqual(cloud.sent(), [['temp_set', 72]]);
 });
+
+void test('a local command from the Home app is not logged as a change from outside', async () => {
+  const h = build({ schema: SWITCH, status: [{ code: 'switch_1', value: false }] });
+  h.subject.localCommand = (code, value) => {
+    h.subject.update({ online: true, status: [{ code, value }] });
+    return Promise.resolve(true);
+  };
+  await h.accessory.service('Switch', 'switch_1').char('On').set(true);
+  assert.equal(h.logs.some(line => line.includes('outside HomeKit')), false, h.logs.join(' | '));
+  h.subject.update({ online: true, status: [{ code: 'switch_1', value: false }] });
+  assert.equal(h.logs.some(line => line.includes('turned off (changed outside HomeKit)')), true);
+});
+
+void test('a cover without a position shows its new position at once', async () => {
+  const h = build({ category: 'cl', schema: [entry('control', 'Enum', { range: ['open', 'stop', 'close'] })], status: [{ code: 'control', value: 'open' }] });
+  const service = h.accessory.service('WindowCovering');
+  await service.char('TargetPosition').set(0);
+  assert.equal(service.char('CurrentPosition').value, 0);
+});
+
+void test('a valve of a removed device is not switched off any more', withClock(async () => {
+  const h = build({ schema: VALVE_SCHEMA, status: [{ code: 'switch', value: false }], valve: true });
+  await h.accessory.service('Valve', 'switch').char('Active').set(ACTIVE);
+  h.cloud.failPost = true;
+  await advance(600_000);
+  const attempts = h.cloud.sent().length;
+  assert.ok(attempts >= 2, 'the timer has ended and the plugin tries to turn off');
+  h.subject.dispose();
+  await advance(600_000);
+  await advance(600_000);
+  assert.equal(h.cloud.sent().length, attempts);
+}));
+
+void test('a garage door that does not arrive is not shown as moving for ever', withClock(async () => {
+  const h = build({ schema: SWITCH, status: [] });
+  const accessory = new FakeAccessory();
+  const cloud = new FakeCloud();
+  const device: TuyaDevice = {
+    id: 'dev3', name: 'Garage', category: 'ckmkzq', online: true, productId: 'p', productName: 'P', ownerId: 'o',
+    schema: [entry('switch_1', 'Boolean'), entry('doorcontact_state', 'Boolean', {}, 'ro')],
+    status: [{ code: 'switch_1', value: false }, { code: 'doorcontact_state', value: false }],
+  };
+  const plan = classifyExtra(device);
+  assert.ok(plan);
+  const garage = new ExtraAccessory(h.subject.api, cloud as unknown as TuyaApi, h.subject.log, accessory as unknown as PlatformAccessory, device, plan);
+  const state = accessory.service('GarageDoorOpener').char('CurrentDoorState');
+  await accessory.service('GarageDoorOpener').char('TargetDoorState').set(0);
+  garage.update({ online: true, status: [] });
+  assert.equal(state.value, 2, 'opening');
+  await advance(60_002);
+  assert.equal(state.value, 1, 'closed, as the contact says');
+}));

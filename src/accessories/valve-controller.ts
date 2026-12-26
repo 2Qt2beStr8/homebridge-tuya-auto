@@ -41,6 +41,14 @@ export class ValveController {
 
   constructor(private readonly ctx: AccessoryContext) {}
 
+  /** Ends all timers and attempts, for a device that is no longer in the Tuya account. */
+  dispose(): void {
+    for (const code of [...this.valveTimers.keys(), ...this.valveEnds.keys()]) {
+      this.valveRuns.next(code);
+      this.stopValveTimers(code);
+    }
+  }
+
   private valveState(code: string, on: number, off: number): number | undefined {
     const value = this.ctx.flag(code);
     if (value === undefined) {

@@ -20,7 +20,7 @@ Mit diesem Plugin für [Homebridge](https://homebridge.io) steuerst du deine Ger
 | --- | --- |
 | **Automatische Erkennung** | Gerätetyp und Werte liest das Plugin aus den Angaben von Tuya. |
 | **Schnelle Aktualisierung** | Änderungen kommen meist sofort an. Fällt das aus, fragt das Plugin alle zwei Minuten nach. Ab Version 1.5 fragt es sonst nur alle zehn Minuten nach und braucht so weniger Anfragen bei Tuya. |
-| **Neue Geräte** | Hinzugefügte, entfernte und umbenannte Geräte werden im laufenden Betrieb übernommen. |
+| **Neue Geräte** | Hinzugefügte, entfernte und umbenannte Geräte werden im laufenden Betrieb übernommen. Das kann bis zu zehn Minuten dauern. |
 | **Lokale Verbindung** (optional) | Steckdosen und Schalter lassen sich direkt im Heimnetz schalten, ohne Umweg über die Cloud. |
 | **Bewässerung** | Eine Pumpe oder ein Wasserventil bekommt in Apple Home einen Timer. |
 | **Matter** (optional) | Zeigt Leistung, Spannung und Strom von Steckdosen in Apple Home (ab iOS 27). |

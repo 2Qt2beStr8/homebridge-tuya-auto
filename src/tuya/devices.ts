@@ -262,7 +262,7 @@ function parseRawDevice(value: unknown): RawDevice | undefined {
   };
 }
 
-async function listHomeIds(api: TuyaApi): Promise<string[]> {
+export async function listHomeIds(api: TuyaApi): Promise<string[]> {
   const homes = await api.get<unknown>(`/v1.0/users/${encodeURIComponent(api.uid)}/homes`);
   if (!homes.success) {
     throw new TuyaCloudError(`Fetching homes failed: ${homes.msg}`, homes.code);
@@ -277,11 +277,11 @@ async function listHomeIds(api: TuyaApi): Promise<string[]> {
 async function listHomeDevices(api: TuyaApi, homeId: string): Promise<RawDevice[]> {
   const list = await api.get<unknown>(`/v1.0/homes/${encodeURIComponent(homeId)}/devices`);
   if (!list.success) {
-    throw new TuyaCloudError(`Fetching devices of home ${homeId} failed: ${list.msg}`, list.code);
+    throw new TuyaCloudError(`Fetching the devices of a home failed: ${list.msg}`, list.code);
   }
   if (list.result == null) return [];
   if (!Array.isArray(list.result)) {
-    throw new TuyaCloudError(`Fetching devices of home ${homeId} failed: the answer is not a list.`, -1);
+    throw new TuyaCloudError('Fetching the devices of a home failed: the answer is not a list.', -1);
   }
   return list.result.map(parseRawDevice).filter((device): device is RawDevice => device !== undefined);
 }
