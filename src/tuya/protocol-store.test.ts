@@ -59,7 +59,7 @@ void test('a damaged file, a wrong entry and a folder that cannot be written do 
     writeFileSync(file, JSON.stringify({ a: { version: '9.9', plain: false }, b: null, c: { version: '3.4' }, d: { version: '3.4', plain: false } }));
     assert.deepEqual(['a', 'b', 'c'].map(id => store.get(id)), [undefined, undefined, undefined]);
     assert.deepEqual(store.get('d'), { version: '3.4', plain: false });
-    assert.deepEqual(errors, []);
+    assert.equal(errors.length, 0);
     new ProtocolStore(join(folder, 'missing', 'protocols.json'), message => { errors.push(message); }).set('a', { version: '3.4', plain: false });
     assert.equal(errors.length, 1);
   });
