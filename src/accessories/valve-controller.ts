@@ -41,6 +41,14 @@ export class ValveController {
 
   constructor(private readonly ctx: AccessoryContext) {}
 
+  /** Ends all timers and attempts, for a device that is no longer in the Tuya account. */
+  dispose(): void {
+    for (const code of [...this.valveTimers.keys(), ...this.valveEnds.keys()]) {
+      this.valveRuns.next(code);
+      this.stopValveTimers(code);
+    }
+  }
+
   private valveState(code: string, on: number, off: number): number | undefined {
     const value = this.ctx.flag(code);
     if (value === undefined) {
@@ -126,8 +134,15 @@ export class ValveController {
     }
   }
 
-  /** The Home app can send the same switch command several times. Commands that overlap in time run once. */
-  private setValve(code: string, service: Service, on: boolean): Promise<void> {
+  /**
+   * The Home app can send the same switch command several times. Commands that overlap in time run once.
+   * A command to turn off that comes while the device is still being turned on waits for that, so it is never lost.
+   */
+  private async setValve(code: string, service: Service, on: boolean): Promise<void> {
+    const turningOn = on ? undefined : this.valveCalls.get(`${code}:on`);
+    if (turningOn) {
+      await turningOn.catch(() => undefined);
+    }
     return coalesce(this.valveCalls, `${code}:${on ? 'on' : 'off'}`, () => this.applyValve(code, service, on));
   }
 
@@ -421,6 +436,7 @@ export class ValveController {
           sameEnd: this.valveEnds.get(code) === ends,
         });
         if (clear) {
+          this.ctx.log.info('%s: the valve timer ends because the device was turned off outside HomeKit.', this.ctx.label(code));
           this.clearValveTimer(code, service);
         }
       })

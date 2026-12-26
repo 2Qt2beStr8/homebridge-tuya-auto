@@ -1,6 +1,7 @@
 import type { API, Characteristic, CharacteristicValue, PlatformAccessory, Service } from 'homebridge';
 import type { AirSensor, ExtraPlan, FanSpeed, Scaled } from '../engine/extra.js';
 import { renamedLabel } from '../naming.js';
+import { toCelsius, toFahrenheit } from '../temperature.js';
 import { pruneServices, serviceKey } from './service-prune.js';
 import type { Log, TuyaApi } from '../tuya/api.js';
 import { sendCommands } from '../tuya/devices.js';
@@ -30,6 +31,9 @@ export class ExtraAccessory {
   private readonly deviceId: string;
   private name: string;
   private online: boolean;
+  /** Values that a command from the Home app is switching to right now. */
+  private readonly own = new Map<string, Value>();
+  private garageTimer: NodeJS.Timeout | undefined;
   private garageTarget: number | undefined;
   private garageSince = 0;
   private assumedOpen = false;
@@ -60,11 +64,22 @@ export class ExtraAccessory {
     this.online = state.online;
     this.apply(state.status);
     const after = power ? this.flag(power) : undefined;
-    if (before !== undefined && after !== undefined && before !== after) {
+    if (power && before !== undefined && after !== undefined && before !== after && this.own.get(power) !== after) {
       this.log.info('%s: turned %s (changed outside HomeKit)', this.name, after ? 'on' : 'off');
     }
+    this.pushAll();
+  }
+
+  private pushAll(): void {
     for (const push of this.updaters) {
       push();
+    }
+  }
+
+  /** The device is no longer in the Tuya account. */
+  dispose(): void {
+    if (this.garageTimer) {
+      clearTimeout(this.garageTimer);
     }
   }
 
@@ -116,6 +131,12 @@ export class ExtraAccessory {
     return typeof value === 'number' ? value / range.divisor : undefined;
   }
 
+  /** A temperature of the device in Celsius. */
+  private celsius(range: Scaled): number | undefined {
+    const value = this.real(range);
+    return value !== undefined && range.fahrenheit ? toCelsius(value) : value;
+  }
+
   private raw(range: Scaled, value: number): number {
     return Math.round(Math.min(range.max, Math.max(range.min, value)) * range.divisor);
   }
@@ -139,8 +160,9 @@ export class ExtraAccessory {
     });
   }
 
+  /** A garage door is never switched locally: if the command arrives but is not confirmed, the same command through the cloud would reverse the door. */
   private async sendLocally(code: string, value: Value): Promise<boolean> {
-    if (!this.localCommand) {
+    if (!this.localCommand || this.plan.kind === 'garage') {
       return false;
     }
     try {
@@ -152,6 +174,15 @@ export class ExtraAccessory {
   }
 
   private async command(code: string, value: Value): Promise<void> {
+    this.own.set(code, value);
+    try {
+      await this.deliver(code, value);
+    } finally {
+      this.own.delete(code);
+    }
+  }
+
+  private async deliver(code: string, value: Value): Promise<void> {
     const local = await this.sendLocally(code, value);
     if (!local) {
       if (!this.online) {
@@ -181,31 +212,28 @@ export class ExtraAccessory {
     info.setCharacteristic(this.Characteristic.SerialNumber, device.id);
   }
 
-  /** Devices that were shown as a plain switch before keep no switch service. */
-  /** Removes cached services that no longer match the current experimental device plan. */
+  /** Removes cached services that no longer match the current experimental device plan. Devices that were shown as a plain switch before keep no switch service. */
   private pruneStale(): void {
-    const keep = new Set<string>([serviceKey(this.Service.AccessoryInformation.UUID)]);
-    const mainService = this.plan.kind === 'fan'
-      ? this.Service.Fanv2
-      : this.plan.kind === 'thermostat'
-        ? this.Service.Thermostat
-        : this.plan.kind === 'humidifier'
-          ? this.Service.HumidifierDehumidifier
-          : this.plan.kind === 'purifier'
-            ? this.Service.AirPurifier
-            : this.plan.kind === 'garage'
-              ? this.Service.GarageDoorOpener
-              : undefined;
-    if (mainService) {
-      keep.add(serviceKey(mainService.UUID));
+    const S = this.Service;
+    const keep = new Set<string>([serviceKey(S.AccessoryInformation.UUID)]);
+    const mainServices: Partial<Record<ExtraPlan['kind'], { UUID: string }>> = {
+      fan: S.Fanv2,
+      thermostat: S.Thermostat,
+      humidifier: S.HumidifierDehumidifier,
+      purifier: S.AirPurifier,
+      garage: S.GarageDoorOpener,
+    };
+    const sensorServices: Record<AirSensor['kind'], { UUID: string }> = {
+      pm25: S.AirQualitySensor,
+      co2: S.CarbonDioxideSensor,
+      co: S.CarbonMonoxideSensor,
+    };
+    const main = mainServices[this.plan.kind];
+    if (main) {
+      keep.add(serviceKey(main.UUID));
     }
     for (const sensor of this.plan.sensors) {
-      const service = sensor.kind === 'pm25'
-        ? this.Service.AirQualitySensor
-        : sensor.kind === 'co2'
-          ? this.Service.CarbonDioxideSensor
-          : this.Service.CarbonMonoxideSensor;
-      keep.add(serviceKey(service.UUID, sensor.code));
+      keep.add(serviceKey(sensorServices[sensor.kind].UUID, sensor.code));
     }
     pruneServices(this.accessory, keep);
   }
@@ -392,16 +420,21 @@ export class ExtraAccessory {
     });
 
     const current = this.plan.current;
-    this.bind(service.getCharacteristic(C.CurrentTemperature), () => (current ? this.real(current) : this.real(target)));
+    this.bind(service.getCharacteristic(C.CurrentTemperature), () => this.celsius(current ?? target));
     const targetTemperature = service.getCharacteristic(C.TargetTemperature);
     if (target.max > target.min) {
-      targetTemperature.setProps({ minValue: target.min, maxValue: target.max, minStep: target.step > 0 ? target.step : 1 });
+      targetTemperature.setProps(
+        target.fahrenheit
+          ? { minValue: toCelsius(target.min), maxValue: toCelsius(target.max), minStep: 0.1 }
+          : { minValue: target.min, maxValue: target.max, minStep: target.step > 0 ? target.step : 1 },
+      );
     }
     this.bind(
       targetTemperature,
-      () => this.real(target),
+      () => this.celsius(target),
       async value => {
-        await this.command(target.code, this.raw(target, Number(value)));
+        const wanted = Number(value);
+        await this.command(target.code, this.raw(target, target.fahrenheit ? Math.round(toFahrenheit(wanted) / target.step) * target.step : wanted));
       },
     );
   }
@@ -536,6 +569,14 @@ export class ExtraAccessory {
         if (!this.plan.door) {
           this.assumedOpen = wanted === 0;
         }
+        // A door that does not arrive sends nothing. Without this, the Home app would show "opening" until the next status update.
+        if (this.garageTimer) {
+          clearTimeout(this.garageTimer);
+        }
+        this.garageTimer = setTimeout(() => {
+          this.pushAll();
+        }, GARAGE_MOVE_MS + 1);
+        this.garageTimer.unref();
       },
     );
     this.bind(service.getCharacteristic(C.ObstructionDetected), () => false);

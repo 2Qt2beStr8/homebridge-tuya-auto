@@ -121,7 +121,8 @@ export function parseRename(deviceId: string, inner: Record<string, unknown>): M
   return name.length > 0 ? { deviceId, renamed: true, name } : { deviceId, renamed: true };
 }
 
-export function parseMessage(raw: string, password: string): MqttUpdate | undefined {
+/** Decrypts a message. Undefined if that is not possible. */
+function openMessage(raw: string, password: string): { protocol: unknown; inner: Record<string, unknown> } | undefined {
   let outer: unknown;
   try {
     outer = JSON.parse(raw);
@@ -143,9 +144,15 @@ export function parseMessage(raw: string, password: string): MqttUpdate | undefi
   } catch {
     return undefined;
   }
-  if (!isRecord(inner)) {
+  return isRecord(inner) ? { protocol, inner } : undefined;
+}
+
+export function parseMessage(raw: string, password: string): MqttUpdate | undefined {
+  const message = openMessage(raw, password);
+  if (!message) {
     return undefined;
   }
+  const { protocol, inner } = message;
   const deviceId = inner['devId'];
   if (typeof deviceId !== 'string') {
     return undefined;
@@ -161,6 +168,19 @@ export function parseMessage(raw: string, password: string): MqttUpdate | undefi
     return parseRename(deviceId, inner);
   }
   return undefined;
+}
+
+/**
+ * True if a message that was not used may stand for a change that the plugin does not know, for example a new device.
+ * A status message whose data points all come without a code does not count: the status list of the cloud leaves them out too.
+ */
+export function mayHideChange(raw: string, password: string): boolean {
+  const message = openMessage(raw, password);
+  const status = message?.inner['status'];
+  if (message?.protocol !== 4 || !Array.isArray(status)) {
+    return true;
+  }
+  return (status as unknown[]).some(entry => isRecord(entry) && typeof entry['code'] === 'string');
 }
 
 /** Short reason why a message was not used. It names the kind of message only, never its values. */
@@ -212,6 +232,18 @@ export class TuyaMqtt {
   private stopped = false;
   private generation = 0;
   private announced = false;
+  /** Reason of the last failed renewal, so that the same reason is not repeated in the log every five minutes. */
+  private failure: string | undefined;
+  /** The access of the present connection could not be renewed. */
+  private outdated = false;
+  /** Tuya confirmed the subscription of this connection. */
+  private subscribed = false;
+  /** At least one message was understood since the last start, so live updates really arrive. */
+  private received = false;
+  /** Changes may have been missed since the last complete status update. */
+  private gap = true;
+  /** Counts the gaps, to notice one that happens while the status is being read. */
+  private gaps = 0;
 
   constructor(
     private readonly cloud: TuyaApi,
@@ -220,10 +252,29 @@ export class TuyaMqtt {
     private readonly connectClient: typeof connect = connect,
   ) {}
 
+  /** True while live updates are known to arrive without a gap. Then the devices have to be read much less often. */
+  get live(): boolean {
+    return this.received && !this.gap;
+  }
+
+  /** Call it before the status of all devices is read, and the function that it returns afterwards. Then nothing is missing any more, unless there was a new gap in between. */
+  catchUp(): () => void {
+    const { subscribed, gaps } = this;
+    return () => {
+      if (subscribed && gaps === this.gaps) {
+        this.gap = false;
+      }
+    };
+  }
+
+  private noteGap(): void {
+    this.gap = true;
+    this.gaps += 1;
+  }
+
   async start(): Promise<void> {
     this.stopped = false;
     const generation = ++this.generation;
-    this.closeClient();
     const res = await this.cloud.post<AccessConfig>(ACCESS_CONFIG_PATH, {
       uid: this.cloud.uid,
       link_id: `ha-${randomUUID().slice(0, 8)}`,
@@ -235,26 +286,45 @@ export class TuyaMqtt {
       return;
     }
     if (!res.success) {
-      this.log.warn('Live updates unavailable (code %s: %s). Falling back to polling.', res.code, res.msg);
-      this.schedule(RETRY_MS);
+      this.renewalFailed(`code ${res.code}: ${res.msg}`);
       return;
     }
     const config: unknown = res.result;
     if (!isAccessConfig(config)) {
-      this.log.warn('Live updates unavailable: incomplete MQTT configuration from Tuya.');
-      this.schedule(RETRY_MS);
+      this.renewalFailed('incomplete MQTT configuration from Tuya');
       return;
     }
     const topic = config.source_topic?.device;
     const url = config.url.replace(/^ssl:/, 'mqtts:');
     if (!topic || !url.startsWith('mqtts://')) {
-      this.log.warn('Live updates unavailable: unexpected MQTT configuration from Tuya.');
-      this.schedule(RETRY_MS);
+      this.renewalFailed('unexpected MQTT configuration from Tuya');
       return;
     }
+    // The old connection stays until here, so that a failed renewal does not end the live updates.
+    this.closeClient();
     this.open(config, url, topic);
     const ttl = typeof config.expire_time === 'number' ? (config.expire_time - 120) * 1000 : DEFAULT_RENEW_MS;
     this.schedule(Math.max(MIN_RENEW_MS, ttl));
+  }
+
+  /** No new access from Tuya. A connection that still works is kept until it drops. Its access is about to expire, so it does not reconnect. */
+  private renewalFailed(reason: string): void {
+    this.outdated = true;
+    const write = (message: string): void => {
+      if (reason === this.failure) {
+        this.log.debug(message, reason);
+      } else {
+        this.log.warn(message, reason);
+      }
+    };
+    if (this.subscribed) {
+      write('Live updates could not be renewed (%s). The present connection stays as long as it works.');
+    } else {
+      this.closeClient();
+      write('Live updates unavailable (%s). Falling back to polling.');
+    }
+    this.failure = reason;
+    this.schedule(RETRY_MS);
   }
 
   stop(): void {
@@ -279,9 +349,8 @@ export class TuyaMqtt {
         return;
       }
       this.start().catch((error: unknown) => {
-        this.log.warn('Live updates: renewal failed: %s', error instanceof Error ? error.message : String(error));
         if (!this.stopped) {
-          this.schedule(RETRY_MS);
+          this.renewalFailed(error instanceof Error ? error.message : String(error));
         }
       });
     }, delayMs);
@@ -291,6 +360,10 @@ export class TuyaMqtt {
   private closeClient(): void {
     const client = this.client;
     this.client = undefined;
+    this.outdated = false;
+    this.subscribed = false;
+    this.received = false;
+    this.noteGap();
     client?.end(true);
   }
 
@@ -311,6 +384,8 @@ export class TuyaMqtt {
           this.log.warn('Live updates: subscribe failed: %s', error.message);
           return;
         }
+        this.subscribed = true;
+        this.failure = undefined;
         if (!this.announced) {
           this.log.info('Live updates connected (MQTT).');
           this.announced = true;
@@ -323,8 +398,12 @@ export class TuyaMqtt {
       if (this.client !== client || this.stopped) return;
       const update = parseMessage(payload.toString('utf8'), config.password);
       if (update) {
+        this.received = true;
         this.onUpdate(update);
       } else {
+        if (mayHideChange(payload.toString('utf8'), config.password)) {
+          this.noteGap();
+        }
         this.ignoredCount += 1;
         const now = Date.now();
         if (now - this.ignoredLoggedAt >= IGNORED_LOG_MS) {
@@ -344,7 +423,12 @@ export class TuyaMqtt {
     });
     client.on('close', () => {
       if (this.client !== client || this.stopped) return;
+      this.subscribed = false;
+      this.noteGap();
       this.log.debug('Live updates: connection closed.');
+      if (this.outdated) {
+        this.closeClient();
+      }
     });
   }
 }

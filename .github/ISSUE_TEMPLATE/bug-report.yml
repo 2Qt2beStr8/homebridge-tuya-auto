@@ -34,6 +34,6 @@ body:
     id: version
     attributes:
       label: Plugin, Homebridge and Node.js versions
-      placeholder: Plugin 1.0.1, Homebridge 2.5.1, Node.js 24
+      placeholder: Plugin 1.4.1, Homebridge 2.6.0, Node.js 24
     validations:
       required: true

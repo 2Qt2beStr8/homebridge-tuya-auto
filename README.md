@@ -33,7 +33,7 @@ Tuya Auto is a dynamic platform plugin for [Homebridge](https://homebridge.io). 
 ## At a glance
 
 - **Automatic discovery:** device types and value scaling are inferred from Tuya data points and schema.
-- **Live state updates:** Tuya MQTT messages are used when available; cloud polling runs every two minutes as a fallback.
+- **Live state updates:** Tuya MQTT messages are used when available. While they arrive, the cloud is polled only every ten minutes; otherwise every two minutes.
 - **Dynamic device list:** added, removed and renamed devices are synchronised while Homebridge is running.
 - **Optional local control:** supported outlets and switches can be read and switched directly over the LAN (Tuya protocols 3.3, 3.4 and 3.5).
 - **Irrigation timers:** switches can be exposed as HomeKit irrigation valves, including pumps with a device-specific run-time setting.
@@ -140,7 +140,7 @@ Devices are classified primarily from their Tuya schema and data-point codes. Un
 | Lights | Lightbulb | On/off, brightness, colour temperature and colour when present in the schema. | Not tested |
 | Curtains and blinds | Window Covering | Position and/or open/close control, depending on the schema. | Not tested |
 | Contact, motion, leak and smoke sensors | Matching HomeKit sensor | Detected from supported data-point codes. | Not tested |
-| Pumps | Irrigation Valve | Simple on/off pumps classified as switches can be shown as timed valves with `shownAs: "valve"`. | One pump tested with a five-minute run on beta.2 |
+| Pumps | Irrigation Valve | Simple on/off pumps classified as switches can be shown as timed valves with `shownAs: "valve"`. | One pump tested, see [Testing status](#testing-status) |
 | Fans | Fan | Requires category `fs` or `fsd`, or `fan_speed_percent`; speed and optional swing. Experimental setting required. | Not tested |
 | Thermostats and air conditioners | Thermostat | Target temperature and recognised heat/cool/auto modes. Experimental setting required. | Not tested |
 | Humidifiers and dehumidifiers | Humidifier / Dehumidifier | Target humidity. Experimental setting required. | Not tested |
@@ -167,7 +167,7 @@ The schema requires `name`, `accessId`, `accessKey`, `countryCode`, `username` a
 | `password` | App account password or its MD5 hash. | Required |
 | `appSchema` | `smartlife` or `tuyaSmart`. | `smartlife` |
 | `matter` | Expose all eligible outlets through Matter. | `false` |
-| `localConnection` | Try LAN connections for all outlets and switches. | `false` |
+| `localConnection` | Try LAN connections for all outlets and switches (a pump or valve is searched for too). | `false` |
 | `experimentalDevices` | Enable experimental fans, climate and air-device mappings. | `false` |
 | `devices` | Per-device overrides and optional local settings. | No default is defined |
 | `debug` | Include detected data points and measurement details in logs. | `false` |
@@ -212,7 +212,7 @@ An entry's `shownThrough` overrides the global `matter` setting for that device.
 
 ### Per-device diagnostic export
 
-In the Homebridge plugin settings, use **Load Tuya devices**, select one device and choose **Download diagnostic JSON**. The report includes the device category, schema, data-point names and types, and the Thing Model when Tuya provides it. It deliberately omits device and account IDs, device names, live values, credentials, local keys, network addresses and sensitive data-point codes. The report is generated only when requested, downloaded locally and never uploaded automatically. Review the file before sharing it.
+In the Homebridge plugin settings, open the section **Connection check and device diagnostics** at the top and use **Check connection and load devices**. The check uses the saved settings, so save your changes first. Select one device and choose **Download diagnostic JSON**. The report is shown in a box below the buttons, and **Copy report** puts it in the clipboard so that you can paste it into an issue. The file download is started as well, but some browsers block it, for example Safari on an iPhone. The report includes the device category, schema, data-point names and types, the Thing Model when Tuya provides it, and what the plugin makes of the device (the detected type, the functions it assigned and the data points it does not use). It deliberately omits device and account IDs, device names, live values, credentials, local keys, network addresses and sensitive data-point codes. The report is generated only when requested, downloaded locally and never uploaded automatically. Review the file before sharing it.
 
 ## Optional features
 
@@ -229,7 +229,7 @@ Matter can expose outlet power, voltage and current to compatible Matter control
 - The Tuya `add_ele` data point is an increment, not a lifetime total, so it is not exposed as total energy consumption.
 - With a local connection, Matter outlets can also be switched over the LAN.
 
-Matter support is optional and experimental. The plugin is not a certified Matter product.
+Matter support is optional. It has been tested on real outlets with Apple Home; other Matter controllers have not been tested. The plugin is not a certified Matter product.
 
 <a id="local-connection-optional"></a>
 
@@ -244,6 +244,10 @@ You can enable `localConnection` for all outlets and switches, or configure a de
 - Both values: use the supplied IP and key.
 - Neither value: the device follows the `localConnection` setting.
 
+With `localConnection` on, a pump or valve is searched for in the network too. Many of them do not announce themselves there. They then stay on the cloud, and the debug log says "not found in the network yet". That is normal.
+
+A device without `localIp` is found by itself and followed when its IP address changes. A device with `localIp` always uses exactly that address and does not follow a change. Leave `localIp` empty unless the device cannot be found otherwise.
+
 Reserve a fixed IP address for manually configured devices (DHCP reservation). Do not use the `ip` value returned by Tuya Cloud; it is not the device's LAN address.
 
 <details>
@@ -254,8 +258,10 @@ Reserve a fixed IP address for manually configured devices (DHCP reservation). D
 **Local command behaviour:**
 
 - Supported Boolean and numeric commands are tried locally first. Text values (for example operating modes and fan steps) use the cloud.
-- Local confirmation requires the active connection and a fresh report of that same data point with the requested value; reports for other data points do not count. The plugin checks for up to four seconds. If confirmation does not arrive, the command is sent through Tuya Cloud. Colour changes are always sent through the cloud. Local discovery uses UDP announcements; if no announcement arrives, a manually configured IP avoids depending on discovery.
-- After two consecutive unconfirmed local commands, switching for that device uses the cloud until Homebridge restarts.
+- Local confirmation requires the active connection and a fresh report of that same data point with the requested value; reports for other data points do not count. The plugin checks for up to four seconds. If confirmation does not arrive, the command is sent through Tuya Cloud. Colours are always read and changed through the cloud. Local discovery uses UDP announcements; if no announcement arrives, a manually configured IP avoids depending on discovery.
+- After two consecutive unconfirmed local commands, switching for that device uses the cloud for ten minutes. Then the local connection gets a new try.
+- A device that answers locally is shown as reachable, even if Tuya Cloud reports it as offline.
+- Garage doors (experimental) are always switched through the cloud.
 - If Tuya does not provide data-point IDs, the plugin falls back to the usual outlet IDs.
 - The local key is treated as a password and is never written to the log. It is stored in Homebridge configuration, so protect that file. For manual retrieval, use the Tuya IoT Platform's **Cloud → API Explorer → Device Management → Query Device Details** and copy the device's `local_key`. The key is device-specific and can change after removing and re-adding the device in the app. Never post it in an issue or screenshot.
 
@@ -324,8 +330,13 @@ Experimental mappings apply only where the device would otherwise be an ordinary
 
 | Log / symptom | What to check |
 | --- | --- |
-| Login fails | App account, country code, app type, data center and linked Tuya project. |
+| Login fails (code 1106) | App account, country code, app type and password. Is the app account linked to the project (**Devices → Link App Account**)? If it is, unlink it there and link it again. |
+| Login fails (code 1004 or 2406) | Data center, Access ID and Access Secret. With 2406 also: is the app account linked to the project? |
 | Live updates unavailable | Tuya project subscriptions; polling continues as fallback. |
+| Code 1013 | The clock of the computer that runs Homebridge is wrong. Check its date, time and time synchronization. The plugin tries again by itself. |
+| Code 28841002 | The IoT Core trial has expired. Extend it in the Tuya IoT Platform under **Cloud → Cloud Services → IoT Core**. |
+| Code 28841004 | The monthly number of requests of the Tuya project is used up. It starts again on the first day of the next month. Check whether other programs use the same project. |
+| Code 28841105 | The project misses a service. Subscribe to the three services of [step 1](#1-create-and-link-a-tuya-cloud-project). |
 | Tuya did not give the schema of this device | Usually a short error of the Tuya cloud. The device keeps its place in the Home app, and the plugin tries again by itself. |
 | Local device not found | Same LAN/VLAN, UDP discovery ports, fixed IP or Docker host networking. |
 | Local connection resets | Local key, IP address or another client already connected to the device. |
@@ -341,8 +352,9 @@ Before posting logs or configuration, remove local keys, Access Secret, password
 <summary><strong>Show all limitations</strong></summary>
 
 - The plugin needs the Tuya cloud when it starts, also with a local connection: it reads the device list, the schema and the local keys there.
+- A device that you add or remove in the Tuya app appears or disappears after up to ten minutes.
 - Devices in a Tuya home that was created while Homebridge is running appear after a restart of Homebridge.
-- Tuya cloud request quotas apply. Free cloud projects may have monthly limits.
+- Tuya limits the requests of a cloud project. In December 2026 its product page listed 26,000 API calls per month for IoT Core. By calculation, the plugin needs about 5,000 to 6,000 per month for one Tuya home while live updates arrive, and about 22,000 while they do not. Every further home adds about 4,300 or 21,600, and every device that Tuya lists without values adds up to 4,300. Other programs that use the same project count too.
 - Cloud measurements depend on when the device reports them. Some outlets report power, voltage and current only intermittently. Local connection can reduce this delay for supported devices.
 - Battery-powered sensors may report only when a value changes.
 - Very small electrical loads can be reported as zero or fluctuate; the Smart Life app may show the same readings.
@@ -359,13 +371,13 @@ Before posting logs or configuration, remove local keys, Access Secret, password
 
 The project has been exercised in CI on Node.js 22, 24 and 26, including install, lint, build and automated tests.
 
-Real-device checks have covered outlets (including a heated blanket) in HomeKit and through Matter, temperature/humidity sensors, and an irrigation pump with a Wi-Fi timer. Local connections were tested on real outlets using protocol 3.3. On **1.4.0-beta.4**, local Matter on/off commands for outlets succeeded, and the sensor readings were reported correctly. Protocols 3.4 and 3.5 have so far only been tested with simulated devices. Lights, curtains and the other device types have not been tested on real hardware. The pump was tested on **1.4.0-beta.2** and switched off after its configured five-minute run. On **1.4.0-beta.6**, the pump was unplugged during a five-minute run: the plugin kept retrying the off command at 30-second intervals and ended the order once the plugged-in pump reported off and the status confirmed it. These checks confirm only the tested setups; they are not compatibility guarantees for other models.
+Real-device checks have covered outlets (including a heated blanket) in HomeKit and through Matter, temperature/humidity sensors, and an irrigation pump with a Wi-Fi timer. Local connections were tested on real outlets using protocol 3.3. On **1.4.0-beta.4**, local Matter on/off commands for outlets succeeded, and the sensor readings were reported correctly. Protocols 3.4 and 3.5 have so far only been tested with simulated devices. Lights, curtains and the other device types have not been tested on real hardware. The pump was tested on **1.4.0-beta.2** and switched off after its configured five-minute run. On **1.4.0-beta.6**, the pump was unplugged during a five-minute run: the plugin kept retrying the off command at 30-second intervals and ended the order once the plugged-in pump reported off and the status confirmed it. On **1.5.0-beta.5**, switching the pump off in the Smart Life app during a run ended the timer in HomeKit, six outlets were found in the network without an IP address in the settings, and an outlet reconnected by itself after a power cut. On **1.5.0-beta.7**, an outlet got a new IP address while Homebridge was running: the plugin found it and connected again by itself within seconds. **1.5.0-beta.10** ran for hours on a real setup with 14 devices, across several renewals of the access to Tuya, without an error in the log. These checks confirm only the tested setups; they are not compatibility guarantees for other models.
 
 ## Disclaimer and license
 
 - This is an independent community project. It is not affiliated with, authorized, maintained, sponsored or endorsed by Tuya Inc. (Tuya Smart Inc.), Apple Inc., the Connectivity Standards Alliance or the Homebridge project.
 - Tuya and Smart Life are trademarks of their respective owners. Apple, HomeKit and Home are trademarks of Apple Inc. Matter is a trademark of the Connectivity Standards Alliance. Homebridge is a project of its respective community. All names are used only to describe compatibility. No logos or artwork of these companies are used.
-- The optional Matter support is experimental and is not certified by the Connectivity Standards Alliance. It relies on the Matter implementation of Homebridge.
+- The optional Matter support is not certified by the Connectivity Standards Alliance. It relies on the Matter implementation of Homebridge.
 - You need your own Tuya IoT Platform account. Its terms of use apply to your use of the Tuya cloud.
 - The software is provided “as is”, without warranty of any kind, and you use it at your own risk. See the LICENSE for details.
 

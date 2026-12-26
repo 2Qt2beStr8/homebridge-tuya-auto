@@ -70,9 +70,14 @@ export const LOGIN_HINTS: Record<number, string> = {
   2406: 'Wrong data center, or the app account is not linked to the cloud project.',
 };
 
-/** Errors that Tuya answers after the login, usually when the devices are read. */
+/** Tuya refuses a request whose time differs too much from its own. */
+export const CLOCK_ERROR_CODE = 1013;
+
+/** Errors that do not mean a wrong account. Most of them come after the login, when the devices are read. */
 const CLOUD_HINTS: Record<number, string> = {
+  [CLOCK_ERROR_CODE]: 'The clock of the computer that runs Homebridge is probably wrong. Check its date, time and time synchronization.',
   28841002: 'The subscription of the cloud project has expired. Extend the trial period in the Tuya IoT Platform under Cloud > Cloud Services > IoT Core.',
+  28841004: 'The monthly number of requests of the trial edition is used up. It starts again on the first day of the next month.',
   28841105: 'The cloud project is not allowed to use this API. In the Tuya IoT Platform, subscribe to and authorize IoT Core, Authorization Token Management and Device Status Notification.',
 };
 
@@ -221,12 +226,7 @@ export class TuyaApi {
       return;
     }
     this.log.warn('Token refresh failed (code %s). Logging in again.', res.success ? -1 : res.code);
-    if (this.credentials) {
-      const again = await this.login(this.credentials);
-      if (!again.success) {
-        this.log.error('Login failed (code %s): %s', again.code, again.msg);
-      }
-    }
+    await this.relogin();
   }
 
   private relogin(): Promise<boolean> {

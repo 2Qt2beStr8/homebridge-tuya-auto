@@ -1,3 +1,4 @@
+import { isFahrenheit, toCelsius } from '../temperature.js';
 import type { SchemaEntry, SchemaType, TuyaDevice } from '../tuya/types.js';
 
 export interface Range {
@@ -32,7 +33,8 @@ export type Capability =
       workMode: string | undefined;
     }
   | { kind: 'cover'; code: string; command: CoverCommand | undefined; target: Range | undefined; current: Range | undefined }
-  | { kind: 'temperature'; code: string; divisor: number; min: number; max: number }
+  /** min and max are in Celsius. With fahrenheit, the device reports Fahrenheit. */
+  | { kind: 'temperature'; code: string; divisor: number; min: number; max: number; fahrenheit?: true }
   | { kind: 'humidity'; code: string; divisor: number }
   | { kind: 'battery-state'; code: string; lowValues: string[] }
   | { kind: 'battery-level'; code: string; divisor: number }
@@ -212,13 +214,10 @@ export function classify(device: TuyaDevice): Classification {
   const temperature = find(schema, TEMPERATURE_CODES, ['Integer']);
   if (temperature) {
     const divisor = 10 ** scaleOf(temperature);
-    add({
-      kind: 'temperature',
-      code: temperature.code,
-      divisor,
-      min: num(temperature.property['min'], -200) / divisor,
-      max: num(temperature.property['max'], 600) / divisor,
-    });
+    const min = num(temperature.property['min'], -200) / divisor;
+    const max = num(temperature.property['max'], 600) / divisor;
+    const base = { kind: 'temperature' as const, code: temperature.code, divisor };
+    add(isFahrenheit(temperature.property['unit']) ? { ...base, min: toCelsius(min), max: toCelsius(max), fahrenheit: true } : { ...base, min, max });
   }
 
   const humidity = find(schema, HUMIDITY_CODES, ['Integer']);
