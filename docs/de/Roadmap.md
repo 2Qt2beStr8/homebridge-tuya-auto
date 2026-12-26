@@ -11,7 +11,7 @@ Hier steht, wohin sich Tuya Auto entwickeln soll. Die Reihenfolge kann sich änd
 | **Diagnosebericht** | Fertig | Bericht für ein einzelnes Gerät, direkt in den Einstellungen. Ohne Zugangsdaten, IDs, Messwerte, Schlüssel und Netzwerkdaten. |
 | **Zuverlässigkeit** | Läuft | Geräte ohne Verbindung sollen sich vorhersehbar verhalten, und das Log soll klar sagen, ob ein Wert aktuell, veraltet oder unbekannt ist. |
 | **Wartbarkeit** | Läuft | Große Programmteile in kleinen Schritten aufteilen, immer mit automatischen Tests. |
-| **Anmeldung per QR-Code** | Idee | Tuya bietet eine Anmeldung ohne eigenes Cloud-Projekt an. Das ist ein anderer Zugang mit eigenen Regeln und muss erst gebaut und getestet werden. |
+| **Anmeldung per QR-Code** | Idee | Tuya bietet eine Anmeldung ohne eigenes Cloud-Projekt an. Das ist ein anderer Zugang mit eigenen Regeln und muss erst gebaut und getestet werden. Er braucht außerdem eine eigene Kennung von Tuya. Wie man sie bekommt, ist [offen](https://github.com/tuya/tuya-device-sharing-sdk/issues/4). |
 | **Mehr getestete Geräte** | Läuft | Die Liste bestätigter Geräte soll durch Rückmeldungen wachsen. |
 
 ## So kannst du helfen
