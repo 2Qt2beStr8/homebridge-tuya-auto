@@ -31,8 +31,7 @@ Diese Ideen sind geplant. Einen Termin gibt es nicht, und Pläne können sich ä
 
 | Idee | Was du davon hast |
 | --- | --- |
-| **Steckdosen, die mitdenken** (schon in der aktuellen Beta) | Meldet, wenn die Waschmaschine fertig ist oder die Heizdecke vergessen wurde, und schaltet auf Wunsch den Standby ab. |
-| **Verbrauch pro Lauf** | Wie viel Strom ein Waschgang gebraucht und was er gekostet hat. |
+| **Steckdosen, die mitdenken** (schon in der aktuellen Beta) | Meldet, wenn die Waschmaschine fertig ist oder die Heizdecke vergessen wurde, sagt dir, was der Lauf gekostet hat, und schaltet auf Wunsch den Standby ab. |
 | **Start ohne Internet** | Geräte mit lokaler Verbindung funktionieren auch, wenn Homebridge startet, während die Tuya-Cloud nicht erreichbar ist. |
 
 **Was fehlt dir?** [Schreib uns deinen Wunsch](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new?template=feature-request.yml), gerne auf Deutsch. Das Formular dauert eine Minute. Gibt es deinen Wunsch [schon](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues?q=is%3Aissue+label%3Aenhancement)? Dann gib ihm einen 👍, damit wir sehen, was am wichtigsten ist.
