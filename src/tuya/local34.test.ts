@@ -81,7 +81,7 @@ function link34(deviceKey: Buffer): { link: LocalLink; socket: EventEmitter; val
   const remoteNonce = Buffer.from('fedcba9876543210', 'utf8');
   const values: unknown[] = [];
   const reasons: string[] = [];
-  let session = own;
+  let session: Buffer = own;
   const socket = Object.assign(new EventEmitter(), {
     destroyed: false,
     setNoDelay() {},
