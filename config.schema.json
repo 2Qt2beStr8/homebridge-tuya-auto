@@ -314,7 +314,7 @@
     {
       "type": "fieldset",
       "title": "Local connection (optional)",
-      "description": "Read and switch outlets and switches directly in your network. It is faster and keeps working when the Tuya Cloud is down. Only the start of the plugin needs the Tuya Cloud.",
+      "description": "Read and switch outlets and switches directly in your network. It is faster and keeps working when the Tuya Cloud is down, also when Homebridge starts without internet. Only the very first start needs the Tuya Cloud.",
       "expandable": true,
       "expanded": false,
       "items": [

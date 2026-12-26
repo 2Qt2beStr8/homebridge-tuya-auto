@@ -32,7 +32,7 @@ Das ist geplant. Einen Termin gibt es nicht, und Pläne können sich ändern.
 
 | Idee | Was du davon hast |
 | --- | --- |
-| **Start ohne Internet** | Geräte mit lokaler Verbindung funktionieren auch, wenn Homebridge startet, während die Tuya-Cloud nicht erreichbar ist. |
+| **Einfachere Anmeldung** | Per QR-Code mit der Smart-Life- oder Tuya-Smart-App anmelden, ohne eigenes Cloud-Projekt. Wir prüfen noch, wie gut das geht. |
 
 **Was fehlt dir?** [Schreib uns deinen Wunsch](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new?template=feature-request.yml), gerne auf Deutsch. Das Formular dauert eine Minute. Gibt es deinen Wunsch [schon](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues?q=is%3Aissue+label%3Aenhancement)? Dann gib ihm einen 👍, damit wir sehen, was am wichtigsten ist.
 
@@ -129,10 +129,11 @@ Ohne eigenes Cloud-Projekt funktioniert Tuya Auto nicht. Einige andere Plugins m
 
 ### Lokale Verbindung (Local connection)
 
-Schalte **Local connection for all outlets and switches** ein, dann spricht das Plugin direkt mit deinen Steckdosen und Schaltern. Das ist schneller und funktioniert weiter, wenn die Tuya-Cloud ausfällt. Nur beim Start braucht das Plugin immer die Cloud.
+Schalte **Local connection for all outlets and switches** ein, dann spricht das Plugin direkt mit deinen Steckdosen und Schaltern. Das ist schneller und funktioniert weiter, wenn die Tuya-Cloud ausfällt, sogar wenn Homebridge ohne Internet neu startet, zum Beispiel nach einem Stromausfall. Nur der allererste Start braucht die Cloud.
 
 - Du musst nichts weiter eintragen. Das Plugin holt den lokalen Schlüssel aus der Cloud und findet die Geräte selbst.
 - Beim ersten Mal kann die Verbindung ein bis zwei Minuten dauern, weil das Plugin das passende Protokoll sucht. Danach merkt es sich das Protokoll.
+- Für den Start ohne Internet merkt sich das Plugin die Geräteliste und die lokalen Schlüssel in der Datei `tuya-auto-start.json`. Sie ist mit deinem Access Secret und App-Kennwort verschlüsselt. Allein kann niemand etwas damit anfangen, zusammen mit deiner Homebridge-Konfiguration schon.
 - Antwortet ein Gerät nicht, läuft es einfach über die Cloud weiter. Bei Pumpen ist das normal, viele melden sich im Netzwerk nicht.
 - Homebridge und die Geräte müssen im selben Netzwerk sein. Läuft Homebridge in **Docker**, braucht der Container normalerweise den Netzwerkmodus `host`.
 - Trage eine IP-Adresse (**Local IP address**) nur ein, wenn ein Gerät nicht von selbst gefunden wird. Mit fester IP folgt das Plugin keinem Adresswechsel. Reserviere die Adresse dann im Router.

@@ -461,7 +461,11 @@ export class ValveController {
     }
     if (action === 'turn-off') {
       this.valveEnds.set(code, endsAt ?? Date.now());
-      this.finishValve(code, service, 1);
+      const run = this.valveRuns.current(code);
+      // Right after this accessory is complete: until then it does not know its local connection.
+      queueMicrotask(() => {
+        this.finishValve(code, service, 1, run);
+      });
       return;
     }
     if (endsAt === undefined) {

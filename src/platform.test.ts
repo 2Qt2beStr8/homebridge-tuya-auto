@@ -10,6 +10,8 @@ import { TuyaCloudError, fetchDevices } from './tuya/devices.js';
 import type { TuyaDevice } from './tuya/types.js';
 import { ReportLog } from './local-report.js';
 import { RUN_FILE, runOverview } from './run-store.js';
+import { START_FILE, StartStore } from './start-store.js';
+import type { StartData } from './start-store.js';
 
 /** The storage folder of Homebridge in these tests. */
 const storage = mkdtempSync(join(tmpdir(), 'tuya-auto-'));
@@ -47,6 +49,7 @@ test('does not apply an in-flight cloud refresh after shutdown', async () => {
     handlers: new Map([['device', { update: () => { updates += 1; } }]]),
     matter: { get: () => undefined },
     links: new Map(),
+    waiting: new Map(),
     localLatest: new Map(),
     states: new Map(),
   });
@@ -90,6 +93,7 @@ test('does not reconnect with a refreshed local key after shutdown', async () =>
     cloud,
     cloudKeys: new Map([['device', { device: { id: 'device', name: 'Device' }, ip: '127.0.0.1', key: 'old-key-12345678', checkedAt: 0 }]]),
     links: new Map([['device', link]]),
+    waiting: new Map(),
     localLatest: new Map(),
     localPending: new Set(),
     log,
@@ -210,6 +214,7 @@ test('after two unconfirmed local commands the cloud switches for ten minutes, a
     localSwitchFailures: new Map(),
     localSwitchOff: new Map(),
     localReports: new ReportLog(),
+    waiting: new Map(),
     localLatest: new Map(),
     dpIds: new Map([['device', new Map([['switch_1', 1]])]]),
     links: new Map([['device', { connected: true, setDps: () => { sent += 1; return true; } }]]),
@@ -240,6 +245,7 @@ test('a device that answers locally is shown as reachable although the cloud cal
   Object.assign(platform, {
     stopped: false,
     localReports: new ReportLog(),
+    waiting: new Map(),
     localLatest: new Map(),
     states: new Map([['device', { online: false, status: [] }]]),
     appliances: new Map(),
@@ -284,6 +290,7 @@ test('merges partial MQTT status reports without dropping other data points', as
     handlers: new Map([['device', { update: (state: typeof previous) => { updates.push(state); } }]]),
     matter: { get: () => ({ update: async (state: typeof previous) => { matterUpdates.push(state); } }) },
     links: new Map(),
+    waiting: new Map(),
     localLatest: new Map(),
   });
 
@@ -320,6 +327,7 @@ test('applies device online state from MQTT without discarding its last readings
     handlers: new Map([['sensor', { update: () => undefined }]]),
     matter: { get: () => undefined },
     links: new Map(),
+    waiting: new Map(),
     localLatest: new Map(),
   });
 
@@ -505,6 +513,7 @@ test('a regular status update closes a gap of the live updates and reads a local
     matter: { get: () => undefined },
     cloudKeys: new Map([['device', { device: { id: 'device', name: 'Device' }, ip: undefined, key: 'old-key-12345678', checkedAt: 0 }]]),
     links: new Map([['device', { failedAttempts: 3, connected: false, stop: () => { stopped.push('device'); } }]]),
+    waiting: new Map(),
     localLatest: new Map(),
     cloudOnline: new Map(),
     localPending: new Set(),
@@ -533,7 +542,8 @@ function statusSetup(link = { connected: false }): { target: StatusTarget; log: 
   const log = { info: (text: string) => { infos.push(text); }, warn: (text: string, ...args: unknown[]) => { warnings.push([text, ...args].join(' ')); }, error: () => undefined, debug: () => undefined } as unknown as Log;
   const platform = Object.create(TuyaAutoPlatform.prototype) as TuyaAutoPlatform;
   Object.assign(platform, {
-    stopped: false, log, known: new Set(['d']), cloudKeys: new Map(), links: new Map([['d', link]]), localLatest: new Map(), cloudOnline: new Map([['d', true]]),
+    stopped: false, log, known: new Set(['d']), cloudKeys: new Map(), links: new Map([['d', link]]), waiting: new Map(),
+    localLatest: new Map(), cloudOnline: new Map([['d', true]]),
     localReports: { record: () => undefined }, matter: { get: () => undefined },
     states: new Map([['d', { online: true, status: [{ code: 'switch_1', value: false }] }]]),
     appliances: new Map(),
@@ -960,4 +970,191 @@ test('after a run the log and the settings page tell its duration, energy and co
   assert.equal(second.lines.find(line => line.includes('has finished')), 'lamp: the appliance has finished (less than 10.0 W). It ran for 1 h and used 2.00 kWh (0.70 EUR).');
   assert.deepEqual(runOverview(join(storage, RUN_FILE), undefined).map(item => [item.name, item.runs.map(run => run.text)]), [['lamp', ['1 h, 2.00 kWh']]]);
   second.shutdown();
+});
+
+interface OfflineSetup {
+  target: {
+    cloud: object; cloudLog: Log; known: Set<string>; handlers: Map<string, object>; localPending: Set<string>; waiting: Map<string, object>;
+    links: Map<string, object>; states: Map<string, { online: boolean; status: { code: string; value: unknown }[] }>;
+    startOffline: () => void; saveStart: () => void; beginLink: (device: TuyaDevice, ip: string, key: string) => void;
+    applyLocal: (id: string, status: object[]) => void; localEnded: (id: string) => void;
+    sync: (cloud: object, log: Log, devices: TuyaDevice[]) => void; start: () => Promise<string | undefined>;
+    begin: () => void; readKeyFromCloud: (device: TuyaDevice) => void;
+  };
+  matter: { calls: string[]; state: unknown[] };
+  opened: string[];
+  lines: string[];
+  log: Log;
+  shutdown: () => void;
+}
+
+const secretSettings = { accessId: 'x', accessKey: 'x', username: 'x', password: 'x' };
+const startData = (devices: TuyaDevice[], keys: [string, string][] = [['lamp-id', 'k3y-of-the-lamp!']]): StartData => ({ devices, dpIds: new Map([['lamp-id', new Map([['switch_1', 1], ['cur_power', 19]])]]), keys: new Map(keys) });
+const openStarts = (): StartStore => new StartStore(join(storage, START_FILE), { ...secretSettings, bridge: '' }, () => undefined);
+
+/** A platform with Matter outlets that starts while the Tuya Cloud does not answer. The links are only noted. */
+function offlineSetup(config: object = { matter: true, localConnection: true }): OfflineSetup {
+  const lines: string[] = [];
+  const calls: string[] = [];
+  const state: unknown[] = [];
+  const opened: string[] = [];
+  const write = (text: string, ...args: unknown[]): void => { lines.push(args.reduce<string>((line, arg) => line.replace(/%[sd]/, String(arg)), text)); };
+  const log = { info: write, warn: write, error: write, debug: write } as unknown as Log;
+  const listeners = new Map<string, () => void>();
+  const matter = {
+    deviceTypes: {},
+    registerPlatformAccessories: (_a: string, _b: string, list: { displayName: string; clusters: { onOff: { onOff: boolean } } }[]) => { calls.push(...list.map(item => `add ${item.displayName} ${item.clusters.onOff.onOff ? 'on' : 'off'}`)); return Promise.resolve(); },
+    unregisterPlatformAccessories: (_a: string, _b: string, list: { UUID: string }[]) => { calls.push(...list.map(item => `remove ${item.UUID}`)); return Promise.resolve(); },
+    updateAccessoryState: (uuid: string, cluster: string, value: object) => { state.push([uuid, cluster, value]); return Promise.resolve(); },
+  };
+  const api = {
+    matter,
+    user: { storagePath: () => storage },
+    hap: { Service: {}, Characteristic: {}, uuid: { generate: (seed: string) => seed } },
+    on: (name: string, listener: () => void) => { listeners.set(name, listener); },
+    unregisterPlatformAccessories: (_a: string, _b: string, list: { UUID: string }[]) => { calls.push(...list.map(item => `remove ${item.UUID}`)); },
+  };
+  const platform = new TuyaAutoPlatform(log as never, { platform: 'TuyaAuto', ...secretSettings, ...config }, api as never);
+  platform.configureMatterAccessory({ UUID: 'matter:lamp-id:switch_1', context: { deviceId: 'lamp-id' } });
+  platform.configureMatterAccessory({ UUID: 'matter:far-id:switch_1', context: { deviceId: 'far-id' } });
+  platform.configureAccessory({ UUID: 'sensor-id', displayName: 'Sensor', context: { deviceId: 'sensor-id' }, services: [] } as never);
+  const target = platform as unknown as OfflineSetup['target'];
+  target.cloud = { get: () => Promise.resolve({ success: false, code: -1, msg: 'no network' }) };
+  target.cloudLog = log;
+  target.beginLink = (device, ip, key) => {
+    opened.push(`${device.id} ${ip} ${key}`);
+    target.localPending.delete(device.id);
+    target.links.set(device.id, { connected: true, stop: () => undefined, moveTo: () => true });
+  };
+  return { target, matter: { calls, state }, opened, lines, log, shutdown: () => { listeners.get('shutdown')?.(); } };
+}
+
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 50; i += 1) await Promise.resolve();
+};
+const far = (): TuyaDevice => ({ ...lamp('far'), id: 'far-id' });
+const withIp = { matter: true, devices: [{ id: 'lamp-id', localIp: '192.0.2.7' }] };
+
+test('without the Tuya Cloud an outlet starts with its real state as soon as it answers itself, and nothing is removed', async () => {
+  openStarts().write(startData([lamp(), far()]));
+  const { target, matter, opened, lines, log, shutdown } = offlineSetup(withIp);
+  target.startOffline();
+  assert.deepEqual(opened, ['lamp-id 192.0.2.7 k3y-of-the-lamp!'], 'the key of the last start');
+  assert.equal(lines.some(line => line.includes('k3y-of-the-lamp!')), false);
+  assert.equal(lines.filter(line => line.startsWith('Starting without the Tuya Cloud: ')).length, 1);
+  target.startOffline();
+  assert.equal(opened.length, 1, 'only once');
+
+  target.applyLocal('lamp-id', [{ code: 'cur_power', value: 50 }]);
+  await settle();
+  assert.equal(matter.calls.length, 0, 'the answer does not tell yet whether the outlet is on');
+  target.applyLocal('lamp-id', [{ code: 'switch_1', value: true }]);
+  target.applyLocal('lamp-id', [{ code: 'cur_power', value: 60 }]);
+  await settle();
+  assert.deepEqual(matter.calls, ['add lamp on'], 'never shown as off, and the outlet that does not answer is not touched');
+  assert.deepEqual(matter.state.at(-1), ['matter:lamp-id:switch_1', 'electricalPowerMeasurement', { activePower: 6000 }], 'also what came while Matter registered it');
+
+  target.links.set('lamp-id', { connected: false, stop: () => undefined });
+  target.localEnded('lamp-id');
+  assert.equal(target.states.get('lamp-id')?.online, false, 'without the Tuya Cloud nobody else can reach it');
+  target.links.set('lamp-id', { connected: true, stop: () => undefined });
+  target.applyLocal('lamp-id', [{ code: 'switch_1', value: true }, { code: 'cur_power', value: 60 }]);
+
+  target.sync(target.cloud, log, [lamp(), far()]);
+  await settle();
+  assert.deepEqual([...matter.calls].sort(), ['add far off', 'add lamp on', 'remove sensor-id'], 'the rest follows when the Tuya Cloud answers');
+  assert.equal(target.waiting.size, 0);
+  shutdown();
+});
+
+test('fresh local values win when the Tuya Cloud answers later, and its other values are taken over', async () => {
+  openStarts().write(startData([lamp()]));
+  const { target, matter, log, shutdown } = offlineSetup(withIp);
+  target.startOffline();
+  target.applyLocal('lamp-id', [{ code: 'switch_1', value: true }, { code: 'cur_power', value: 60 }]);
+  await settle();
+  const homes = { '/v1.0/users//homes': [{ home_id: 1 }], '/v1.0/homes/1/devices': [{ id: 'lamp-id', name: 'New name', category: 'cz', online: false, status: [{ code: 'switch_1', value: false }, { code: 'cur_voltage', value: 2300 }] }] } as Record<string, unknown>;
+  let logins = 0;
+  const cloud = {
+    uid: '',
+    login: () => { logins += 1; return Promise.resolve({ success: true, result: {} }); },
+    get: (path: string) => Promise.resolve(path.endsWith('/specifications') ? { success: true, result: { functions: [{ code: 'switch_1', type: 'Boolean', values: '{}' }], status: [{ code: 'switch_1', type: 'Boolean', values: '{}' }, { code: 'cur_power', type: 'Integer', values: '{"scale":1,"unit":"W"}' }, { code: 'cur_voltage', type: 'Integer', values: '{"scale":1,"unit":"V"}' }] } } : path in homes ? { success: true, result: homes[path] } : { success: false, code: 1, msg: 'no' }),
+    post: () => Promise.resolve({ success: false, code: 1, msg: 'no' }),
+  };
+  target.cloud = cloud;
+  target.cloudLog = log;
+  assert.equal(await target.start(), undefined);
+  await settle();
+  assert.equal(logins, 1, 'the same access to the Tuya Cloud as before');
+  const state = target.states.get('lamp-id');
+  assert.equal(state?.online, true);
+  assert.deepEqual(Object.fromEntries((state?.status ?? []).map(item => [item.code, item.value])), { switch_1: true, cur_power: 60, cur_voltage: 2300 });
+  assert.equal(matter.calls.filter(call => call.startsWith('add')).length, 1, 'registered once');
+  shutdown();
+});
+
+test('nothing is kept without a local connection, and a start without the Tuya Cloud needs data of an earlier one', () => {
+  rmSync(join(storage, START_FILE), { force: true });
+  const first = offlineSetup(withIp);
+  first.target.startOffline();
+  assert.deepEqual([first.opened.length, first.target.waiting.size], [0, 0]);
+  first.shutdown();
+
+  openStarts().write(startData([lamp()]));
+  const cloudOnly = offlineSetup({ matter: true });
+  cloudOnly.target.startOffline();
+  assert.equal(cloudOnly.target.waiting.size, 0);
+  cloudOnly.target.saveStart();
+  assert.equal(openStarts().read(), undefined, 'what was kept before is removed');
+  cloudOnly.shutdown();
+});
+
+test('what the next start needs is kept: a missing schema does not replace a known one, and removed devices disappear', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  openStarts().write(startData([lamp(), far()], [['lamp-id', 'k3y-of-the-lamp!'], ['far-id', 'k3y-of-far-away!']]));
+  const { target, log, shutdown } = offlineSetup(withIp);
+  target.readKeyFromCloud = () => undefined;
+  target.sync(target.cloud, log, [lamp('lamp', 'code 1: later'), { ...lamp('third'), id: 'third-id' }]);
+  t.mock.timers.tick(10_000);
+  const kept = openStarts().read();
+  assert.deepEqual(kept?.devices.map(device => [device.id, device.schema.length]), [['lamp-id', 4], ['third-id', 4]]);
+  assert.deepEqual([...(kept?.keys.keys() ?? [])], ['lamp-id']);
+  shutdown();
+});
+
+test('a Tuya Cloud that is slow to answer does not hold up the local connection', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  openStarts().write(startData([lamp()]));
+  const { target, opened, log, shutdown } = offlineSetup(withIp);
+  target.cloud = { login: () => new Promise(() => undefined) };
+  target.cloudLog = log;
+  target.begin();
+  await pass(t, 9);
+  assert.equal(opened.length, 0);
+  await pass(t, 1);
+  assert.equal(opened.length, 1);
+  shutdown();
+});
+
+test('without an IP address in the settings the device is looked for with the key of the last start, and one without a key waits', () => {
+  openStarts().write(startData([lamp(), far()]));
+  const { target, shutdown } = offlineSetup();
+  const searched: string[] = [];
+  Object.assign(target, { findAndLink: (device: TuyaDevice, key: string) => { searched.push(`${device.id} ${key}`); } });
+  target.startOffline();
+  assert.deepEqual(searched, ['lamp-id k3y-of-the-lamp!']);
+  assert.deepEqual([...target.localPending], ['lamp-id']);
+  shutdown();
+});
+
+test('a device that got a new key meanwhile is connected with it as soon as the Tuya Cloud answers', async () => {
+  openStarts().write(startData([lamp()]));
+  const { target, opened, log, shutdown } = offlineSetup(withIp);
+  target.startOffline();
+  target.links.set('lamp-id', { connected: false, failedAttempts: 3, stop: () => undefined });
+  target.cloud = { get: () => Promise.resolve({ success: true, result: { local_key: 'the-new-lamp-key' } }) };
+  (target as unknown as { recheckKey: (id: string, log: Log) => void }).recheckKey('lamp-id', log);
+  await settle();
+  assert.deepEqual(opened, ['lamp-id 192.0.2.7 k3y-of-the-lamp!', 'lamp-id 192.0.2.7 the-new-lamp-key']);
+  shutdown();
 });

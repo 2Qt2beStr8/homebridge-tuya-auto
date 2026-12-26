@@ -46,7 +46,7 @@ This is planned. There is no date, and plans can change. More is in the [project
 
 | Idea | What you get |
 | --- | --- |
-| **Start without internet** | Devices with a local connection also work if Homebridge starts while the Tuya cloud cannot be reached. |
+| **Simpler sign-in** | Sign in with a QR code in the Smart Life or Tuya Smart app, without a Tuya cloud project of your own. We are still checking how well this works. |
 
 **What do you miss?** [Tell us your wish](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new?template=feature-request.yml). The form takes a minute, and you are welcome to write in English or German. If your wish is [already there](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues?q=is%3Aissue+label%3Aenhancement), give it a 👍 so we can see what matters most.
 
@@ -275,6 +275,13 @@ Reserve a fixed IP address for manually configured devices (DHCP reservation). D
 
 **Network discovery** listens for Tuya announcements on UDP ports 6666 and 6667. Homebridge and the device must be on the same local network; discovery does not cross VLANs. Docker deployments generally need host networking for this discovery method.
 
+**Start without the Tuya cloud:** if Tuya does not answer when Homebridge starts, for example after a power cut, devices with a local connection start anyway. The same is true when the monthly quota is used up.
+
+- It needs one successful start before, with a working local connection. The plugin then keeps the device list, the data-point numbers and the local keys that it read from Tuya.
+- A device becomes active when it has answered itself, so the Home app never gets an old state. Until then, and for all devices without a local connection, everything stays as it was. Nothing is removed.
+- If the login takes longer than ten seconds, the local devices do not wait for it. When Tuya answers later, the plugin takes over what is new, without a restart.
+- The data is in the file `tuya-auto-start.json` in the Homebridge storage folder. It is encrypted with your Access Secret and app password, so the file alone is of no use to others. Whoever can also read your Homebridge configuration can decrypt it. You can delete the file at any time, and it is removed when no local connection is set up any more.
+
 **Local command behaviour:**
 
 - Supported Boolean and numeric commands are tried locally first. Text values (for example operating modes and fan steps) use the cloud.
@@ -284,7 +291,7 @@ Reserve a fixed IP address for manually configured devices (DHCP reservation). D
 - Garage doors (experimental) are always switched through the cloud.
 - If Tuya does not provide data-point IDs, the plugin falls back to the usual outlet IDs.
 - The first connection to a device with protocol 3.4 or 3.5 can take a minute or two, because the plugin searches for the protocol. It then remembers it in the file `tuya-auto-protocols.json` in the Homebridge storage folder, so the search is not needed after a restart. The file holds device IDs and protocols, no keys. You can delete it at any time; the plugin then searches again.
-- The local key is treated as a password and is never written to the log. It is stored in Homebridge configuration, so protect that file. For manual retrieval, use the Tuya IoT Platform's **Cloud → API Explorer → Device Management → Query Device Details** and copy the device's `local_key`. The key is device-specific and can change after removing and re-adding the device in the app. Never post it in an issue or screenshot.
+- The local key is treated as a password and is never written to the log. A key that you enter is stored in Homebridge configuration, so protect that file. For manual retrieval, use the Tuya IoT Platform's **Cloud → API Explorer → Device Management → Query Device Details** and copy the device's `local_key`. The key is device-specific and can change after removing and re-adding the device in the app. Never post it in an issue or screenshot.
 
 </details>
 
@@ -411,7 +418,7 @@ Before posting logs or configuration, remove local keys, Access Secret, password
 <details>
 <summary><strong>Show all limitations</strong></summary>
 
-- The plugin needs the Tuya cloud when it starts, also with a local connection: it reads the device list, the schema and the local keys there.
+- The very first start needs the Tuya cloud, also with a local connection: the plugin reads the device list, the schema and the local keys there. Later starts also work without it, but only for devices with a local connection.
 - A device that you add or remove in the Tuya app appears or disappears after up to ten minutes.
 - Devices in a Tuya home that was created while Homebridge is running appear after a restart of Homebridge.
 - Tuya limits the requests of a cloud project. In December 2026 its product page listed 26,000 API calls per month for IoT Core. By calculation, the plugin needs about 5,000 to 6,000 per month for one Tuya home while live updates arrive, and about 22,000 while they do not. Every further home adds about 4,300 or 21,600, and every device that Tuya lists without values adds up to 4,300. Other programs that use the same project count too.

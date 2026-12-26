@@ -37,6 +37,8 @@ import type { MqttUpdate } from './tuya/mqtt.js';
 import { ProtocolStore } from './tuya/protocol-store.js';
 import { RUN_FILE, RunStore } from './run-store.js';
 import { readPrice } from './run-text.js';
+import { START_FILE, StartStore } from './start-store.js';
+import type { StartData } from './start-store.js';
 import type { DeviceStatus, TuyaDevice } from './tuya/types.js';
 import { connectedMessage } from './ui-message.js';
 import { VALVE_DEFAULT_SECONDS, VALVE_MAX_SECONDS, VALVE_MIN_SECONDS, clampDuration, countdownFor, countdownValue, limitStoredDuration, wantsValve, withoutPresetRunTime } from './valve.js';
@@ -67,6 +69,10 @@ const LOCAL_SWITCH_PAUSE_MS = 600_000;
 const DISCOVERY_WARNING_MS = 60_000;
 /** Retry temporary failures while reading a local key from Tuya Cloud. */
 const LOCAL_KEY_RETRY_MS = 60_000;
+/** If the login takes longer than this, the devices with a local connection start without waiting for the Tuya Cloud. */
+const OFFLINE_START_MS = 10_000;
+/** What is needed for a start without the Tuya Cloud is saved this long after a change, because several changes come together. */
+const START_SAVE_MS = 10_000;
 
 export interface TuyaAutoConfig extends PlatformConfig {
   accessId?: string;
@@ -109,6 +115,18 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private readonly localLatest = new Map<string, Map<string, DeviceStatus>>();
   private readonly localReports = new ReportLog();
   private protocolStore: ProtocolStore | undefined;
+  private startStore: StartStore | undefined;
+  private startSaveTimer: NodeJS.Timeout | undefined;
+  /** The device list of the Tuya Cloud was read in this run. Until then the data of the last start helps out. */
+  private cloudReady = false;
+  /** What was kept from the last start. Undefined until it is needed, or if there is nothing. */
+  private kept: StartData | undefined;
+  private offlineTimer: NodeJS.Timeout | undefined;
+  /** Devices that wait for their first local answer after a start without the Tuya Cloud. */
+  private readonly waiting = new Map<string, TuyaDevice>();
+  /** The last device list of the Tuya Cloud, and the data point numbers that Tuya told. */
+  private listed: TuyaDevice[] = [];
+  private readonly tuyaDpIds = new Map<string, Map<string, number>>();
   private readonly appliances = new Map<string, ApplianceAccessory>();
   /** What the Tuya Cloud last said about the reachability of a device. A device with a local connection counts as reachable anyway. */
   private readonly cloudOnline = new Map<string, boolean>();
@@ -183,6 +201,10 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         clearTimeout(timer);
       }
       this.keyRetryTimers.clear();
+      this.stopOfflineTimer();
+      if (this.startSaveTimer) {
+        this.saveStart();
+      }
       this.mqtt?.stop();
       this.matter.stop();
       for (const timer of this.discoveryHints.values()) {
@@ -380,6 +402,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         if (failure === undefined) {
           this.startPlan.succeeded();
         } else {
+          this.startOffline();
           this.scheduleStart(failure);
         }
       })
@@ -388,6 +411,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
           return;
         }
         this.log.error('Startup failed: %s', describeWithHint(error));
+        this.startOffline();
         this.scheduleStart(errorKind(error));
       });
   }
@@ -426,13 +450,19 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     }
     let cloud: TuyaApi;
     try {
-      cloud = new TuyaApi({ endpoint: this.config.endpoint ?? DEFAULT_ENDPOINT, accessId, accessKey }, log);
+      // The same one in every attempt: devices that started without the Tuya Cloud already use it.
+      cloud = this.cloud ?? new TuyaApi({ endpoint: this.config.endpoint ?? DEFAULT_ENDPOINT, accessId, accessKey }, log);
     } catch (error) {
       this.log.error('The Tuya Cloud settings cannot be used: %s', describe(error));
       return 'credentials';
     }
     this.cloud = cloud;
     this.cloudLog = log;
+    this.stopOfflineTimer();
+    this.offlineTimer = setTimeout(() => {
+      this.startOffline();
+    }, OFFLINE_START_MS);
+    this.offlineTimer.unref();
 
     const login = await cloud.login({
       countryCode: this.config.countryCode ?? 49,
@@ -440,6 +470,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       password,
       appSchema: this.config.appSchema ?? 'smartlife',
     });
+    this.stopOfflineTimer();
     if (this.stopped) {
       return undefined;
     }
@@ -458,7 +489,12 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       this.log.warn(connectedMessage(0));
     }
     this.checkDeviceSettings(devices);
+    const early = devices.filter(device => this.handlers.has(device.id) || this.matter.has(device.id));
     this.sync(cloud, log, devices);
+    // Devices that started without the Tuya Cloud do not know yet what it says about them.
+    for (const device of early) {
+      this.applyCloudState(device.id, { online: device.online, status: device.status, name: device.name });
+    }
 
     if (this.timer === undefined && !this.stopped) {
       this.timer = setInterval(() => {
@@ -478,6 +514,105 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       });
     }
     return undefined;
+  }
+
+  private stopOfflineTimer(): void {
+    if (this.offlineTimer) {
+      clearTimeout(this.offlineTimer);
+      this.offlineTimer = undefined;
+    }
+  }
+
+  /** True if a device can have a local connection. Only then a start without the Tuya Cloud makes sense, and only then something is kept for it. */
+  private get usesLocal(): boolean {
+    return this.config.localConnection === true || (this.config.devices ?? []).some(item => Boolean(item.localIp?.trim() || item.localKey?.trim()));
+  }
+
+  private get starts(): StartStore {
+    const { accessId, accessKey, username, password } = this.config;
+    const bridge = (this.config['_bridge'] as { username?: unknown } | undefined)?.username;
+    this.startStore ??= new StartStore(
+      join(this.api.user.storagePath(), START_FILE),
+      { accessId: accessId ?? '', accessKey: accessKey ?? '', username: username ?? '', password: password ?? '', bridge: typeof bridge === 'string' ? bridge : '' },
+      message => {
+        this.log.debug('The data for a start without the Tuya Cloud could not be saved: %s', message);
+      },
+    );
+    return this.startStore;
+  }
+
+  /**
+   * The Tuya Cloud does not answer at the start. Devices with a local connection are opened with what was kept from the last start.
+   * Each one becomes active when it has answered itself, so the Home app never sees an old state. Nothing is removed in this phase.
+   */
+  private startOffline(): void {
+    const cloud = this.cloud;
+    const log = this.cloudLog;
+    if (this.stopped || this.cloudReady || this.kept || !this.usesLocal || !cloud || !log) {
+      return;
+    }
+    const kept = this.starts.read();
+    if (!kept) {
+      log.debug('Nothing was kept for a start without the Tuya Cloud.');
+      return;
+    }
+    this.kept = kept;
+    this.known = new Set(kept.devices.map(device => device.id));
+    for (const device of kept.devices) {
+      this.waiting.set(device.id, device);
+    }
+    this.startLocal(kept.devices, log);
+    this.log.warn('Starting without the Tuya Cloud: %d device(s) with a local connection use the device data of the last start. The others follow when the Tuya Cloud answers.', this.localPending.size);
+  }
+
+  /** The first local answer of a device after a start without the Tuya Cloud. It has to tell whether the device is on. */
+  private activate(deviceId: string): void {
+    const device = this.waiting.get(deviceId);
+    const latest = this.localLatest.get(deviceId);
+    const cloud = this.cloud;
+    const log = this.cloudLog;
+    if (!device || !latest || !cloud || !log) {
+      return;
+    }
+    const states = classify(device).capabilities.filter(item => item.kind === 'switch' || item.kind === 'light').map(item => item.code);
+    if (!states.every(code => latest.has(code))) {
+      return;
+    }
+    this.waiting.delete(deviceId);
+    this.sync(cloud, log, [{ ...device, online: true, status: [...latest.values()] }], this.kept?.devices);
+  }
+
+  /** Several changes come together after a start, so they are saved once. */
+  private planSave(): void {
+    if (this.stopped || this.startSaveTimer || !this.cloudReady) {
+      return;
+    }
+    this.startSaveTimer = setTimeout(() => {
+      this.saveStart();
+    }, START_SAVE_MS);
+    this.startSaveTimer.unref();
+  }
+
+  /** Keeps what the next start needs if the Tuya Cloud does not answer then. */
+  private saveStart(): void {
+    if (this.startSaveTimer) {
+      clearTimeout(this.startSaveTimer);
+      this.startSaveTimer = undefined;
+    }
+    if (!this.usesLocal) {
+      this.starts.clear();
+      return;
+    }
+    const before = this.kept ?? this.starts.read();
+    const ids = new Set(this.listed.map(device => device.id));
+    const newer = <T>(old: Map<string, T> | undefined, now: Iterable<[string, T]>): Map<string, T> => new Map([...(old ?? []), ...now].filter(([id]) => ids.has(id)));
+    this.kept = {
+      // Tuya sometimes does not give the schema of a device. The one from before is better than none.
+      devices: this.listed.flatMap(device => (device.schemaMissing ? (before?.devices.filter(item => item.id === device.id) ?? []) : [device])),
+      dpIds: newer(before?.dpIds, this.tuyaDpIds),
+      keys: newer(before?.keys, [...this.cloudKeys].map(([id, item]) => [id, item.key])),
+    };
+    this.starts.write(this.kept);
   }
 
   private applyLiveUpdate(update: MqttUpdate): void {
@@ -533,6 +668,10 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       latest.set(item.code, item);
     }
     this.localLatest.set(deviceId, latest);
+    if (this.waiting.has(deviceId)) {
+      this.activate(deviceId);
+      return;
+    }
     this.applyStatus(deviceId, changed, undefined);
   }
 
@@ -567,8 +706,12 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         case 'none':
           break;
         case 'cloud-key':
-          this.localPending.add(device.id);
-          this.readKeyFromCloud(device, plan.ip, log);
+          if (this.cloudReady) {
+            this.localPending.add(device.id);
+            this.readKeyFromCloud(device, plan.ip, log);
+          } else {
+            this.useKeptKey(device, plan.ip, log);
+          }
           break;
         case 'invalid-key':
           this.localSkipped.add(device.id);
@@ -580,6 +723,17 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
           break;
       }
     }
+  }
+
+  /** Without the Tuya Cloud: the key from the last start. If the device has a new one, it is read as soon as the Tuya Cloud answers. */
+  private useKeptKey(device: TuyaDevice, ip: string | undefined, log: Log): void {
+    const key = this.kept?.keys.get(device.id);
+    if (key === undefined || !localKeyValid(key)) {
+      return;
+    }
+    this.localPending.add(device.id);
+    this.cloudKeys.set(device.id, { device, ip, key, checkedAt: 0 });
+    this.connectLocal(device, ip, key, log);
   }
 
   /** With an IP address the connection starts at once, without one the plugin first looks for the device in the network. */
@@ -620,6 +774,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         this.log.info('%s: local key read from the Tuya Cloud.', device.name);
         this.keyWarned.delete(device.id);
         this.cloudKeys.set(device.id, { device, ip, key, checkedAt: Date.now() });
+        this.planSave();
         this.connectLocal(device, ip, key, log);
       })
       .catch((error: unknown) => {
@@ -683,6 +838,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         this.localLatest.delete(device.id);
         this.localPending.add(device.id);
         this.cloudKeys.set(device.id, { device, ip: known.ip, key, checkedAt: Date.now() });
+        this.planSave();
         this.connectLocal(device, known.ip, key, log);
       })
       .catch((error: unknown) => {
@@ -750,12 +906,20 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private beginLink(device: TuyaDevice, ip: string, key: string, log: Log): void {
     if (this.stopped || !this.known.has(device.id)) return;
     const cloud = this.cloud;
-    const none = new Map<string, number>();
-    const lookup = cloud
-      ? fetchDpIds(cloud, device.id).catch((error: unknown) => {
-          log.debug('%s: the data point numbers could not be read: %s', device.name, describe(error));
-          return none;
-        })
+    const none = this.kept?.dpIds.get(device.id) ?? new Map<string, number>();
+    const lookup = cloud && this.cloudReady
+      ? fetchDpIds(cloud, device.id)
+          .then(ids => {
+            if (ids.size > 0) {
+              this.tuyaDpIds.set(device.id, ids);
+              this.planSave();
+            }
+            return ids;
+          })
+          .catch((error: unknown) => {
+            log.debug('%s: the data point numbers could not be read: %s', device.name, describe(error));
+            return none;
+          })
       : Promise.resolve(none);
     lookup
       .then(fromTuya => {
@@ -857,6 +1021,10 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     const cloud = this.cloud;
     const countdown = countdownFor(device.schema, code);
     if (!cloud || !countdown || countdown.code.startsWith('countdown')) {
+      return;
+    }
+    if (!this.cloudReady) {
+      this.log.warn('%s: the run time of the device cannot be set without the Tuya Cloud. The device keeps the one it has. The plugin turns it off when the timer in the Home app ends.', device.name);
       return;
     }
     const stored: unknown = this.cached.get(this.api.hap.uuid.generate(device.id))?.context[`valveDuration:${code}`];
@@ -1023,22 +1191,31 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     });
   }
 
-  private sync(cloud: TuyaApi, log: Log, devices: TuyaDevice[]): void {
+  /**
+   * Creates and removes accessories so that they match the device list.
+   * With `all`, `devices` is only a part of this list, after a start without the Tuya Cloud. Then nothing is removed.
+   */
+  private sync(cloud: TuyaApi, log: Log, devices: TuyaDevice[], all?: TuyaDevice[]): void {
     if (this.stopped) return;
     const seen = new Set<string>();
     const added: PlatformAccessory[] = [];
     const matterBatch: MatterOutlet[] = [];
-    const first = !this.synced;
-    this.synced = true;
-    const placement = this.placeOutlets(devices);
+    const partial = all !== undefined;
+    const first = !this.synced && !partial;
+    this.synced ||= !partial;
+    const placement = this.placeOutlets(all ?? devices);
     const unknownTypes = new Set<string>();
 
-    if (devices.length > 0) {
+    if (devices.length > 0 && !partial) {
       this.known = new Set(devices.map(device => device.id));
+      this.cloudReady = true;
+      this.waiting.clear();
+      this.listed = devices;
+      this.planSave();
     }
 
     for (const device of devices) {
-      this.cloudOnline.set(device.id, device.online);
+      this.cloudOnline.set(device.id, device.online && !partial);
       const uuid = this.api.hap.uuid.generate(device.id);
       this.keepAppliance(device, seen);
       const existing = this.handlers.get(device.id);
@@ -1094,7 +1271,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
           outlet.localActive = (): boolean => this.links.get(device.id)?.connected === true;
           outlet.localCommand = (code, value) => this.switchLocally(device, code, value);
           if (place.carriedOver) {
-            this.warnCarriedOver(device, devices);
+            this.warnCarriedOver(device, all ?? devices);
           }
           this.states.set(device.id, { online: device.online, status: device.status });
           matterBatch.push(outlet);
@@ -1132,8 +1309,10 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       this.handlers.set(device.id, handler);
     }
 
-    this.startLocal(devices.filter(device => !device.schemaMissing), log);
-    if (devices.length > 0) {
+    if (!partial) {
+      this.startLocal(devices.filter(device => !device.schemaMissing), log);
+    }
+    if (devices.length > 0 && !partial) {
       this.planSchemaRetry(unknownTypes.size > 0);
       this.stopRemovedLinks(devices);
     }
@@ -1149,6 +1328,11 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       if (this.cached.size > 0) {
         this.log.warn('Tuya returned no devices. Keeping %d cached accessory(ies) unchanged.', this.cached.size);
       }
+      return;
+    }
+
+    if (partial) {
+      this.addToMatter(matterBatch, log);
       return;
     }
 
@@ -1184,6 +1368,20 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     }
   }
 
+  /** Outlets that became active without the Tuya Cloud. What they report while Matter registers them is applied afterwards. */
+  private addToMatter(batch: MatterOutlet[], log: Log): void {
+    this.matter
+      .add(batch, log)
+      .then(() => {
+        for (const outlet of batch) {
+          this.applyStatus(outlet.id, [...(this.localLatest.get(outlet.id)?.values() ?? [])], this.cloudOnline.get(outlet.id));
+        }
+      })
+      .catch((error: unknown) => {
+        this.log.warn('Matter setup failed: %s', describe(error));
+      });
+  }
+
   /** A missing schema is read again after 2 minutes, then after 4, 8 and so on, at most every 6 hours, so a device that never has one costs few requests. */
   private planSchemaRetry(missing: boolean): void {
     if (!missing) {
@@ -1204,6 +1402,29 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     }
     this.skippedRefreshes += 1;
     return true;
+  }
+
+  /** What the Tuya Cloud says about a device. Fresh local values win. */
+  private applyCloudState(id: string, answer: DeviceState): void {
+    const cloudState = this.withNewer(id, answer);
+    this.cloudOnline.set(id, cloudState.online);
+    const handler = this.handlers.get(id);
+    const outlet = this.matter.get(id);
+    const appliance = this.appliances.get(id);
+    if (!handler && !outlet && !appliance) {
+      return;
+    }
+    const state = this.withLocal(id, cloudState);
+    this.states.set(id, state);
+    if (state.name !== undefined) {
+      handler?.rename(state.name);
+      if (outlet) {
+        this.renameOutlet(outlet, state.name);
+      }
+    }
+    appliance?.update(state);
+    handler?.update(state);
+    this.pushMatter(outlet, state);
   }
 
   /** Without a pause, an outage or a used-up quota would fill the log with the same line every two minutes. */
@@ -1262,24 +1483,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         this.sync(cloud, log, devices);
       }
       for (const [id, answer] of states) {
-        const cloudState = this.withNewer(id, answer);
-        this.cloudOnline.set(id, cloudState.online);
-        const handler = this.handlers.get(id);
-        const outlet = this.matter.get(id);
-        const appliance = this.appliances.get(id);
-        if (handler || outlet || appliance) {
-          const state = this.withLocal(id, cloudState);
-          this.states.set(id, state);
-          if (state.name !== undefined) {
-            handler?.rename(state.name);
-            if (outlet) {
-              this.renameOutlet(outlet, state.name);
-            }
-          }
-          appliance?.update(state);
-          handler?.update(state);
-          this.pushMatter(outlet, state);
-        }
+        this.applyCloudState(id, answer);
       }
     } finally {
       this.newer = undefined;
