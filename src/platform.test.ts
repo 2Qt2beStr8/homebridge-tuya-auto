@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
 import type { Log, TuyaApi } from './tuya/api.js';
 import { TuyaAutoPlatform, describeWithHint } from './platform.js';
 import { TuyaCloudError, fetchDevices } from './tuya/devices.js';
@@ -636,7 +637,8 @@ test('an app account without devices is explained at the start', async () => {
 interface FakeSensorAccessory { UUID: string; displayName: string; context: Record<string, unknown>; services: Map<string, Map<string, unknown>> }
 
 /** A platform with an outlet in Matter whose appliance is watched. Homebridge starts with `cached`. */
-function applianceSetup(appliance: boolean, cached: FakeSensorAccessory[] = []): {
+function applianceSetup(setting: boolean | object, cached: FakeSensorAccessory[] = []): {
+  target: { links: Map<string, object>; cloud: TuyaApi };
   sync: (cloud: TuyaApi, log: Log, devices: TuyaDevice[]) => void;
   live: (update: object) => void;
   registered: FakeSensorAccessory[];
@@ -651,6 +653,7 @@ function applianceSetup(appliance: boolean, cached: FakeSensorAccessory[] = []):
     services = new Map<string, Map<string, unknown>>();
     constructor(public displayName: string, public UUID: string) {}
     getService(type: string): unknown { return this.find(type); }
+    removeService(): void { this.services.delete('OccupancySensor:finished'); }
     getServiceById(type: string, id: string): unknown { return this.find(`${type}:${id}`); }
     addService(type: string, _name?: string, id?: string): unknown {
       this.services.set(id === undefined ? type : `${type}:${id}`, new Map());
@@ -686,13 +689,14 @@ function applianceSetup(appliance: boolean, cached: FakeSensorAccessory[] = []):
     unregisterPlatformAccessories: (_plugin: string, _platform: string, list: FakeSensorAccessory[]) => { unregistered.push(...list); },
     updatePlatformAccessories: () => undefined,
   };
-  const config = { platform: 'TuyaAuto', accessId: 'x', accessKey: 'x', username: 'x', password: 'x', matter: true, devices: [{ name: 'lamp', appliance }] };
+  const config = { platform: 'TuyaAuto', accessId: 'x', accessKey: 'x', username: 'x', password: 'x', matter: true, devices: [{ name: 'lamp', ...(typeof setting === 'boolean' ? { appliance: setting } : setting) }] };
   const platform = new TuyaAutoPlatform(log as never, config, api as never);
   for (const accessory of cached) {
     platform.configureAccessory(accessory as never);
   }
-  const target = platform as unknown as { sync: (cloud: TuyaApi, log: Log, devices: TuyaDevice[]) => void; applyLiveUpdate: (update: object) => void };
+  const target = platform as unknown as { sync: (cloud: TuyaApi, log: Log, devices: TuyaDevice[]) => void; applyLiveUpdate: (update: object) => void; links: Map<string, object>; cloud: TuyaApi };
   return {
+    target,
     sync: (cloud, logger, devices) => { target.sync(cloud, logger, devices); },
     live: update => { target.applyLiveUpdate(update); },
     registered, unregistered, log, lines,
@@ -766,5 +770,154 @@ test('an outlet that does not measure its power cannot be watched', () => {
   sync(noCloud, log, [{ ...plain, category: 'cz' }]);
   assert.equal(registered.some(item => item.UUID.startsWith('appliance:')), false);
   assert.equal(lines.some(line => line.includes('does not report its power')), true);
+  shutdown();
+});
+
+/** A cloud that remembers the commands. The outlet obeys, and its state can be read. */
+function obeyingCloud(): { cloud: TuyaApi; commands: unknown[] } {
+  const commands: unknown[] = [];
+  let on = true;
+  const cloud = {
+    post: (_path: string, body: { commands: { code: string; value: boolean }[] }) => {
+      commands.push(...body.commands);
+      on = body.commands[0]?.value ?? on;
+      return Promise.resolve({ success: true, result: true });
+    },
+    get: () => Promise.resolve({ success: true, result: [{ code: 'switch_1', value: on }] }),
+  } as unknown as TuyaApi;
+  return { cloud, commands };
+}
+
+async function pass(t: TestContext, seconds: number, step = 1): Promise<void> {
+  for (let done = 0; done < seconds; done += step) {
+    t.mock.timers.tick(step * 1000);
+    for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  }
+}
+
+const turnedOn = (power: number): object => ({ deviceId: 'lamp-id', status: [{ code: 'switch_1', value: true }, { code: 'cur_power', value: power }] });
+
+test('without these settings there are no sensors, and the plugin never switches an outlet off by itself', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const { target, sync, live, registered, log, shutdown } = applianceSetup({ shownThrough: 'matter' });
+  const { cloud, commands } = obeyingCloud();
+  target.cloud = cloud;
+  sync(cloud, log, [lamp()]);
+  await pass(t, 1);
+  live(turnedOn(20_000));
+  await pass(t, 3600, 60);
+  live(turnedOn(5));
+  await pass(t, 48 * 3600, 600);
+  assert.deepEqual([registered, commands], [[], []]);
+  shutdown();
+});
+
+test('an outlet that was left on is reported and, if wanted, switched off and checked', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  for (const [action, expected] of [['tell', []], ['off', [{ code: 'switch_1', value: false }]]] as const) {
+    const { target, sync, live, registered, log, lines, shutdown } = applianceSetup({ maxOnMinutes: 180, maxOnAction: action });
+    const { cloud, commands } = obeyingCloud();
+    target.cloud = cloud;
+    sync(cloud, log, [lamp()]);
+    await pass(t, 1);
+    assert.deepEqual([...(registered[0]?.services.keys() ?? [])], ['AccessoryInformation', 'OccupancySensor:leftOn']);
+    live(turnedOn(900));
+    await pass(t, 179 * 60, 60);
+    assert.deepEqual([commands.length, sensor(registered[0], 'leftOn')], [0, 0]);
+    await pass(t, 80);
+    assert.deepEqual(commands, expected);
+    assert.equal(sensor(registered[0], 'leftOn'), 1);
+    assert.equal(lines.some(line => line.includes('turned off (changed outside Matter)')), false);
+    assert.equal(lines.filter(line => line.includes('The outlet confirmed it')).length, action === 'off' ? 1 : 0);
+    if (action === 'tell') {
+      live({ deviceId: 'lamp-id', status: [{ code: 'switch_1', value: false }] });
+      assert.equal(sensor(registered[0], 'leftOn'), 0);
+    } else {
+      await pass(t, 600, 10);
+      assert.equal(sensor(registered[0], 'leftOn'), 0, 'visible for ten minutes');
+    }
+    shutdown();
+  }
+});
+
+test('the standby is switched off only with fresh readings, and not when the appliance runs again', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const { target, sync, live, log, shutdown } = applianceSetup({ appliance: true, standbyOffMinutes: 10 });
+  const { cloud, commands } = obeyingCloud();
+  target.cloud = cloud;
+  sync(cloud, log, [lamp()]);
+  await pass(t, 1);
+  live(turnedOn(15));
+  await pass(t, 3600, 60);
+  assert.equal(commands.length, 0, 'it has not run yet');
+  live(turnedOn(20_000));
+  await pass(t, 600, 10);
+  live(turnedOn(15));
+  await pass(t, 300, 10);
+  await pass(t, 540, 10);
+  live(turnedOn(20_000));
+  await pass(t, 600, 10);
+  assert.equal(commands.length, 0, 'a new run');
+  live(turnedOn(15));
+  await pass(t, 7200, 60);
+  assert.equal(commands.length, 0, 'no local connection, so the reading may be old');
+  target.links.set('lamp-id', { connected: true, stop: () => undefined });
+  live(turnedOn(20_000));
+  await pass(t, 5);
+  live(turnedOn(15));
+  await pass(t, 70);
+  assert.deepEqual(commands, [{ code: 'switch_1', value: false }]);
+  shutdown();
+});
+
+test('the standby time goes on over a restart', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 5_000_000 });
+  const setting = { appliance: true, standbyOffMinutes: 10 };
+  const first = applianceSetup(setting);
+  first.sync(noCloud, first.log, [lamp()]);
+  await pass(t, 1);
+  first.live(turnedOn(20_000));
+  await pass(t, 60);
+  first.live(turnedOn(15));
+  await pass(t, 300, 10);
+  first.shutdown();
+
+  const second = applianceSetup(setting, first.registered);
+  const { cloud, commands } = obeyingCloud();
+  second.target.cloud = cloud;
+  const device = lamp();
+  device.status = [{ code: 'switch_1', value: true }, { code: 'cur_power', value: 15 }];
+  second.sync(cloud, second.log, [device]);
+  second.target.links.set('lamp-id', { connected: true, stop: () => undefined });
+  await pass(t, 590, 10);
+  assert.equal(commands.length, 0);
+  await pass(t, 20);
+  assert.equal(commands.length, 1);
+  second.shutdown();
+});
+
+test('the standby time starts anew after every run, and rising power stops the order at the last moment', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const { target, sync, live, log, shutdown } = applianceSetup({ appliance: true, standbyOffMinutes: 10 });
+  const { cloud, commands } = obeyingCloud();
+  target.cloud = cloud;
+  sync(cloud, log, [lamp()]);
+  target.links.set('lamp-id', { connected: true, stop: () => undefined });
+  await pass(t, 1);
+  for (let run = 0; run < 2; run += 1) {
+    live(turnedOn(20_000));
+    await pass(t, 900, 10);
+    live(turnedOn(15));
+    await pass(t, 300 + 590, 10);
+    assert.equal(commands.length, 0, `run ${run + 1}: not before ten minutes`);
+    if (run === 0) {
+      await pass(t, 5);
+      live(turnedOn(20_000));
+      await pass(t, 8);
+      assert.equal(commands.length, 0, 'started again five seconds before the end');
+    }
+  }
+  await pass(t, 80);
+  assert.equal(commands.length, 1);
   shutdown();
 });

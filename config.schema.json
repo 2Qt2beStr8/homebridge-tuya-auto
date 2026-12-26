@@ -200,6 +200,39 @@
               "maximum": 120,
               "description": "Only for a watched appliance. The power has to stay below the limit for this long. The default is 5. Choose more if the appliance makes long breaks."
             },
+            "standbyOffMinutes": {
+              "title": "Switch off the standby after (minutes, optional)",
+              "type": "number",
+              "minimum": 1,
+              "maximum": 1440,
+              "description": "Only for a watched appliance. When it has finished, the plugin switches the outlet off after this time. Needs the local connection, so the plugin has fresh readings. Leave empty to keep the outlet on."
+            },
+            "maxOnMinutes": {
+              "title": "Left on after (minutes, optional)",
+              "type": "number",
+              "minimum": 1,
+              "maximum": 1440,
+              "description": "For outlets and plain switches, for example with an iron or a heated blanket. If it is on for longer than this, the sensor \"left on\" in the Home app reports it. The time counts from switching on. Leave empty to turn this off."
+            },
+            "maxOnAction": {
+              "title": "When it was left on",
+              "type": "string",
+              "description": "The plugin repeats the command until the outlet confirms that it is off. This is a convenience, not a safety device.",
+              "oneOf": [
+                {
+                  "title": "Only tell me",
+                  "enum": [
+                    "tell"
+                  ]
+                },
+                {
+                  "title": "Tell me and switch it off",
+                  "enum": [
+                    "off"
+                  ]
+                }
+              ]
+            },
             "localIp": {
               "title": "Local IP address (optional)",
               "type": "string",
@@ -307,6 +340,15 @@
               "key": "devices[].applianceMinutes",
               "placeholder": "5"
             },
+            {
+              "key": "devices[].standbyOffMinutes",
+              "placeholder": "Leave empty to keep it on"
+            },
+            {
+              "key": "devices[].maxOnMinutes",
+              "placeholder": "For example 180"
+            },
+            "devices[].maxOnAction",
             {
               "key": "devices[].localIp",
               "placeholder": "192.168.178.50"

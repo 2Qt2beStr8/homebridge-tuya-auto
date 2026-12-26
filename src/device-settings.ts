@@ -1,3 +1,5 @@
+import { minutesSetting } from './left-on.js';
+
 export interface DeviceSetting {
   /** Device ID from the Tuya app. An entry with an ID matches this device only, whatever its name is. */
   id?: string;
@@ -8,6 +10,16 @@ export interface DeviceSetting {
   appliance?: boolean;
   applianceWatts?: number;
   applianceMinutes?: number;
+  /** Switches the outlet off this long after the appliance has finished. */
+  standbyOffMinutes?: number;
+  /** The outlet was left on: tell it after this time, or switch it off as well. */
+  maxOnMinutes?: number;
+  maxOnAction?: 'tell' | 'off';
+}
+
+/** True if the plugin has to watch this outlet, so that it gets sensors of its own. */
+export function wantsWatch(setting: DeviceSetting | undefined): boolean {
+  return setting?.appliance === true || minutesSetting(setting?.maxOnMinutes) !== undefined;
 }
 
 export interface DeviceInfo {

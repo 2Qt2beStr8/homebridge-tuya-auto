@@ -273,6 +273,16 @@ export class MatterOutlet {
     }
   }
 
+  /** The plugin itself is about to switch this off, so the change is not logged as one from outside. Returns the function that ends this. */
+  expectOff(code: string): () => void {
+    this.own.set(code, false);
+    return () => {
+      if (this.own.get(code) === false) {
+        this.own.delete(code);
+      }
+    };
+  }
+
   private async switchTo(code: string, value: boolean, index: number): Promise<void> {
     const wasOn = this.toggles.some(toggle => this.flag(toggle.code) === true);
     const old = this.snapshot();

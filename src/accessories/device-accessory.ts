@@ -253,6 +253,16 @@ export class DeviceAccessory implements AccessoryContext {
     }
   }
 
+  /** The plugin itself is about to switch this off, so the change is not logged as one from outside. Returns the function that ends this. */
+  expectOff(code: string): () => void {
+    this.own.set(code, false);
+    return () => {
+      if (this.own.get(code) === false) {
+        this.own.delete(code);
+      }
+    };
+  }
+
   private async deliver(code: string, value: Value, options: { force?: boolean; optimistic?: boolean; proceed?: () => boolean }): Promise<Delivery> {
     const dropped = 'the command was dropped because a newer run has started';
     if (options.proceed && !options.proceed()) {

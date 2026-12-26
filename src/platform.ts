@@ -11,11 +11,12 @@ import type {
 import { ApplianceAccessory } from './accessories/appliance-accessory.js';
 import { DeviceAccessory } from './accessories/device-accessory.js';
 import { ExtraAccessory } from './accessories/extra-accessory.js';
-import { carryOverMessage, checkSettings, findSetting, placeOutlets, unmatchedMatterEntries } from './device-settings.js';
+import { carryOverMessage, checkSettings, findSetting, placeOutlets, unmatchedMatterEntries, wantsWatch } from './device-settings.js';
 import type { DeviceSetting, Placement } from './device-settings.js';
 import { classify, summarize } from './engine/classify.js';
 import type { Classification, DeviceKind } from './engine/classify.js';
 import { classifyExtra } from './engine/extra.js';
+import { minutesSetting } from './left-on.js';
 import { planLocal } from './local-plan.js';
 import { ReportLog } from './local-report.js';
 import { MatterBridge } from './matter.js';
@@ -25,7 +26,7 @@ import type { FailureKind } from './retry.js';
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
 import { TuyaApi, cloudHint } from './tuya/api.js';
 import type { Log } from './tuya/api.js';
-import { TuyaCloudError, fetchDevices, fetchDpIds, fetchStatuses, issueProperty, listHomeIds, sendCommands } from './tuya/devices.js';
+import { TuyaCloudError, fetchDeviceStatus, fetchDevices, fetchDpIds, fetchStatuses, issueProperty, listHomeIds, sendCommands } from './tuya/devices.js';
 import type { DeviceState } from './tuya/devices.js';
 import { Discovery } from './tuya/discovery.js';
 import { LocalLink, dpCodes, localCodes, localKeyValid, measureIds, overlayStatus, resolveDpIds, toStatus } from './tuya/local.js';
@@ -38,6 +39,7 @@ import type { DeviceStatus, TuyaDevice } from './tuya/types.js';
 import { connectedMessage } from './ui-message.js';
 import { VALVE_DEFAULT_SECONDS, VALVE_MAX_SECONDS, VALVE_MIN_SECONDS, clampDuration, countdownFor, countdownValue, limitStoredDuration, wantsValve, withoutPresetRunTime } from './valve.js';
 import { runTimeFailureMessage } from './valve-shutdown.js';
+import type { Delivery } from './valve-shutdown.js';
 
 const DEFAULT_ENDPOINT = 'https://openapi.tuyaeu.com';
 const REFRESH_INTERVAL_MS = 120_000;
@@ -45,6 +47,8 @@ const REFRESH_INTERVAL_MS = 120_000;
 const LIVE_SKIPS = 4;
 /** In the storage folder of Homebridge. */
 const PROTOCOL_FILE = 'tuya-auto-protocols.json';
+/** A change to "off" within this time after an order of the plugin comes from that order. The state is read 8 seconds after the command. */
+const OWN_OFF_MS = 20_000;
 /** Context key of the sensors of a watched appliance: the ID of its device. */
 const APPLIANCE_OF = 'applianceOf';
 /** The same failure of the status updates is reported at most this often. */
@@ -222,19 +226,28 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private keepAppliance(device: TuyaDevice, seen: Set<string>): void {
     const appliance = this.appliances.get(device.id);
     appliance?.rename(device.name);
-    if (appliance || (device.schemaMissing && findSetting(this.config.devices, device.name, device.id)?.appliance === true)) {
+    if (appliance || (device.schemaMissing && wantsWatch(findSetting(this.config.devices, device.name, device.id)))) {
       seen.add(this.applianceUuid(device.id));
     }
   }
 
-  private addAppliance(device: TuyaDevice, classification: Classification, log: Log, seen: Set<string>, added: PlatformAccessory[]): void {
+  private addAppliance(device: TuyaDevice, classification: Classification, simple: boolean, log: Log, seen: Set<string>, added: PlatformAccessory[]): void {
     const setting = findSetting(this.config.devices, device.name, device.id);
-    if (setting?.appliance !== true) {
+    if (!setting) {
       return;
     }
-    const power = classification.capabilities.find((item): item is Extract<typeof item, { kind: 'power' }> => item.kind === 'power');
-    if (!power) {
+    const found = classification.capabilities.find((item): item is Extract<typeof item, { kind: 'power' }> => item.kind === 'power');
+    if (setting.appliance === true && !found) {
       this.log.warn('%s: does not report its power, so the plugin cannot tell whether the appliance is running.', device.name);
+    }
+    if (minutesSetting(setting.maxOnMinutes) !== undefined && !simple) {
+      this.log.warn('%s: only outlets and plain switches can be watched for being left on, so this setting is ignored.', device.name);
+    }
+    if (minutesSetting(setting.standbyOffMinutes) !== undefined && !(setting.appliance === true && found && simple)) {
+      this.log.warn('%s: the standby can only be switched off for an outlet whose appliance is watched, so this setting is ignored.', device.name);
+    }
+    const tasks = { power: setting.appliance === true ? found : undefined, leftOn: simple && minutesSetting(setting.maxOnMinutes) !== undefined };
+    if (!tasks.power && !tasks.leftOn) {
       return;
     }
     const uuid = this.applianceUuid(device.id);
@@ -245,11 +258,52 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       added.push(accessory);
     }
     accessory.context[APPLIANCE_OF] = device.id;
-    const appliance = new ApplianceAccessory(this.api, log, accessory, device, classification, power, setting);
+    const { standbyOffMinutes, ...others } = setting;
+    const used = simple && standbyOffMinutes !== undefined ? { ...others, standbyOffMinutes } : others;
+    const appliance = new ApplianceAccessory(this.api, log, accessory, device, classification, tasks, used, {
+      send: code => this.switchOutletOff(device, code),
+      read: () => this.readOutlet(device.id),
+      fresh: () => this.links.get(device.id)?.connected === true,
+    });
     appliance.rename(device.name);
     this.appliances.set(device.id, appliance);
+    this.states.set(device.id, { online: device.online, status: device.status });
     seen.add(uuid);
-    this.log.info('%s: the appliance is watched. It counts as running from %s W.', device.name, appliance.limit.toFixed(1));
+    if (appliance.limit !== undefined) {
+      this.log.info('%s: the appliance is watched. It counts as running from %s W.', device.name, appliance.limit.toFixed(1));
+    }
+    if (tasks.leftOn) {
+      this.log.info('%s: after %s minutes the outlet counts as left on%s.', device.name, setting.maxOnMinutes, setting.maxOnAction === 'off' ? ' and is switched off' : '');
+    }
+  }
+
+  /** Switches an outlet off by order of the plugin, through the local network if possible. */
+  private async switchOutletOff(device: TuyaDevice, code: string): Promise<Delivery> {
+    const shown = this.matter.get(device.id) ?? this.handlers.get(device.id);
+    const release = shown instanceof ExtraAccessory ? undefined : shown?.expectOff(code);
+    try {
+      if (await this.switchLocally(device, code, false)) {
+        return 'local';
+      }
+      if (!this.cloud) {
+        throw new Error('no connection to the Tuya Cloud');
+      }
+      await sendCommands(this.cloud, device.id, [{ code, value: false }]);
+      return 'cloud';
+    } finally {
+      setTimeout(() => release?.(), OWN_OFF_MS).unref();
+    }
+  }
+
+  private async readOutlet(deviceId: string): Promise<readonly DeviceStatus[]> {
+    if (!this.cloud) {
+      throw new Error('no connection to the Tuya Cloud');
+    }
+    const status = await fetchDeviceStatus(this.cloud, deviceId);
+    if (this.links.get(deviceId)?.connected !== true) {
+      this.applyStatus(deviceId, status, undefined);
+    }
+    return status;
   }
 
   private checkDeviceSettings(devices: TuyaDevice[]): void {
@@ -1021,7 +1075,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         log.debug('%s: not handled yet: %s', device.name, result.unhandled.join(', '));
       }
 
-      this.addAppliance(device, result, log, seen, added);
+      this.addAppliance(device, result, extra === undefined && !valve && (result.kind === 'outlet' || result.kind === 'switch'), log, seen, added);
       const place = placement.get(device.id);
       if (result.kind === 'outlet' && place?.matter === true) {
         const outlet = this.matter.create(cloud, log, device, result);

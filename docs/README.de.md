@@ -12,7 +12,7 @@ Mit diesem Plugin für [Homebridge](https://homebridge.io) steuerst du deine Ger
   <img src="how-it-works.de.svg" alt="Tuya Auto tauscht Daten mit der Tuya-Cloud aus und gibt die Geräte an HomeKit weiter. Optional spricht es auch direkt mit Geräten in deinem Netzwerk und zeigt Steckdosen über Matter." width="640">
 </p>
 
-**Inhalt:** [Funktionen](#das-kann-das-plugin) · [Voraussetzungen](#das-brauchst-du) · [Installation](#installation-schritt-für-schritt) · [Geräte](#welche-geräte-werden-unterstützt) · [Einstellungen](#wichtige-einstellungen-kurz-erklärt) · [Bewässerung](#pumpe-oder-ventil-mit-timer) · [Sicherheit](#sicherheit) · [Hilfe](#hilfe-bei-problemen)
+**Inhalt:** [Bald verfügbar](#bald-verfügbar) · [Funktionen](#das-kann-das-plugin) · [Voraussetzungen](#das-brauchst-du) · [Installation](#installation-schritt-für-schritt) · [Geräte](#welche-geräte-werden-unterstützt) · [Einstellungen](#wichtige-einstellungen-kurz-erklärt) · [Bewässerung](#pumpe-oder-ventil-mit-timer) · [Sicherheit](#sicherheit) · [Hilfe](#hilfe-bei-problemen)
 
 ## Das kann das Plugin
 
@@ -23,7 +23,19 @@ Mit diesem Plugin für [Homebridge](https://homebridge.io) steuerst du deine Ger
 | **Neue Geräte** | Hinzugefügte, entfernte und umbenannte Geräte werden im laufenden Betrieb übernommen. Das kann bis zu zehn Minuten dauern. |
 | **Lokale Verbindung** (optional) | Steckdosen und Schalter lassen sich direkt im Heimnetz schalten, ohne Umweg über die Cloud. |
 | **Bewässerung** | Eine Pumpe oder ein Wasserventil bekommt in Apple Home einen Timer. |
+| **Steckdosen, die mitdenken** (optional) | Meldet, wenn die Waschmaschine fertig ist oder die Heizdecke vergessen wurde, und schaltet auf Wunsch den Standby ab. |
 | **Matter** (optional) | Zeigt Leistung, Spannung und Strom von Steckdosen in Apple Home (ab iOS 27). |
+
+## Bald verfügbar
+
+Diese Ideen sind geplant. Einen Termin gibt es nicht, und Pläne können sich ändern.
+
+| Idee | Was du davon hast |
+| --- | --- |
+| **Verbrauch pro Lauf** | Wie viel Strom ein Waschgang gebraucht und was er gekostet hat. |
+| **Start ohne Internet** | Geräte mit lokaler Verbindung funktionieren auch, wenn Homebridge startet, während die Tuya-Cloud nicht erreichbar ist. |
+
+**Was fehlt dir?** [Schreib uns deinen Wunsch](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new?template=feature-request.yml), gerne auf Deutsch. Das Formular dauert eine Minute. Gibt es deinen Wunsch [schon](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues?q=is%3Aissue+label%3Aenhancement)? Dann gib ihm einen 👍, damit wir sehen, was am wichtigsten ist.
 
 ## Das brauchst du
 
@@ -153,6 +165,9 @@ Hier stellst du ein einzelnes Gerät anders ein als den Rest:
 | Tell when the appliance is running and when it has finished | meldet, wenn das Gerät an einer Steckdose läuft und wenn es fertig ist, siehe [unten](#läuft-das-gerät-oder-ist-es-fertig) |
 | Running from (watts) | Grenze in Watt, normalerweise leer lassen |
 | Finished after (minutes) | nach so vielen Minuten ohne Verbrauch gilt das Gerät als fertig, voreingestellt sind 5 |
+| Switch off the standby after (minutes) | schaltet die Steckdose so lange nach dem Ende des Laufs aus |
+| Left on after (minutes) | meldet die Steckdose, wenn sie länger als diese Zeit an ist |
+| When it was left on | nur melden oder auch ausschalten |
 | Local IP address | feste IP-Adresse des Geräts, nur falls nötig |
 | Local key | lokaler Schlüssel, normalerweise leer lassen |
 
@@ -162,7 +177,11 @@ Mit **Experimental device types** zeigt das Plugin auch Ventilatoren, Thermostat
 
 > ⛔ **Vorsicht:** Probiere ein Garagentor nur aus, wenn du es dabei **siehst** und niemand darunter steht.
 
-## Läuft das Gerät, oder ist es fertig?
+## Steckdosen, die mitdenken
+
+Alles hier ist von Haus aus **ausgeschaltet**. Du aktivierst es für einzelne Steckdosen unter **Single devices**. Ohne diese Einstellungen gibt es keine neuen Sensoren, und das Plugin schaltet nie von sich aus etwas aus.
+
+### Läuft das Gerät, oder ist es fertig?
 
 Bei Steckdosen, die den Verbrauch messen, erkennt das Plugin, ob das angeschlossene Gerät läuft, zum Beispiel eine Waschmaschine oder eine Kaffeemaschine. Trage die Steckdose unter **Single devices** ein und schalte **Tell when the appliance is running and when it has finished** ein. In Apple Home erscheinen dann zwei Sensoren: „running“ (läuft) und „finished“ (fertig). Du kannst sie in der Home-App umbenennen, dort die Mitteilungen einschalten und sie für Automationen nutzen.
 
@@ -172,7 +191,17 @@ Bei Steckdosen, die den Verbrauch messen, erkennt das Plugin, ob das angeschloss
 - Sehr kleine Verbraucher melden viele Steckdosen mit 0 Watt. Dann geht es nicht, und das Log sagt es dir.
 - Am besten funktioniert es mit lokaler Verbindung.
 
-Die Funktion ist neu und bisher nur mit simulierten Geräten getestet. Verlass dich nicht darauf, wenn es um Sicherheit geht.
+### Standby abschalten (Switch off the standby)
+
+Ist das überwachte Gerät fertig, schaltet das Plugin die Steckdose nach der eingestellten Zeit aus. Das geht nur mit lokaler Verbindung: Ohne frischen Messwert bleibt die Steckdose an, damit kein gerade gestarteter Lauf abbricht. Macht dein Gerät lange Pausen, stelle zuerst bei **Finished after** eine längere Zeit ein.
+
+### Vergessen auszuschalten (Left on)
+
+Ist eine Steckdose oder ein einfacher Schalter länger an als eingestellt, meldet das der Sensor „left on“ (noch an), zum Beispiel bei Bügeleisen oder Heizdecke. Die Zeit zählt ab dem Einschalten, auch über einen Neustart von Homebridge hinweg. Wählst du **Tell me and switch it off**, schaltet das Plugin auch aus und wiederholt das, bis die Steckdose es bestätigt.
+
+> ⛔ **Vorsicht:** Das ist eine Hilfe im Alltag und **keine Sicherheitseinrichtung**. Es funktioniert nur, wenn Homebridge läuft und die Steckdose erreichbar ist. Lass Geräte deshalb nicht unbeaufsichtigt.
+
+Diese Funktionen sind neu und bisher nur mit simulierten Geräten getestet.
 
 ## Pumpe oder Ventil mit Timer
 

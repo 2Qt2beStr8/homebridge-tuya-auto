@@ -38,6 +38,18 @@ Tuya Auto is a dynamic platform plugin for [Homebridge](https://homebridge.io). 
 - **Optional local control:** supported outlets and switches can be read and switched directly over the LAN (Tuya protocols 3.3, 3.4 and 3.5).
 - **Irrigation timers:** switches can be exposed as HomeKit irrigation valves, including pumps with a device-specific run-time setting.
 - **Optional Matter:** outlets can be exposed through Matter to make power, voltage and current available to compatible Home apps.
+- **Outlets that think along** (optional): get told when the washing machine has finished, when the heated blanket was left on, and let the plugin switch off the standby. See [Outlets that think along](#outlets-that-think-along).
+
+## Coming soon
+
+These ideas are planned. There is no date, and plans can change.
+
+| Idea | What you get |
+| --- | --- |
+| **Energy per run** | How much electricity a run of the washing machine used, and what it cost. |
+| **Start without internet** | Devices with a local connection also work if Homebridge starts while the Tuya cloud cannot be reached. |
+
+**What do you miss?** [Tell us your wish](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new?template=feature-request.yml). The form takes a minute, and you are welcome to write in English or German. If your wish is [already there](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues?q=is%3Aissue+label%3Aenhancement), give it a 👍 so we can see what matters most.
 
 ## In 3 steps
 
@@ -57,6 +69,7 @@ Solid boxes and lines are always used. Dashed ones are optional features. Withou
 
 ## Contents
 
+- [Coming soon](#coming-soon)
 - [In 3 steps](#in-3-steps)
 - [How it works](#how-it-works)
 - [Requirements](#requirements)
@@ -205,9 +218,12 @@ Per-device properties:
 | `name` | Device name exactly as shown in the Tuya app (case-insensitive). Not required when `id` is set. |
 | `shownThrough` | `homekit` or `matter`. Matter is supported for outlets only. |
 | `shownAs` | `switch` or `valve`. Use `valve` to give a plain on/off device an irrigation timer. |
-| `appliance` | `true` adds two sensors, "running" and "finished", for the appliance behind an outlet that measures power. See [Appliance running and finished](#appliance-running-and-finished). |
+| `appliance` | `true` adds two sensors, "running" and "finished", for the appliance behind an outlet that measures power. See [Outlets that think along](#outlets-that-think-along). |
 | `applianceWatts` | Optional limit in watts. Without it, the plugin learns the limit. |
 | `applianceMinutes` | Optional, default 5. The power has to stay below the limit for this long before the appliance has finished. |
+| `standbyOffMinutes` | Optional. Switches the outlet off this long after the watched appliance has finished. Needs the local connection. |
+| `maxOnMinutes` | Optional. After this time, an outlet or plain switch that is still on is reported by the sensor "left on". |
+| `maxOnAction` | `tell` (default) only reports it, `off` switches it off as well. |
 | `localIp` | Optional IPv4 address of the device on your LAN. |
 | `localKey` | Optional 16-character local key. If omitted while `localIp` is set, the plugin tries to read it from Tuya Cloud. |
 
@@ -274,7 +290,11 @@ Reserve a fixed IP address for manually configured devices (DHCP reservation). D
 > [!WARNING]
 > Many Tuya devices allow only one or a few simultaneous LAN clients. Do not connect another local integration to the same device at the same time (for example Home Assistant, ioBroker or another Tuya plugin). A competing connection can interrupt local control.
 
-### Appliance running and finished
+### Outlets that think along
+
+All of this is off by default. You turn it on for single outlets under **Single devices**. Without these settings the plugin adds no sensors and never switches an outlet off by itself.
+
+#### Appliance running and finished
 
 The plugin can tell from the power of an outlet whether the appliance behind it is running, for example a washing machine or a coffee machine. Add the outlet under **Single devices** and turn on **Tell when the appliance is running and when it has finished**. The Home app then gets two occupancy sensors, "running" and "finished". Turn on their notifications in the Home app, or use them in automations. This works for outlets in HomeKit and in Matter.
 
@@ -284,9 +304,20 @@ The plugin can tell from the power of an outlet whether the appliance behind it 
 - To make the plugin learn again, for example for another appliance at the same outlet, turn the setting off, restart, and turn it on again.
 - Outlets often report very small loads as 0 W. Such an appliance cannot be watched, and the log says so.
 - The local connection is recommended. Through the cloud, some outlets report their power only now and then.
-- While the outlet is offline, nothing changes. Do not rely on these sensors for safety.
+- While the outlet is offline, nothing changes.
 
-This feature is new and has only been tested with simulated devices.
+#### Switch off the standby
+
+With **Switch off the standby after (minutes)**, the plugin switches the outlet off when its watched appliance has finished and this time is over. It needs the local connection: without a fresh reading the outlet stays on, so that a run that has just started is not cut off. A new run starts the time anew. For appliances with long breaks, choose a longer "finished" time first.
+
+#### Left on
+
+With **Left on after (minutes)**, the sensor "left on" reports an outlet or plain switch that has been on for too long, for example with an iron or a heated blanket. The time counts from switching on, also over a restart of Homebridge, and it does not matter how much power the appliance uses. If you choose **Tell me and switch it off**, the plugin repeats the command until the outlet confirms that it is off.
+
+> [!CAUTION]
+> These functions are a convenience, not a safety device. They need a running Homebridge and a reachable outlet. Do not leave appliances unattended because of them.
+
+The functions of this section are new and have only been tested with simulated devices.
 
 ### Irrigation valves and pumps
 

@@ -1,31 +1,79 @@
 import type { API, PlatformAccessory, Service } from 'homebridge';
 import { ApplianceWatch, finishMinutes, readMemory } from '../appliance.js';
 import type { ApplianceEvent } from '../appliance.js';
+import { LeftOnWatch, minutesSetting } from '../left-on.js';
+import type { LeftOnMemory } from '../left-on.js';
 import type { Classification } from '../engine/classify.js';
 import type { Log } from '../tuya/api.js';
+import { SwitchOffOrder } from '../switch-off.js';
 import type { DeviceState } from '../tuya/devices.js';
 import type { TuyaDevice } from '../tuya/types.js';
+import type { Delivery, Reading } from '../valve-shutdown.js';
 
 /** The "finished" sensor stays on for this long, or until the appliance starts again. */
 export const FINISHED_MS = 600_000;
 const MEMORY_KEY = 'appliance';
 
+const LEFT_ON_KEY = 'leftOn';
+const FINISHED_AT_KEY = 'finishedAt';
+/** The standby is not switched off right now, for example because the power is just rising. Look again after this time. */
+const STANDBY_AGAIN_MS = 60_000;
+
 export interface ApplianceSetting {
   applianceWatts?: number;
   applianceMinutes?: number;
+  standbyOffMinutes?: number;
+  maxOnMinutes?: number;
+  maxOnAction?: 'tell' | 'off';
 }
 
-const LABELS = { running: 'running', finished: 'finished' } as const;
+/** What the plugin does for this outlet. */
+export interface ApplianceTasks {
+  /** Data point of the power. Undefined if the appliance is not watched. */
+  power: { code: string; divisor: number } | undefined;
+  leftOn: boolean;
+}
+
+/** Why the plugin wants to switch the outlet off. */
+type OffReason = 'left-on' | 'standby';
+
+/** How the plugin reaches the outlet. The outlet itself may be in HomeKit or in Matter. */
+export interface ApplianceHooks {
+  send: (code: string) => Promise<Delivery>;
+  /** Reads the state of the outlet from the Tuya Cloud. */
+  read: () => Promise<readonly Reading[]>;
+  /** True if the power readings are fresh, which is only sure with a local connection. */
+  fresh: () => boolean;
+}
+
+const LABELS = { running: 'running', finished: 'finished', leftOn: 'left on' } as const;
 type Sensor = keyof typeof LABELS;
 
-/** Two sensors for the appliance behind an outlet: it is running, and it has finished. They are separate from the outlet, which may be in Matter. */
+/**
+ * Sensors for the appliance behind an outlet: it is running, it has finished, and the outlet was left on for too long.
+ * They are separate from the outlet, which may be in Matter.
+ */
 export class ApplianceAccessory {
-  private readonly watch: ApplianceWatch;
+  private readonly watch: ApplianceWatch | undefined;
+  private readonly leftOn: LeftOnWatch | undefined;
   private readonly switches: string[];
-  private readonly power: { code: string; divisor: number };
+  private readonly power: { code: string; divisor: number } | undefined;
+  private readonly standbyMs: number | undefined;
+  private readonly offAfterLimit: boolean;
   private online: boolean;
+  private on: boolean | undefined;
+  private watts: number | undefined;
   private finished = false;
   private finishedTimer: NodeJS.Timeout | undefined;
+  private standbyTimer: NodeJS.Timeout | undefined;
+  /** The "left on" sensor stays on for a while after the plugin has switched the outlet off, so it can be seen. */
+  private leftOnShown = false;
+  private leftOnTimer: NodeJS.Timeout | undefined;
+  private readonly order: SwitchOffOrder;
+  private orderReason: OffReason = 'left-on';
+  private standbyOrdered = false;
+  /** Codes of the switches that are on. */
+  private onCodes: string[] = [];
 
   constructor(
     private readonly api: API,
@@ -33,44 +81,84 @@ export class ApplianceAccessory {
     private readonly accessory: PlatformAccessory,
     device: TuyaDevice,
     classification: Classification,
-    power: { code: string; divisor: number },
+    tasks: ApplianceTasks,
     setting: ApplianceSetting,
+    private readonly hooks: ApplianceHooks,
   ) {
     const { Service: S, Characteristic: C } = api.hap;
-    this.power = power;
+    this.power = tasks.power;
     this.online = device.online;
     this.switches = classification.capabilities.filter(item => item.kind === 'switch').map(item => item.code);
-    const watts = setting.applianceWatts;
-    const fixed = typeof watts === 'number' && Number.isFinite(watts) && watts > 0 ? watts : undefined;
-    const memory = readMemory(accessory.context[MEMORY_KEY]);
-    accessory.context[MEMORY_KEY] = memory;
-    this.watch = new ApplianceWatch({ watts: fixed, finishMs: finishMinutes(setting.applianceMinutes) * 60_000 }, memory, event => {
-      this.handle(event);
+    this.offAfterLimit = setting.maxOnAction === 'off';
+    this.order = new SwitchOffOrder({
+      codes: () => this.onCodes,
+      send: hooks.send,
+      wait: ms => new Promise(done => {
+        setTimeout(done, ms).unref();
+      }),
+      read: hooks.read,
+      onOutcome: (off, attempt, reason) => { this.report(off, attempt, reason); },
     });
-
     const info = accessory.getService(S.AccessoryInformation) ?? accessory.addService(S.AccessoryInformation);
     info
       .setCharacteristic(C.Manufacturer, 'Tuya')
-      .setCharacteristic(C.Model, 'Appliance monitor')
+      .setCharacteristic(C.Model, 'Outlet monitor')
       .setCharacteristic(C.SerialNumber, `${device.id}-appliance`);
-    this.setup('running', () => this.watch.running);
-    this.setup('finished', () => this.finished);
+
+    if (tasks.power) {
+      const memory = readMemory(accessory.context[MEMORY_KEY]);
+      accessory.context[MEMORY_KEY] = memory;
+      const watts = setting.applianceWatts;
+      this.watch = new ApplianceWatch({ watts: typeof watts === 'number' && Number.isFinite(watts) && watts > 0 ? watts : undefined, finishMs: finishMinutes(setting.applianceMinutes) * 60_000 }, memory, event => {
+        this.handle(event);
+      });
+      const standby = minutesSetting(setting.standbyOffMinutes);
+      this.standbyMs = standby === undefined ? undefined : standby * 60_000;
+    }
+    const limit = tasks.leftOn ? minutesSetting(setting.maxOnMinutes) : undefined;
+    if (limit !== undefined) {
+      const stored = (accessory.context[LEFT_ON_KEY] as Partial<LeftOnMemory> | undefined)?.onSince;
+      const memory: LeftOnMemory = { onSince: typeof stored === 'number' ? stored : undefined };
+      accessory.context[LEFT_ON_KEY] = memory;
+      this.leftOn = new LeftOnWatch(limit * 60_000, memory, () => { this.save(); }, () => { this.tooLong(limit); });
+    }
+    this.setup('running', this.watch !== undefined, () => this.watch?.running === true);
+    this.setup('finished', this.watch !== undefined, () => this.finished);
+    this.setup('leftOn', this.leftOn !== undefined, () => this.leftOnShown);
     this.update({ online: device.online, status: device.status });
   }
 
-  /** The limit in watts that is used now. */
-  get limit(): number {
-    return this.watch.limit;
+  /** The limit in watts that is used now. Undefined if the appliance is not watched. */
+  get limit(): number | undefined {
+    return this.watch?.limit;
   }
 
   update(state: DeviceState): void {
     this.online = state.online;
     const value = (code: string): unknown => state.status.find(item => item.code === code)?.value;
-    const raw = value(this.power.code);
-    const off = this.switches.length > 0 && this.switches.every(code => value(code) === false);
-    // An outlet that is off may keep its last power reading, so the switch decides.
-    const watts = off ? 0 : typeof raw === 'number' ? raw / this.power.divisor : undefined;
-    this.watch.update(state.online ? watts : undefined, off);
+    const states = this.switches.map(value).filter(item => typeof item === 'boolean');
+    const on = states.length > 0 ? states.includes(true) : undefined;
+    this.on = state.online ? on : undefined;
+    this.onCodes = this.switches.filter(code => value(code) === true);
+    if (on === false && this.accessory.context[FINISHED_AT_KEY] !== undefined && state.online) {
+      this.forgetStandby();
+    }
+    if (this.watch && this.power) {
+      const raw = value(this.power.code);
+      // An outlet that is off may keep its last power reading, so the switch decides.
+      this.watts = on === false ? 0 : typeof raw === 'number' ? raw / this.power.divisor : undefined;
+      this.watch.update(state.online ? this.watts : undefined, on === false);
+      this.planStandby();
+    }
+    if (this.on === true && this.leftOnShown && this.leftOn?.tooLong !== true) {
+      this.showLeftOn(false);
+    }
+    const wasTooLong = this.leftOn?.tooLong === true;
+    this.leftOn?.update(this.on);
+    if (wasTooLong && this.on === false) {
+      this.showLeftOn(this.offAfterLimit, FINISHED_MS);
+    }
+    this.order.update(this.on);
     this.push();
   }
 
@@ -89,16 +177,28 @@ export class ApplianceAccessory {
   }
 
   dispose(): void {
-    this.watch.stop();
-    if (this.finishedTimer) {
-      clearTimeout(this.finishedTimer);
-      this.finishedTimer = undefined;
+    this.watch?.stop();
+    this.leftOn?.stop();
+    this.order.cancel();
+    for (const timer of [this.finishedTimer, this.standbyTimer, this.leftOnTimer]) {
+      if (timer) {
+        clearTimeout(timer);
+      }
     }
+    this.finishedTimer = undefined;
+    this.standbyTimer = undefined;
+    this.leftOnTimer = undefined;
   }
 
-  private setup(sensor: Sensor, read: () => boolean): void {
+  private setup(sensor: Sensor, wanted: boolean, read: () => boolean): void {
     const { Service: S, Characteristic: C } = this.api.hap;
     let service = this.accessory.getServiceById(S.OccupancySensor, sensor);
+    if (!wanted) {
+      if (service) {
+        this.accessory.removeService(service);
+      }
+      return;
+    }
     if (!service) {
       service = this.accessory.addService(S.OccupancySensor, `${this.accessory.displayName} ${LABELS[sensor]}`, sensor);
       this.label(service, sensor);
@@ -123,7 +223,7 @@ export class ApplianceAccessory {
 
   private push(): void {
     const { Service: S, Characteristic: C } = this.api.hap;
-    for (const [sensor, on] of [['running', this.watch.running], ['finished', this.finished]] as const) {
+    for (const [sensor, on] of [['running', this.watch?.running === true], ['finished', this.finished], ['leftOn', this.leftOnShown]] as const) {
       const service = this.accessory.getServiceById(S.OccupancySensor, sensor);
       service?.updateCharacteristic(C.OccupancyDetected, this.detected(on));
       service?.updateCharacteristic(C.StatusActive, this.online);
@@ -145,19 +245,111 @@ export class ApplianceAccessory {
     }
   }
 
+  /** With `endMs`, the sensor goes off again after this time. */
+  private showLeftOn(shown: boolean, endMs?: number): void {
+    this.leftOnShown = shown;
+    if (this.leftOnTimer) {
+      clearTimeout(this.leftOnTimer);
+      this.leftOnTimer = undefined;
+    }
+    if (shown && endMs !== undefined) {
+      this.leftOnTimer = setTimeout(() => {
+        this.showLeftOn(false);
+        this.push();
+      }, endMs);
+      this.leftOnTimer.unref();
+    }
+  }
+
+  private tooLong(minutes: number): void {
+    this.log.info(this.offAfterLimit ? '%s: on for more than %s minutes. The plugin switches it off.' : '%s: on for more than %s minutes.', this.accessory.displayName, minutes);
+    this.showLeftOn(true);
+    this.push();
+    if (this.offAfterLimit) {
+      this.switchOff('left-on');
+    }
+  }
+
+  private switchOff(reason: OffReason): void {
+    this.orderReason = reason;
+    this.order.start();
+  }
+
+  private report(off: boolean, attempt: number, reason: string): void {
+    const name = this.accessory.displayName;
+    if (off) {
+      this.log.info('%s: switched off by the plugin. The outlet confirmed it.', name);
+    } else if (attempt === 1 || attempt === 10) {
+      this.log.warn('%s: could not be switched off yet (attempt %d: %s). The plugin tries again.', name, attempt, reason);
+    } else {
+      this.log.debug('%s: could not be switched off yet (attempt %d: %s)', name, attempt, reason);
+    }
+  }
+
+  private forgetStandby(): void {
+    this.standbyOrdered = false;
+    if (this.standbyTimer) {
+      clearTimeout(this.standbyTimer);
+      this.standbyTimer = undefined;
+    }
+    if (this.accessory.context[FINISHED_AT_KEY] !== undefined) {
+      this.accessory.context[FINISHED_AT_KEY] = undefined;
+      this.save();
+    }
+  }
+
+  /** Waits for the end of the standby time. It counts from the end of the last run, also over a restart. */
+  private planStandby(): void {
+    const finishedAt: unknown = this.accessory.context[FINISHED_AT_KEY];
+    if (this.standbyMs === undefined || this.standbyTimer || this.standbyOrdered || typeof finishedAt !== 'number') {
+      return;
+    }
+    this.waitForStandby(Math.max(0, Math.min(finishedAt, Date.now()) + this.standbyMs - Date.now()));
+  }
+
+  private waitForStandby(ms: number): void {
+    this.standbyTimer = setTimeout(() => {
+      this.standbyTimer = undefined;
+      const idle = this.watch !== undefined && !this.watch.running && this.watts !== undefined && this.watts < this.watch.limit;
+      if (this.on !== true || !idle || !this.hooks.fresh()) {
+        // Better too late than in the middle of a run: without a fresh reading the outlet stays on.
+        this.waitForStandby(STANDBY_AGAIN_MS);
+        return;
+      }
+      this.log.info('%s: finished and in standby. The plugin switches the outlet off.', this.accessory.displayName);
+      this.standbyOrdered = true;
+      this.switchOff('standby');
+    }, ms);
+    this.standbyTimer.unref();
+  }
+
+  private save(): void {
+    this.api.updatePlatformAccessories([this.accessory]);
+  }
+
   private handle(event: ApplianceEvent): void {
     const name = this.accessory.displayName;
+    const limit = (this.limit ?? 0).toFixed(1);
     if (event === 'silent') {
       this.log.warn('%s: the outlet is on but reports 0 W. Very small loads are often reported as 0 W, and then the plugin cannot tell whether the appliance is running.', name);
       return;
     }
     if (event === 'learned') {
-      this.log.debug('%s: the appliance counts as running from %s W', name, this.limit.toFixed(1));
+      this.log.debug('%s: the appliance counts as running from %s W', name, limit);
     } else {
       this.setFinished(event === 'finished');
-      this.log.info(event === 'started' ? '%s: the appliance is running (more than %s W)' : '%s: the appliance has finished (less than %s W)', name, this.limit.toFixed(1));
+      this.log.info(event === 'started' ? '%s: the appliance is running (more than %s W)' : '%s: the appliance has finished (less than %s W)', name, limit);
+      if (event === 'started') {
+        this.forgetStandby();
+        if (this.order.open && this.orderReason === 'standby') {
+          this.order.cancel();
+        }
+      } else if (this.standbyMs !== undefined && this.on === true) {
+        this.accessory.context[FINISHED_AT_KEY] = Date.now();
+        this.planStandby();
+      }
     }
     this.push();
-    this.api.updatePlatformAccessories([this.accessory]);
+    this.save();
   }
 }
