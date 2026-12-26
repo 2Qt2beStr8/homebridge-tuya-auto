@@ -46,7 +46,8 @@ These ideas are planned. There is no date, and plans can change.
 | Idea | What you get |
 | --- | --- |
 | **Outlets that think along** (in the current beta) | Get told when the washing machine has finished and what the run has cost, or that the heated blanket was left on, and let the plugin switch off the standby. |
-| **Start without internet** | Devices with a local connection also work if Homebridge starts while the Tuya cloud cannot be reached. |
+| **Start without internet** (in the current beta) | Devices with a local connection also work if Homebridge starts while the Tuya cloud cannot be reached. |
+| **Simpler sign-in** | Sign in with a QR code in the Smart Life or Tuya Smart app, without a Tuya cloud project of your own. It is not certain yet whether this works well enough. |
 
 **What do you miss?** [Tell us your wish](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new?template=feature-request.yml). The form takes a minute, and you are welcome to write in English or German. If your wish is [already there](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues?q=is%3Aissue+label%3Aenhancement), give it a 👍 so we can see what matters most.
 
