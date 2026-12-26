@@ -109,3 +109,8 @@ void test('cloudHint explains the usual Tuya errors after the login and knows no
   assert.match(cloudHint(1106) ?? '', /link it again/);
   assert.equal(cloudHint(99999), undefined);
 });
+
+void test('a wrong clock is tried again soon and explained', () => {
+  assert.equal(loginFailureKind(1013), 'temporary');
+  assert.match(cloudHint(1013) ?? '', /clock/);
+});

@@ -21,7 +21,7 @@ import type { MatterApi, MatterOutlet } from './matter.js';
 import { RetryPlan, errorKind, formatWait, loginFailureKind } from './retry.js';
 import type { FailureKind } from './retry.js';
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
-import { LOGIN_HINTS, TuyaApi, cloudHint } from './tuya/api.js';
+import { TuyaApi, cloudHint } from './tuya/api.js';
 import type { Log } from './tuya/api.js';
 import { TuyaCloudError, fetchDevices, fetchDpIds, fetchStatuses, issueProperty, sendCommands } from './tuya/devices.js';
 import type { DeviceState } from './tuya/devices.js';
@@ -321,7 +321,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       return undefined;
     }
     if (!login.success) {
-      this.log.error('Login to Tuya Cloud failed (code %s): %s', login.code, LOGIN_HINTS[login.code] ?? login.msg);
+      this.log.error('Login to Tuya Cloud failed (code %s): %s', login.code, cloudHint(login.code) ?? login.msg);
       return loginFailureKind(login.code);
     }
     this.log.info('Logged in to Tuya Cloud.');

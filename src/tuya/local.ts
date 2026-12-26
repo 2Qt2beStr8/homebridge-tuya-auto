@@ -756,11 +756,14 @@ export class LocalLink {
   }
 
   private receive34(): void {
-    const { packets, rest } = parseFrames34(this.pending);
+    const { packets, rest } = parseFrames34(this.pending, this.session ?? this.key);
     this.pending = rest;
     for (const packet of packets) {
       this.noteLife();
       if (!packet.valid) {
+        if (!this.answered) {
+          this.fail(this.session ? 'an answer could not be verified' : 'the handshake answer could not be verified. Wrong local key');
+        }
         continue;
       }
       const session = this.session;

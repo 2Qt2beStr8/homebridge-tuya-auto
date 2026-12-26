@@ -290,3 +290,51 @@ test('a message that may stand for an unknown change asks for a status update, o
   assert.equal(mqtt.live, false);
   mqtt.stop();
 });
+
+test('a failed renewal keeps a working connection until it drops, a successful one replaces it', async () => {
+  const config = { url: 'ssl://example.com:8883', client_id: 'c', username: 'u', password: PASSWORD, source_topic: { device: 'topic' }, expire_time: 7200 };
+  let works = true;
+  const cloud = { uid: 'user', post: () => Promise.resolve(works ? { success: true, result: config } : { success: false, code: -1, msg: 'no network' }) } as unknown as TuyaApi;
+  const clients: (EventEmitter & { ended: boolean })[] = [];
+  const connectClient = (() => {
+    const client = Object.assign(new EventEmitter(), {
+      ended: false,
+      end() { client.ended = true; },
+      subscribe: (_topic: string, done: () => void) => { done(); },
+    });
+    clients.push(client);
+    return client;
+  }) as unknown as typeof connect;
+  const log = { info() {}, warn() {}, error() {}, debug() {} } as unknown as Log;
+  const updates: unknown[] = [];
+  const mqtt = new TuyaMqtt(cloud, log, update => { updates.push(update); }, connectClient);
+  const send = (client: EventEmitter | undefined): void => {
+    client?.emit('message', 'topic', Buffer.from(JSON.stringify({ protocol: 4, t: 1, data: encrypt(JSON.stringify(report)) })));
+  };
+  await mqtt.start();
+  clients[0]?.emit('connect');
+  send(clients[0]);
+  mqtt.catchUp()();
+  assert.equal(mqtt.live, true);
+
+  works = false;
+  await mqtt.start();
+  assert.equal(clients[0]?.ended, false);
+  assert.equal(mqtt.live, true);
+  send(clients[0]);
+  assert.equal(updates.length, 2);
+  clients[0]?.emit('close');
+  assert.equal(clients[0]?.ended, true, 'expired access must not reconnect');
+  assert.equal(mqtt.live, false);
+
+  works = true;
+  await mqtt.start();
+  assert.equal(clients.length, 2);
+  clients[1]?.emit('connect');
+  clients[1]?.emit('close');
+  assert.equal(clients[1]?.ended, false, 'a connection with valid access reconnects by itself');
+  await mqtt.start();
+  assert.equal(clients[1]?.ended, true);
+  assert.equal(clients.length, 3);
+  mqtt.stop();
+});
