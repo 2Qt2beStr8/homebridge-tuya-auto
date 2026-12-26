@@ -8,12 +8,13 @@ import type {
   PlatformConfig,
   Service,
 } from 'homebridge';
+import { ApplianceAccessory } from './accessories/appliance-accessory.js';
 import { DeviceAccessory } from './accessories/device-accessory.js';
 import { ExtraAccessory } from './accessories/extra-accessory.js';
 import { carryOverMessage, checkSettings, findSetting, placeOutlets, unmatchedMatterEntries } from './device-settings.js';
 import type { DeviceSetting, Placement } from './device-settings.js';
 import { classify, summarize } from './engine/classify.js';
-import type { DeviceKind } from './engine/classify.js';
+import type { Classification, DeviceKind } from './engine/classify.js';
 import { classifyExtra } from './engine/extra.js';
 import { planLocal } from './local-plan.js';
 import { ReportLog } from './local-report.js';
@@ -44,6 +45,8 @@ const REFRESH_INTERVAL_MS = 120_000;
 const LIVE_SKIPS = 4;
 /** In the storage folder of Homebridge. */
 const PROTOCOL_FILE = 'tuya-auto-protocols.json';
+/** Context key of the sensors of a watched appliance: the ID of its device. */
+const APPLIANCE_OF = 'applianceOf';
 /** The same failure of the status updates is reported at most this often. */
 const FAILURE_REPEAT_MS = 3_600_000;
 /** Longest wait before the schema of a device that Tuya did not give is read again. */
@@ -97,6 +100,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private readonly localLatest = new Map<string, Map<string, DeviceStatus>>();
   private readonly localReports = new ReportLog();
   private protocolStore: ProtocolStore | undefined;
+  private readonly appliances = new Map<string, ApplianceAccessory>();
   /** What the Tuya Cloud last said about the reachability of a device. A device with a local connection counts as reachable anyway. */
   private readonly cloudOnline = new Map<string, boolean>();
   /** Live messages that arrive while the status of all devices is being read. They are newer than the answer. */
@@ -176,6 +180,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         clearTimeout(timer);
       }
       this.discoveryHints.clear();
+      for (const appliance of this.appliances.values()) {
+        appliance.dispose();
+      }
       for (const unwatch of this.discoveryWatches.values()) {
         unwatch();
       }
@@ -205,6 +212,44 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
 
   private anyMatterSetting(): boolean {
     return this.config.matter === true || (this.config.devices ?? []).some(item => item.shownThrough === 'matter');
+  }
+
+  private applianceUuid(deviceId: string): string {
+    return this.api.hap.uuid.generate(`appliance:${deviceId}`);
+  }
+
+  /** The sensors of a watched appliance stay as long as the device exists, also while its schema cannot be read. */
+  private keepAppliance(device: TuyaDevice, seen: Set<string>): void {
+    const appliance = this.appliances.get(device.id);
+    appliance?.rename(device.name);
+    if (appliance || (device.schemaMissing && findSetting(this.config.devices, device.name, device.id)?.appliance === true)) {
+      seen.add(this.applianceUuid(device.id));
+    }
+  }
+
+  private addAppliance(device: TuyaDevice, classification: Classification, log: Log, seen: Set<string>, added: PlatformAccessory[]): void {
+    const setting = findSetting(this.config.devices, device.name, device.id);
+    if (setting?.appliance !== true) {
+      return;
+    }
+    const power = classification.capabilities.find((item): item is Extract<typeof item, { kind: 'power' }> => item.kind === 'power');
+    if (!power) {
+      this.log.warn('%s: does not report its power, so the plugin cannot tell whether the appliance is running.', device.name);
+      return;
+    }
+    const uuid = this.applianceUuid(device.id);
+    let accessory = this.cached.get(uuid);
+    if (!accessory) {
+      accessory = new this.api.platformAccessory(device.name, uuid);
+      this.cached.set(uuid, accessory);
+      added.push(accessory);
+    }
+    accessory.context[APPLIANCE_OF] = device.id;
+    const appliance = new ApplianceAccessory(this.api, log, accessory, device, classification, power, setting);
+    appliance.rename(device.name);
+    this.appliances.set(device.id, appliance);
+    seen.add(uuid);
+    this.log.info('%s: the appliance is watched. It counts as running from %s W.', device.name, appliance.limit.toFixed(1));
   }
 
   private checkDeviceSettings(devices: TuyaDevice[]): void {
@@ -394,7 +439,8 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     const handler = this.handlers.get(deviceId);
     const outlet = this.matter.get(deviceId);
     const previous = this.states.get(deviceId);
-    if ((!handler && !outlet) || !previous) {
+    const appliance = this.appliances.get(deviceId);
+    if ((!handler && !outlet && !appliance) || !previous) {
       return;
     }
     const merged = new Map(previous.status.map(item => [item.code, item]));
@@ -405,6 +451,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     const reachable = this.links.get(deviceId)?.connected === true || (online ?? previous.online);
     const state: DeviceState = { online: reachable, status: [...merged.values()] };
     this.states.set(deviceId, state);
+    appliance?.update(state);
     handler?.update(state);
     this.pushMatter(outlet, state);
   }
@@ -928,6 +975,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     for (const device of devices) {
       this.cloudOnline.set(device.id, device.online);
       const uuid = this.api.hap.uuid.generate(device.id);
+      this.keepAppliance(device, seen);
       const existing = this.handlers.get(device.id);
       if (existing) {
         seen.add(uuid);
@@ -973,6 +1021,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         log.debug('%s: not handled yet: %s', device.name, result.unhandled.join(', '));
       }
 
+      this.addAppliance(device, result, log, seen, added);
       const place = placement.get(device.id);
       if (result.kind === 'outlet' && place?.matter === true) {
         const outlet = this.matter.create(cloud, log, device, result);
@@ -1054,6 +1103,11 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, stale);
       for (const accessory of stale) {
         this.cached.delete(accessory.UUID);
+        const watched = accessory.context[APPLIANCE_OF];
+        if (typeof watched === 'string') {
+          this.appliances.get(watched)?.dispose();
+          this.appliances.delete(watched);
+        }
         const deviceId = accessory.context['deviceId'];
         if (typeof deviceId === 'string') {
           this.handlers.get(deviceId)?.dispose();
@@ -1061,7 +1115,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
           this.states.delete(deviceId);
         }
       }
-      this.log.info('Removed %d accessory(ies) that no longer exist in the Tuya account or moved to Matter.', stale.length);
+      this.log.info('Removed %d accessory(ies) that no longer exist in the Tuya account, moved to Matter or were turned off in the settings.', stale.length);
     }
   }
 
@@ -1147,7 +1201,8 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         this.cloudOnline.set(id, cloudState.online);
         const handler = this.handlers.get(id);
         const outlet = this.matter.get(id);
-        if (handler || outlet) {
+        const appliance = this.appliances.get(id);
+        if (handler || outlet || appliance) {
           const state = this.withLocal(id, cloudState);
           this.states.set(id, state);
           if (state.name !== undefined) {
@@ -1156,6 +1211,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
               this.renameOutlet(outlet, state.name);
             }
           }
+          appliance?.update(state);
           handler?.update(state);
           this.pushMatter(outlet, state);
         }

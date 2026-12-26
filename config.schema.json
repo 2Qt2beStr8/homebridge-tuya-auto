@@ -181,6 +181,25 @@
                 }
               ]
             },
+            "appliance": {
+              "title": "Tell when the appliance is running and when it has finished",
+              "type": "boolean",
+              "default": false,
+              "description": "For an outlet that measures power, for example with a washing machine or a coffee machine. Adds two sensors to the Home app, \"running\" and \"finished\". Turn on their notifications in the Home app. Works best with the local connection."
+            },
+            "applianceWatts": {
+              "title": "Running from (watts, optional)",
+              "type": "number",
+              "minimum": 0.1,
+              "description": "Only for a watched appliance. Leave empty: the plugin learns the limit by itself. Enter a value if the appliance needs more than 10 W in standby."
+            },
+            "applianceMinutes": {
+              "title": "Finished after (minutes, optional)",
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 120,
+              "description": "Only for a watched appliance. The power has to stay below the limit for this long. The default is 5. Choose more if the appliance makes long breaks."
+            },
             "localIp": {
               "title": "Local IP address (optional)",
               "type": "string",
@@ -279,6 +298,15 @@
             },
             "devices[].shownThrough",
             "devices[].shownAs",
+            "devices[].appliance",
+            {
+              "key": "devices[].applianceWatts",
+              "placeholder": "Leave empty to learn it"
+            },
+            {
+              "key": "devices[].applianceMinutes",
+              "placeholder": "5"
+            },
             {
               "key": "devices[].localIp",
               "placeholder": "192.168.178.50"

@@ -34,6 +34,7 @@ test('does not apply an in-flight cloud refresh after shutdown', async () => {
     stopped: false,
     refreshing: false,
     known: new Set(['device']),
+    appliances: new Map(),
     handlers: new Map([['device', { update: () => { updates += 1; } }]]),
     matter: { get: () => undefined },
     links: new Map(),
@@ -232,6 +233,7 @@ test('a device that answers locally is shown as reachable although the cloud cal
     localReports: new ReportLog(),
     localLatest: new Map(),
     states: new Map([['device', { online: false, status: [] }]]),
+    appliances: new Map(),
     handlers: new Map([['device', { update: () => undefined }]]),
     matter: { get: () => undefined },
     links: new Map([['device', link]]),
@@ -269,6 +271,7 @@ test('merges partial MQTT status reports without dropping other data points', as
   Object.assign(platform, {
     stopped: false,
     states: new Map([['device', previous]]),
+    appliances: new Map(),
     handlers: new Map([['device', { update: (state: typeof previous) => { updates.push(state); } }]]),
     matter: { get: () => ({ update: async (state: typeof previous) => { matterUpdates.push(state); } }) },
     links: new Map(),
@@ -304,6 +307,7 @@ test('applies device online state from MQTT without discarding its last readings
   Object.assign(platform, {
     stopped: false,
     states: new Map([['sensor', previous]]),
+    appliances: new Map(),
     handlers: new Map([['sensor', { update: () => undefined }]]),
     matter: { get: () => undefined },
     links: new Map(),
@@ -487,6 +491,7 @@ test('a regular status update closes a gap of the live updates and reads a local
     cloud,
     known: new Set(['device']),
     states: new Map(),
+    appliances: new Map(),
     handlers: new Map(),
     matter: { get: () => undefined },
     cloudKeys: new Map([['device', { device: { id: 'device', name: 'Device' }, ip: undefined, key: 'old-key-12345678', checkedAt: 0 }]]),
@@ -522,6 +527,7 @@ function statusSetup(link = { connected: false }): { target: StatusTarget; log: 
     stopped: false, log, known: new Set(['d']), cloudKeys: new Map(), links: new Map([['d', link]]), localLatest: new Map(), cloudOnline: new Map([['d', true]]),
     localReports: { record: () => undefined }, matter: { get: () => undefined },
     states: new Map([['d', { online: true, status: [{ code: 'switch_1', value: false }] }]]),
+    appliances: new Map(),
     handlers: new Map([['d', { rename: () => undefined, update: () => undefined }]]),
   });
   return { target: platform as unknown as StatusTarget, log, warnings, infos };
@@ -625,4 +631,140 @@ test('an app account without devices is explained at the start', async () => {
     globalThis.fetch = original;
   }
   assert.match(warnings[0] ?? '', /lists no devices.*Link App Account/);
+});
+
+interface FakeSensorAccessory { UUID: string; displayName: string; context: Record<string, unknown>; services: Map<string, Map<string, unknown>> }
+
+/** A platform with an outlet in Matter whose appliance is watched. Homebridge starts with `cached`. */
+function applianceSetup(appliance: boolean, cached: FakeSensorAccessory[] = []): {
+  sync: (cloud: TuyaApi, log: Log, devices: TuyaDevice[]) => void;
+  live: (update: object) => void;
+  registered: FakeSensorAccessory[];
+  unregistered: FakeSensorAccessory[];
+  make: (name: string, uuid: string) => FakeSensorAccessory;
+  log: Log;
+  lines: string[];
+  shutdown: () => void;
+} {
+  class Accessory implements FakeSensorAccessory {
+    context: Record<string, unknown> = {};
+    services = new Map<string, Map<string, unknown>>();
+    constructor(public displayName: string, public UUID: string) {}
+    getService(type: string): unknown { return this.find(type); }
+    getServiceById(type: string, id: string): unknown { return this.find(`${type}:${id}`); }
+    addService(type: string, _name?: string, id?: string): unknown {
+      this.services.set(id === undefined ? type : `${type}:${id}`, new Map());
+      return this.find(id === undefined ? type : `${type}:${id}`);
+    }
+    private find(key: string): unknown {
+      const values = this.services.get(key);
+      if (!values) return undefined;
+      const service = {
+        setCharacteristic: (name: string, value: unknown) => { values.set(String(name), value); return service; },
+        updateCharacteristic: (name: string, value: unknown) => { values.set(String(name), value); return service; },
+        addOptionalCharacteristic: () => undefined,
+        getCharacteristic: () => ({ onGet: () => undefined }),
+      };
+      return service;
+    }
+  }
+  const registered: FakeSensorAccessory[] = [];
+  const unregistered: FakeSensorAccessory[] = [];
+  const lines: string[] = [];
+  const write = (text: string, ...args: unknown[]): void => { lines.push(args.reduce<string>((line, arg) => line.replace(/%[sd]/, String(arg)), text)); };
+  const log = { info: write, warn: write, error: write, debug: () => undefined } as unknown as Log;
+  const names = { Manufacturer: 'Manufacturer', Model: 'Model', SerialNumber: 'SerialNumber', Name: 'Name', ConfiguredName: 'ConfiguredName', StatusActive: 'StatusActive' };
+  const occupancy = Object.assign(() => undefined, { toString: () => 'OccupancyDetected', OCCUPANCY_DETECTED: 1, OCCUPANCY_NOT_DETECTED: 0 });
+  const listeners = new Map<string, () => void>();
+  const matter = { deviceTypes: {}, registerPlatformAccessories: () => Promise.resolve(), unregisterPlatformAccessories: () => Promise.resolve(), updateAccessoryState: () => Promise.resolve() };
+  const api = {
+    matter,
+    hap: { Service: { AccessoryInformation: 'AccessoryInformation', OccupancySensor: 'OccupancySensor' }, Characteristic: { ...names, OccupancyDetected: occupancy }, uuid: { generate: (seed: string) => seed } },
+    platformAccessory: Accessory,
+    on: (name: string, listener: () => void) => { listeners.set(name, listener); },
+    registerPlatformAccessories: (_plugin: string, _platform: string, list: FakeSensorAccessory[]) => { registered.push(...list); },
+    unregisterPlatformAccessories: (_plugin: string, _platform: string, list: FakeSensorAccessory[]) => { unregistered.push(...list); },
+    updatePlatformAccessories: () => undefined,
+  };
+  const config = { platform: 'TuyaAuto', accessId: 'x', accessKey: 'x', username: 'x', password: 'x', matter: true, devices: [{ name: 'lamp', appliance }] };
+  const platform = new TuyaAutoPlatform(log as never, config, api as never);
+  for (const accessory of cached) {
+    platform.configureAccessory(accessory as never);
+  }
+  const target = platform as unknown as { sync: (cloud: TuyaApi, log: Log, devices: TuyaDevice[]) => void; applyLiveUpdate: (update: object) => void };
+  return {
+    sync: (cloud, logger, devices) => { target.sync(cloud, logger, devices); },
+    live: update => { target.applyLiveUpdate(update); },
+    registered, unregistered, log, lines,
+    make: (name, uuid) => new Accessory(name, uuid),
+    shutdown: () => { listeners.get('shutdown')?.(); },
+  };
+}
+
+function lamp(name = 'lamp', schemaMissing?: string): TuyaDevice {
+  const point = (code: string, type: string, property: Record<string, unknown>): object => ({ code, type, mode: 'rw', property });
+  return {
+    id: 'lamp-id', name, category: 'cz', online: true, productId: 'p', productName: 'Outlet', ownerId: 'o',
+    schema: schemaMissing ? [] : [point('switch_1', 'Boolean', {}), point('cur_power', 'Integer', { unit: 'W', scale: 1, min: 0, max: 50000 }), point('cur_voltage', 'Integer', { unit: 'V', scale: 1, min: 0, max: 5000 }), point('cur_current', 'Integer', { unit: 'mA', scale: 0, min: 0, max: 30000 })],
+    status: [{ code: 'switch_1', value: false }, { code: 'cur_power', value: 0 }],
+    ...(schemaMissing ? { schemaMissing } : {}),
+  } as unknown as TuyaDevice;
+}
+
+const noCloud = {} as TuyaApi;
+const sensor = (accessory: FakeSensorAccessory | undefined, id: string): unknown => accessory?.services.get(`OccupancySensor:${id}`)?.get('OccupancyDetected');
+
+test('a watched outlet in Matter gets its own sensors, which follow the power and are cleared again', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const { sync, live, registered, unregistered, log, lines, shutdown } = applianceSetup(true);
+  sync(noCloud, log, [lamp()]);
+  assert.deepEqual(registered.map(item => item.UUID), ['appliance:lamp-id']);
+  const [accessory] = registered;
+  assert.equal(accessory?.services.get('OccupancySensor:running')?.get('ConfiguredName'), 'lamp running');
+  assert.deepEqual([sensor(accessory, 'running'), sensor(accessory, 'finished')], [0, 0]);
+
+  live({ deviceId: 'lamp-id', status: [{ code: 'switch_1', value: true }, { code: 'cur_power', value: 32 }] });
+  t.mock.timers.tick(10_000);
+  assert.deepEqual([sensor(accessory, 'running'), sensor(accessory, 'finished')], [1, 0]);
+
+  sync(noCloud, log, [lamp('Reading lamp')]);
+  assert.equal(accessory?.services.get('OccupancySensor:finished')?.get('ConfiguredName'), 'Reading lamp finished');
+  sync(noCloud, log, [lamp('Reading lamp', 'code 1: later')]);
+  assert.deepEqual(unregistered, [], 'the sensors stay while the device exists');
+
+  live({ deviceId: 'lamp-id', status: [{ code: 'switch_1', value: false }] });
+  assert.deepEqual([sensor(accessory, 'running'), sensor(accessory, 'finished')], [0, 1]);
+  t.mock.timers.tick(600_000);
+  assert.deepEqual([sensor(accessory, 'running'), sensor(accessory, 'finished')], [0, 0]);
+  assert.equal(lines.filter(line => line.includes('is running') || line.includes('has finished')).length, 2);
+
+  sync(noCloud, log, [{ ...lamp(), id: 'other-id', name: 'other' }]);
+  assert.deepEqual(unregistered.map(item => item.UUID), ['appliance:lamp-id']);
+  shutdown();
+});
+
+test('the sensors of an appliance are kept over a restart without its schema, and removed when the setting is turned off', () => {
+  const before = applianceSetup(true);
+  before.sync(noCloud, before.log, [lamp()]);
+  before.shutdown();
+
+  const waiting = applianceSetup(true, before.registered);
+  waiting.sync(noCloud, waiting.log, [lamp('lamp', 'code 1: later')]);
+  assert.deepEqual([waiting.registered, waiting.unregistered], [[], []]);
+  waiting.shutdown();
+
+  const off = applianceSetup(false, before.registered);
+  off.sync(noCloud, off.log, [lamp()]);
+  assert.deepEqual(off.unregistered.map(item => item.UUID), ['appliance:lamp-id']);
+  off.shutdown();
+});
+
+test('an outlet that does not measure its power cannot be watched', () => {
+  const { sync, registered, log, lines, shutdown } = applianceSetup(true);
+  const plain = lamp();
+  plain.schema = plain.schema.filter(item => item.code === 'switch_1');
+  sync(noCloud, log, [{ ...plain, category: 'cz' }]);
+  assert.equal(registered.some(item => item.UUID.startsWith('appliance:')), false);
+  assert.equal(lines.some(line => line.includes('does not report its power')), true);
+  shutdown();
 });

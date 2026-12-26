@@ -205,6 +205,9 @@ Per-device properties:
 | `name` | Device name exactly as shown in the Tuya app (case-insensitive). Not required when `id` is set. |
 | `shownThrough` | `homekit` or `matter`. Matter is supported for outlets only. |
 | `shownAs` | `switch` or `valve`. Use `valve` to give a plain on/off device an irrigation timer. |
+| `appliance` | `true` adds two sensors, "running" and "finished", for the appliance behind an outlet that measures power. See [Appliance running and finished](#appliance-running-and-finished). |
+| `applianceWatts` | Optional limit in watts. Without it, the plugin learns the limit. |
+| `applianceMinutes` | Optional, default 5. The power has to stay below the limit for this long before the appliance has finished. |
 | `localIp` | Optional IPv4 address of the device on your LAN. |
 | `localKey` | Optional 16-character local key. If omitted while `localIp` is set, the plugin tries to read it from Tuya Cloud. |
 
@@ -270,6 +273,20 @@ Reserve a fixed IP address for manually configured devices (DHCP reservation). D
 
 > [!WARNING]
 > Many Tuya devices allow only one or a few simultaneous LAN clients. Do not connect another local integration to the same device at the same time (for example Home Assistant, ioBroker or another Tuya plugin). A competing connection can interrupt local control.
+
+### Appliance running and finished
+
+The plugin can tell from the power of an outlet whether the appliance behind it is running, for example a washing machine or a coffee machine. Add the outlet under **Single devices** and turn on **Tell when the appliance is running and when it has finished**. The Home app then gets two occupancy sensors, "running" and "finished". Turn on their notifications in the Home app, or use them in automations. This works for outlets in HomeKit and in Matter.
+
+- **Running:** the power was above the limit for 10 seconds.
+- **Finished:** the power was below the limit for 5 minutes, so short breaks do not count. The time can be changed. If the outlet itself is switched off, the appliance has finished at once. The "finished" sensor stays on for 10 minutes or until the next start.
+- **Limit:** the plugin learns it. It is a fifth of the highest power that was held for 10 seconds, at least 1 W and at most 10 W. During the very first run it can still be too low. If the appliance needs more than 10 W in standby, enter a limit.
+- To make the plugin learn again, for example for another appliance at the same outlet, turn the setting off, restart, and turn it on again.
+- Outlets often report very small loads as 0 W. Such an appliance cannot be watched, and the log says so.
+- The local connection is recommended. Through the cloud, some outlets report their power only now and then.
+- While the outlet is offline, nothing changes. Do not rely on these sensors for safety.
+
+This feature is new and has only been tested with simulated devices.
 
 ### Irrigation valves and pumps
 

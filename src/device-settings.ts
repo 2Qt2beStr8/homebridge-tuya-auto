@@ -4,6 +4,10 @@ export interface DeviceSetting {
   name?: string;
   shownThrough?: 'homekit' | 'matter';
   shownAs?: 'switch' | 'valve';
+  /** Two sensors tell whether the appliance behind the outlet is running and when it has finished. */
+  appliance?: boolean;
+  applianceWatts?: number;
+  applianceMinutes?: number;
 }
 
 export interface DeviceInfo {

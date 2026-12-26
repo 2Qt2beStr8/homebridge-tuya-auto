@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- New: the plugin tells when the appliance behind an outlet is running and when it has finished. Turn it on for an outlet under Single devices. The Home app gets two sensors for notifications and automations. The limit between standby and running is learned, breaks do not count, and it works for outlets in HomeKit and in Matter. It needs an outlet that measures its power. So far only tested with simulated devices.
 - Local connection: the plugin remembers which protocol a device speaks. After a restart it is tried first, so devices with protocol 3.4 and 3.5 are connected within seconds instead of after 35 to 75 seconds. If the protocol no longer works, for example after a firmware update, the plugin searches again.
 - A device that was only busy for a moment gets a second try with its known protocol before the search starts.
 - The protocols are kept in the file `tuya-auto-protocols.json` in the Homebridge storage folder. It holds device IDs and protocols, no keys.

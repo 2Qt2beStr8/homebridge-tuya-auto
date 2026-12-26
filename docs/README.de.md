@@ -150,6 +150,9 @@ Hier stellst du ein einzelnes Gerät anders ein als den Rest:
 | Device name | Name genau wie in der App. Nicht nötig, wenn du die Device ID einträgst. |
 | Shown through | anzeigen über *HomeKit* oder *Matter* (Matter nur für Steckdosen) |
 | Shown as | *Switch* (Schalter) oder *Irrigation valve with timer* (Bewässerungsventil mit Timer) |
+| Tell when the appliance is running and when it has finished | meldet, wenn das Gerät an einer Steckdose läuft und wenn es fertig ist, siehe [unten](#läuft-das-gerät-oder-ist-es-fertig) |
+| Running from (watts) | Grenze in Watt, normalerweise leer lassen |
+| Finished after (minutes) | nach so vielen Minuten ohne Verbrauch gilt das Gerät als fertig, voreingestellt sind 5 |
 | Local IP address | feste IP-Adresse des Geräts, nur falls nötig |
 | Local key | lokaler Schlüssel, normalerweise leer lassen |
 
@@ -158,6 +161,18 @@ Hier stellst du ein einzelnes Gerät anders ein als den Rest:
 Mit **Experimental device types** zeigt das Plugin auch Ventilatoren, Thermostate, Klimageräte, Luftbefeuchter, Luftentfeuchter, Luftreiniger, Garagentore und Luftqualitätssensoren. Sie sind noch nicht an echten Geräten getestet und deshalb ausgeschaltet. Wird ein Gerät dadurch anders angezeigt, musst du seine Räume und Automationen neu einrichten.
 
 > ⛔ **Vorsicht:** Probiere ein Garagentor nur aus, wenn du es dabei **siehst** und niemand darunter steht.
+
+## Läuft das Gerät, oder ist es fertig?
+
+Bei Steckdosen, die den Verbrauch messen, erkennt das Plugin, ob das angeschlossene Gerät läuft, zum Beispiel eine Waschmaschine oder eine Kaffeemaschine. Trage die Steckdose unter **Single devices** ein und schalte **Tell when the appliance is running and when it has finished** ein. In Apple Home erscheinen dann zwei Sensoren: „running“ (läuft) und „finished“ (fertig). Du kannst sie in der Home-App umbenennen, dort die Mitteilungen einschalten und sie für Automationen nutzen.
+
+- **Läuft:** Der Verbrauch lag 10 Sekunden lang über der Grenze.
+- **Fertig:** Der Verbrauch lag 5 Minuten lang unter der Grenze. Kurze Pausen zählen also nicht. Schaltest du die Steckdose selbst aus, gilt das Gerät sofort als fertig.
+- **Die Grenze lernt das Plugin selbst.** Beim allerersten Lauf kann sie noch zu niedrig sein. Nur wenn das Gerät im Standby mehr als 10 Watt braucht, musst du sie eintragen.
+- Sehr kleine Verbraucher melden viele Steckdosen mit 0 Watt. Dann geht es nicht, und das Log sagt es dir.
+- Am besten funktioniert es mit lokaler Verbindung.
+
+Die Funktion ist neu und bisher nur mit simulierten Geräten getestet. Verlass dich nicht darauf, wenn es um Sicherheit geht.
 
 ## Pumpe oder Ventil mit Timer
 
