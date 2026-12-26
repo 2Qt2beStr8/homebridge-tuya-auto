@@ -19,7 +19,7 @@ Mit diesem Plugin für [Homebridge](https://homebridge.io) steuerst du deine Ger
 | Funktion | Was sie macht |
 | --- | --- |
 | **Automatische Erkennung** | Gerätetyp und Werte liest das Plugin aus den Angaben von Tuya. |
-| **Schnelle Aktualisierung** | Änderungen kommen meist sofort an. Fällt das aus, fragt das Plugin alle zwei Minuten nach. Ab Version 1.5 fragt es sonst nur alle zehn Minuten nach und braucht so weniger Anfragen bei Tuya. |
+| **Schnelle Aktualisierung** | Änderungen kommen meist sofort an. Zusätzlich fragt das Plugin alle zehn Minuten nach, und alle zwei Minuten, wenn die sofortigen Meldungen ausfallen. |
 | **Neue Geräte** | Hinzugefügte, entfernte und umbenannte Geräte werden im laufenden Betrieb übernommen. Das kann bis zu zehn Minuten dauern. |
 | **Lokale Verbindung** (optional) | Steckdosen und Schalter lassen sich direkt im Heimnetz schalten, ohne Umweg über die Cloud. |
 | **Bewässerung** | Eine Pumpe oder ein Wasserventil bekommt in Apple Home einen Timer. |
@@ -198,9 +198,9 @@ Wasserventile erkennt das Plugin selbst. Eine einfache Pumpe stellst du unter **
 Wird ein Gerät nicht oder falsch erkannt, hilft ein Diagnosebericht. Er enthält keine Namen, IDs, Messwerte, Passwörter oder Schlüssel und wird nicht automatisch verschickt.
 
 1. Speichere zuerst deine Einstellungen.
-2. Tippe oben in den Plugin-Einstellungen auf **Load Tuya devices**. Ab Version 1.5 öffnest du dafür den Bereich **Connection check and device diagnostics** und tippst auf **Check connection and load devices**.
+2. Tippe oben in den Plugin-Einstellungen auf **Connection check and device diagnostics** und dann auf **Check connection and load devices**.
 3. Wähle das Gerät aus und tippe auf **Download diagnostic JSON**.
-4. Ab Version 1.5 wird der Bericht auch angezeigt, und du kannst ihn mit **Copy report** kopieren. Das ist auf dem iPhone der einfachste Weg.
+4. Der Bericht wird auch angezeigt, und du kannst ihn mit **Copy report** kopieren. Das ist auf dem iPhone der einfachste Weg.
 
 **Fehler melden, Geräte bestätigen oder einen Wunsch äußern**
 
@@ -213,8 +213,8 @@ Die Formulare sind auf Englisch, du kannst sie aber **gerne auf Deutsch ausfüll
 
 ## Gut zu wissen
 
-- Tuya begrenzt die Anfragen pro Monat. Im Dezember 2026 nannte Tuya für IoT Core 26.000 im Monat. Rechnerisch braucht das Plugin für ein Zuhause bis Version 1.4 rund 22.000, ab Version 1.5 meist nur noch 5.000 bis 6.000. Andere Programme mit demselben Projekt zählen mit.
-- Ab Version 1.5 rechnet das Plugin die Werte von Fühlern um, die in Fahrenheit messen.
+- Tuya begrenzt die Anfragen pro Monat. Im Dezember 2026 nannte Tuya für IoT Core 26.000 im Monat. Rechnerisch braucht das Plugin für ein Zuhause 5.000 bis 6.000, solange die sofortigen Meldungen ankommen, sonst rund 22.000. Andere Programme mit demselben Projekt zählen mit.
+- Werte von Fühlern, die in Fahrenheit messen, rechnet das Plugin um.
 - Batteriesensoren melden sich oft nur, wenn sich ein Wert ändert.
 - Sehr kleine Verbraucher zeigen manche Steckdosen mit 0 Watt an, auch in der Tuya-App.
 - Apple Home rundet Temperaturen auf 0,5 °C.
