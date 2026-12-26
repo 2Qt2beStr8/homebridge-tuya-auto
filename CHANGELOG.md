@@ -9,7 +9,7 @@ All notable changes to this project are documented in this file.
 Beta. Please test it before it becomes 1.5.1. The stable version stays 1.5.0 until then.
 
 - Fix: a curtain that only knows open and close keeps its position after a restart of Homebridge. Before, it was always shown as open. It also follows when it is opened or closed in the Tuya app. This has only been tested with simulated devices.
-- Local connection: a device with protocol 3.4 or 3.5 is connected sooner, because the search no longer tries the same handshake twice. For protocol 3.5 it takes about 75 seconds instead of about 140 after a start.
+- Local connection: a device with protocol 3.5 is connected sooner after a start, because the search no longer tries the same handshake twice. In a test with a simulated device it took about 75 seconds instead of about 140.
 ## 1.5.0
 
 This release collects the changes of 1.5.0-beta.1 to beta.10. They are listed in detail below.

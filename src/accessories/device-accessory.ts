@@ -559,7 +559,7 @@ export class DeviceAccessory implements AccessoryContext {
     const range = which === 'current' ? (cover.current ?? cover.target) : (cover.target ?? cover.current);
     if (!range) {
       const stored: unknown = this.accessory.context[COVER_POSITION_KEY];
-      return this.lastCoverCommand(cover) ?? (typeof stored === 'number' ? stored : 100);
+      return typeof stored === 'number' ? stored : 100;
     }
     const fraction = rangeFraction(this.number(range.code, range.divisor), range);
     return fraction === undefined ? undefined : Math.round((1 - fraction) * 100);
