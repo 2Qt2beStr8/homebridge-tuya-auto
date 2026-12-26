@@ -450,6 +450,7 @@ export class LocalLink {
   private failures = 0;
   /** Failed attempts in which the device accepted the connection. Only those say something about the protocol. */
   private protocolFailures = 0;
+  private searchReported = false;
   /** Failed attempts in a row that reached the device. Only those say something about the key. */
   private reachedFailures = 0;
   private stopped = false;
@@ -874,7 +875,9 @@ export class LocalLink {
     // Without a connection (device without power, wrong IP address) no protocol was tried, so nothing changes.
     if (searching && reached) {
       this.protocolFailures += 1;
-      if (this.plain || !this.measures) {
+      // Without an answer to the handshake no query was sent, so the plain query would fail in the same way.
+      const handshakeFailed = tried !== '3.3' && this.session === undefined;
+      if (this.plain || !this.measures || handshakeFailed) {
         this.plain = false;
         this.version = this.version === '3.3' ? '3.4' : this.version === '3.4' ? '3.5' : '3.3';
       } else {
@@ -895,7 +898,9 @@ export class LocalLink {
       this.log.info('%s: no local answer from %s yet (%s). Other protocols are tried now. This can take a few minutes.', name, ip, reason);
     }
     const failedMessage = '%s: local connection to %s failed (%s; protocol %s). The cloud is used meanwhile. Trying again.';
-    if (searching && reached && this.protocolFailures === rounds) {
+    const allTried = searching && reached && tried === '3.5' && this.version === '3.3';
+    if (allTried && !this.searchReported) {
+      this.searchReported = true;
       this.log.warn('%s: local connection to %s failed with protocols 3.3, 3.4 and 3.5 (last attempt: %s). The cloud is used meanwhile. Trying again.', name, ip, reason);
     } else if (searching ? !reached && this.failures === rounds : this.failures === 1) {
       this.log.warn(failedMessage, name, ip, reason, tried);
