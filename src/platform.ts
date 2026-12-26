@@ -259,10 +259,11 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   }
 
   private addAppliance(device: TuyaDevice, classification: Classification, simple: boolean, log: Log, seen: Set<string>, added: PlatformAccessory[]): void {
-    const setting = findSetting(this.config.devices, device.name, device.id);
-    if (!setting) {
+    const own = findSetting(this.config.devices, device.name, device.id);
+    if (!own) {
       return;
     }
+    const setting = this.neverOff(own, device.name);
     const found = classification.capabilities.find((item): item is Extract<typeof item, { kind: 'power' }> => item.kind === 'power');
     if (setting.appliance === true && !found) {
       this.log.warn('%s: does not report its power, so the plugin cannot tell whether the appliance is running.', device.name);
@@ -273,8 +274,16 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     if (minutesSetting(setting.standbyOffMinutes) !== undefined && !(setting.appliance === true && found && simple)) {
       this.log.warn('%s: the standby can only be switched off for an outlet whose appliance is watched, so this setting is ignored.', device.name);
     }
-    const tasks = { power: setting.appliance === true ? found : undefined, leftOn: simple && minutesSetting(setting.maxOnMinutes) !== undefined };
-    if (!tasks.power && !tasks.leftOn) {
+    if (minutesSetting(setting.alwaysOnMinutes) !== undefined && !simple) {
+      this.log.warn('%s: only outlets and plain switches can be watched for running all the time, so this setting is ignored.', device.name);
+    }
+    const tasks = {
+      power: found,
+      appliance: setting.appliance === true && found !== undefined,
+      leftOn: simple && minutesSetting(setting.maxOnMinutes) !== undefined,
+      alwaysOn: simple && minutesSetting(setting.alwaysOnMinutes) !== undefined,
+    };
+    if (!tasks.appliance && !tasks.leftOn && !tasks.alwaysOn) {
       return;
     }
     const uuid = this.applianceUuid(device.id);
@@ -305,9 +314,26 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     if (appliance.limit !== undefined) {
       this.log.info('%s: the appliance is watched. It counts as running from %s W.', device.name, appliance.limit.toFixed(1));
     }
+    const limits = appliance.alwaysOnLimits;
+    if (limits) {
+      const idle = limits.watts === undefined ? '' : `, or if it uses less than ${limits.watts.toFixed(1)} W for ${setting.alwaysOnMinutes} minutes`;
+      this.log.info('%s: should always run. The plugin tells if the outlet is off or cannot be reached for %s minutes%s.', device.name, limits.outletMinutes, idle);
+    }
     if (tasks.leftOn) {
       this.log.info('%s: after %s minutes the outlet counts as left on%s.', device.name, setting.maxOnMinutes, setting.maxOnAction === 'off' ? ' and is switched off' : '');
     }
+  }
+
+  /** The plugin never switches off an outlet that should always run, also if other settings of the same entry say so. */
+  private neverOff(setting: DeviceSetting, name: string): DeviceSetting {
+    const { standbyOffMinutes, maxOnMinutes, maxOnAction, ...rest } = setting;
+    if (minutesSetting(setting.alwaysOnMinutes) === undefined) {
+      return setting;
+    }
+    if (minutesSetting(standbyOffMinutes) !== undefined || minutesSetting(maxOnMinutes) !== undefined) {
+      this.log.warn('%s: should always run. So the settings for "left on"%s and for switching off the standby are ignored.', name, maxOnAction === 'off' ? ' with switching off' : '');
+    }
+    return rest;
   }
 
   /** Switches an outlet off by order of the plugin, through the local network if possible. */

@@ -38,7 +38,7 @@ Tuya Auto is a dynamic platform plugin for [Homebridge](https://homebridge.io). 
 - **Optional local control:** supported outlets and switches can be read and switched directly over the LAN (Tuya protocols 3.3, 3.4 and 3.5).
 - **Irrigation timers:** switches can be exposed as HomeKit irrigation valves, including pumps with a device-specific run-time setting.
 - **Optional Matter:** outlets can be exposed through Matter to make power, voltage and current available to compatible Home apps.
-- **Outlets that think along** (optional): get told when the washing machine has finished and what the run has cost, when the heated blanket was left on, and let the plugin switch off the standby. See [Outlets that think along](#outlets-that-think-along).
+- **Outlets that think along** (optional): get told when the washing machine has finished and what the run has cost, when the heated blanket was left on or the freezer has stopped, and let the plugin switch off the standby. See [Outlets that think along](#outlets-that-think-along).
 
 ## Coming soon
 
@@ -221,6 +221,7 @@ Per-device properties:
 | `standbyOffMinutes` | Optional. Switches the outlet off this long after the watched appliance has finished. Needs the local connection. |
 | `maxOnMinutes` | Optional. After this time, an outlet or plain switch that is still on is reported by the sensor "left on". |
 | `maxOnAction` | `tell` (default) only reports it, `off` switches it off as well. |
+| `alwaysOnMinutes` | Optional. For an appliance that should always run: the longest normal pause. The sensor "stopped" reports a longer one, and an outlet that is off or cannot be reached. |
 | `localIp` | Optional IPv4 address of the device on your LAN. |
 | `localKey` | Optional 16-character local key. If omitted while `localIp` is set, the plugin tries to read it from Tuya Cloud. |
 
@@ -327,6 +328,21 @@ With **Switch off the standby after (minutes)**, the plugin switches the outlet 
 #### Left on
 
 With **Left on after (minutes)**, the sensor "left on" reports an outlet or plain switch that has been on for too long, for example with an iron or a heated blanket. The time counts from switching on, also over a restart of Homebridge, and it does not matter how much power the appliance uses. If you choose **Tell me and switch it off**, the plugin repeats the command until the outlet confirms that it is off.
+
+#### Should always run
+
+This is the opposite, for an appliance that should never stop, for example a freezer, an aquarium pump or a server. Enter its longest normal pause under **Should always run: longest pause (minutes)**. The Home app then gets the sensor "stopped". Turn on its notifications. It reports when:
+
+- the appliance has used no power for longer than this pause. The limit is a tenth of the highest power so far, at least 1 W and at most 10 W, or the value under **Running from (watts)**.
+- the outlet is off or cannot be reached for ten minutes, for example because a fuse has blown. If the pause you entered is shorter, that time counts.
+
+What you should know:
+
+- A freezer pauses all the time. Start with 180 minutes and choose more if it is reported without a reason, for example in winter. For a pump or a server, 10 minutes are enough.
+- The plugin never switches such an outlet off by itself. If "left on" or the standby is set for the same outlet, both are ignored, and the log says so.
+- An outlet that does not measure its power is only checked for being on and reachable. The same is true if it reports a small load as 0 W.
+- The local connection is recommended. Through the cloud, old readings can hide a stop or cause a false report. If the internet is down, only outlets with a local connection are checked.
+- If Homebridge or your whole home has no power, nothing can be reported.
 
 > [!CAUTION]
 > These functions are a convenience, not a safety device. They need a running Homebridge and a reachable outlet. Do not leave appliances unattended because of them.

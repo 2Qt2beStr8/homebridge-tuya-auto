@@ -1158,3 +1158,76 @@ test('a device that got a new key meanwhile is connected with it as soon as the 
   assert.deepEqual(opened, ['lamp-id 192.0.2.7 k3y-of-the-lamp!', 'lamp-id 192.0.2.7 the-new-lamp-key']);
   shutdown();
 });
+
+test('an appliance that should always run gets a sensor of its own, and the plugin never switches its outlet off', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const { target, sync, live, registered, log, lines, shutdown } = applianceSetup({ alwaysOnMinutes: 180, appliance: true, standbyOffMinutes: 5, maxOnMinutes: 60, maxOnAction: 'off' });
+  const { cloud, commands } = obeyingCloud();
+  target.cloud = cloud;
+  target.links.set('lamp-id', { connected: true, stop: () => undefined });
+  sync(cloud, log, [lamp()]);
+  target.links.set('lamp-id', { connected: true, stop: () => undefined });
+  const [accessory] = registered;
+  assert.deepEqual([...(accessory?.services.keys() ?? [])].filter(key => key.startsWith('Occupancy')), ['OccupancySensor:running', 'OccupancySensor:finished', 'OccupancySensor:stopped']);
+  assert.equal(accessory?.services.get('OccupancySensor:stopped')?.get('ConfiguredName'), 'lamp stopped');
+  assert.equal(lines.filter(line => line.includes('are ignored')).length, 1);
+  live(turnedOn(900));
+  await pass(t, 600, 10);
+  live(turnedOn(15));
+  await pass(t, 179 * 60, 30);
+  assert.deepEqual([sensor(accessory, 'stopped'), commands.length], [0, 0]);
+  await pass(t, 60, 10);
+  assert.deepEqual([sensor(accessory, 'stopped'), commands.length], [1, 0]);
+  assert.equal(lines.at(-1), 'lamp: should always run, but has used less than 9.0 W for 180 minutes.');
+  live(turnedOn(900));
+  assert.equal(sensor(accessory, 'stopped'), 0);
+
+  live({ deviceId: 'lamp-id', online: false });
+  target.links.clear();
+  live({ deviceId: 'lamp-id', online: false });
+  await pass(t, 600, 10);
+  assert.equal(sensor(accessory, 'stopped'), 1);
+  assert.equal(accessory?.services.get('OccupancySensor:stopped')?.get('StatusActive'), true, 'the alarm is valid although the outlet cannot be reached');
+  assert.equal(accessory?.services.get('OccupancySensor:running')?.get('StatusActive'), false);
+  assert.match(lines.at(-1) ?? '', /cannot be reached for 10 minutes\. Is the power gone\?$/);
+  shutdown();
+});
+
+test('an outlet without a power reading can still be watched for running all the time', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const { sync, live, registered, log, lines, shutdown } = applianceSetup({ alwaysOnMinutes: 180 });
+  const plain = { ...lamp(), status: [{ code: 'switch_1', value: true }] } as TuyaDevice;
+  plain.schema = plain.schema.filter(item => item.code === 'switch_1');
+  sync(noCloud, log, [plain]);
+  const accessory = registered.find(item => item.UUID.startsWith('appliance:'));
+  assert.equal(lines.some(line => line.includes('or if it uses less')), false);
+  await pass(t, 24 * 3600, 600);
+  assert.equal(sensor(accessory, 'stopped'), 0);
+  live({ deviceId: 'lamp-id', status: [{ code: 'switch_1', value: false }] });
+  await pass(t, 600, 10);
+  assert.equal(sensor(accessory, 'stopped'), 1);
+  shutdown();
+});
+
+test('an open alarm of an appliance that should always run survives a restart, also without the schema of the device', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const first = applianceSetup({ alwaysOnMinutes: 180 });
+  first.sync(noCloud, first.log, [lamp()]);
+  await pass(t, 600, 10);
+  assert.equal(sensor(first.registered[0], 'stopped'), 1);
+  first.shutdown();
+
+  const waiting = applianceSetup({ alwaysOnMinutes: 180 }, first.registered);
+  waiting.sync(noCloud, waiting.log, [lamp('lamp', 'code 1: later')]);
+  assert.equal(waiting.unregistered.length, 0, 'the sensor keeps its place in the Home app');
+  waiting.shutdown();
+
+  const second = applianceSetup({ alwaysOnMinutes: 180 }, first.registered);
+  second.sync(noCloud, second.log, [lamp()]);
+  assert.equal(sensor(first.registered[0], 'stopped'), 1, 'at once, not after ten minutes');
+  await pass(t, 1200, 10);
+  assert.equal(second.lines.some(line => line.includes('but the outlet has been off')), false, 'not told a second time');
+  second.live(turnedOn(900));
+  assert.equal(sensor(first.registered[0], 'stopped'), 0);
+  second.shutdown();
+});

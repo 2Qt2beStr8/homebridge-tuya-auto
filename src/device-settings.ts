@@ -15,11 +15,13 @@ export interface DeviceSetting {
   /** The outlet was left on: tell it after this time, or switch it off as well. */
   maxOnMinutes?: number;
   maxOnAction?: 'tell' | 'off';
+  /** The appliance should always run, for example a freezer. It is told if it uses no power for this long. */
+  alwaysOnMinutes?: number;
 }
 
 /** True if the plugin has to watch this outlet, so that it gets sensors of its own. */
 export function wantsWatch(setting: DeviceSetting | undefined): boolean {
-  return setting?.appliance === true || minutesSetting(setting?.maxOnMinutes) !== undefined;
+  return setting?.appliance === true || minutesSetting(setting?.maxOnMinutes) !== undefined || minutesSetting(setting?.alwaysOnMinutes) !== undefined;
 }
 
 export interface DeviceInfo {

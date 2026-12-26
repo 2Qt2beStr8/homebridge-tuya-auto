@@ -23,7 +23,7 @@ Mit diesem Plugin für [Homebridge](https://homebridge.io) steuerst du deine Ger
 | **Neue Geräte** | Hinzugefügte, entfernte und umbenannte Geräte werden im laufenden Betrieb übernommen. Das kann bis zu zehn Minuten dauern. |
 | **Lokale Verbindung** (optional) | Steckdosen und Schalter lassen sich direkt im Heimnetz schalten, ohne Umweg über die Cloud. |
 | **Bewässerung** | Eine Pumpe oder ein Wasserventil bekommt in Apple Home einen Timer. |
-| **Steckdosen, die mitdenken** (optional) | Meldet, wenn die Waschmaschine fertig ist oder die Heizdecke vergessen wurde, sagt dir, was der Lauf gekostet hat, und schaltet auf Wunsch den Standby ab. |
+| **Steckdosen, die mitdenken** (optional) | Meldet, wenn die Waschmaschine fertig ist oder die Heizdecke vergessen wurde, sagt dir, was der Lauf gekostet hat, warnt, wenn der Gefrierschrank stehen bleibt, und schaltet auf Wunsch den Standby ab. |
 | **Matter** (optional) | Zeigt Leistung, Spannung und Strom von Steckdosen in Apple Home (ab iOS 27). |
 
 ## Bald verfügbar
@@ -164,6 +164,7 @@ Hier stellst du ein einzelnes Gerät anders ein als den Rest:
 | Switch off the standby after (minutes) | schaltet die Steckdose so lange nach dem Ende des Laufs aus |
 | Left on after (minutes) | meldet die Steckdose, wenn sie länger als diese Zeit an ist |
 | When it was left on | nur melden oder auch ausschalten |
+| Should always run: longest pause (minutes) | meldet, wenn das Gerät länger steht oder die Steckdose aus oder nicht erreichbar ist |
 | Local IP address | feste IP-Adresse des Geräts, nur falls nötig |
 | Local key | lokaler Schlüssel, normalerweise leer lassen |
 
@@ -204,6 +205,21 @@ Ist das überwachte Gerät fertig, schaltet das Plugin die Steckdose nach der ei
 ### Vergessen auszuschalten (Left on)
 
 Ist eine Steckdose oder ein einfacher Schalter länger an als eingestellt, meldet das der Sensor „left on“ (noch an), zum Beispiel bei Bügeleisen oder Heizdecke. Die Zeit zählt ab dem Einschalten, auch über einen Neustart von Homebridge hinweg. Wählst du **Tell me and switch it off**, schaltet das Plugin auch aus und wiederholt das, bis die Steckdose es bestätigt.
+
+### Muss immer laufen (Should always run)
+
+Das Gegenstück für Geräte, die nie stehen bleiben dürfen, zum Beispiel Gefrierschrank, Aquariumpumpe oder Server. Trage unter **Should always run: longest pause** die längste normale Pause in Minuten ein. In Apple Home erscheint dann der Sensor „stopped“ (steht). Schalte dort seine Mitteilungen ein. Er meldet sich, wenn:
+
+- das Gerät länger als diese Pause keinen Strom gebraucht hat,
+- die Steckdose zehn Minuten lang aus oder nicht erreichbar ist, zum Beispiel weil die Sicherung raus ist.
+
+Gut zu wissen:
+
+- Ein Gefrierschrank macht ständig Pausen. Beginne mit 180 Minuten und nimm mehr, wenn er sich grundlos meldet. Für Pumpe oder Server reichen 10 Minuten.
+- So eine Steckdose schaltet das Plugin **nie** von sich aus ab, auch wenn „Left on“ oder der Standby für sie eingestellt ist.
+- Misst die Steckdose keinen Verbrauch, prüft das Plugin nur, ob sie an und erreichbar ist.
+- Am besten mit lokaler Verbindung: Über die Cloud können alte Messwerte täuschen, und ohne Internet geht es dann gar nicht.
+- Haben Homebridge oder die ganze Wohnung keinen Strom, kann nichts gemeldet werden.
 
 > ⛔ **Vorsicht:** Das ist eine Hilfe im Alltag und **keine Sicherheitseinrichtung**. Es funktioniert nur, wenn Homebridge läuft und die Steckdose erreichbar ist. Lass Geräte deshalb nicht unbeaufsichtigt.
 

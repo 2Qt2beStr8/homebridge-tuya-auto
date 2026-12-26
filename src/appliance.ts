@@ -44,21 +44,66 @@ export function readMemory(value: unknown): ApplianceMemory {
   return { running: stored['running'] === true, peak: typeof peak === 'number' && Number.isFinite(peak) && peak > 0 ? peak : 0 };
 }
 
+/** Finds the highest power that was held for a while. A short peak when a motor starts does not count. */
+export class PeakLearner {
+  private timer: NodeJS.Timeout | undefined;
+  private power = 0;
+  /** Lowest power since the timer was started. */
+  private held = 0;
+
+  constructor(
+    private readonly peak: () => number,
+    private readonly onHeld: (watts: number) => void,
+  ) {}
+
+  update(power: number): void {
+    this.power = power;
+    if (this.timer) {
+      this.held = Math.min(this.held, power);
+      return;
+    }
+    if (power <= this.peak()) {
+      return;
+    }
+    this.held = power;
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      if (this.held > this.peak()) {
+        this.onHeld(this.held);
+      }
+      this.update(this.power);
+    }, APPLIANCE_START_MS);
+    this.timer.unref();
+  }
+
+  stop(): void {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+  }
+}
+
 /** Finds out from the power of an outlet whether the appliance behind it is running. Values may come at any time, a steady value only once. */
 export class ApplianceWatch {
   private power: number | undefined;
   private changeTimer: NodeJS.Timeout | undefined;
-  private learnTimer: NodeJS.Timeout | undefined;
   private silentTimer: NodeJS.Timeout | undefined;
-  /** Lowest power since the learn timer was started: a short peak when a motor starts does not count. */
-  private held = 0;
+  private readonly learner: PeakLearner;
   private silentTold = false;
 
   constructor(
     private readonly options: ApplianceOptions,
     readonly memory: ApplianceMemory,
     private readonly onEvent: (event: ApplianceEvent) => void,
-  ) {}
+  ) {
+    this.learner = new PeakLearner(() => this.memory.peak, watts => {
+      const before = learnedLimit(this.memory.peak);
+      this.memory.peak = watts;
+      if (this.options.watts === undefined && learnedLimit(watts) !== before) {
+        this.onEvent('learned');
+      }
+      this.decide();
+    });
+  }
 
   get running(): boolean {
     return this.memory.running;
@@ -80,46 +125,20 @@ export class ApplianceWatch {
       this.change(false);
       return;
     }
-    this.learn(this.power);
+    this.learner.update(this.power);
     this.listen(this.power, switchedOff);
     this.decide();
   }
 
   stop(): void {
-    for (const timer of [this.changeTimer, this.learnTimer, this.silentTimer]) {
+    this.learner.stop();
+    for (const timer of [this.changeTimer, this.silentTimer]) {
       if (timer) {
         clearTimeout(timer);
       }
     }
     this.changeTimer = undefined;
-    this.learnTimer = undefined;
     this.silentTimer = undefined;
-  }
-
-  private learn(power: number): void {
-    if (this.learnTimer) {
-      this.held = Math.min(this.held, power);
-      return;
-    }
-    if (power <= this.memory.peak) {
-      return;
-    }
-    this.held = power;
-    this.learnTimer = setTimeout(() => {
-      this.learnTimer = undefined;
-      if (this.held > this.memory.peak) {
-        const before = learnedLimit(this.memory.peak);
-        this.memory.peak = this.held;
-        if (this.options.watts === undefined && learnedLimit(this.held) !== before) {
-          this.onEvent('learned');
-        }
-        this.decide();
-      }
-      if (this.power !== undefined) {
-        this.learn(this.power);
-      }
-    }, APPLIANCE_START_MS);
-    this.learnTimer.unref();
   }
 
   private listen(power: number, switchedOff: boolean): void {

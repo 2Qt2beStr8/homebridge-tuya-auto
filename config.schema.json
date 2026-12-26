@@ -245,6 +245,13 @@
                 }
               ]
             },
+            "alwaysOnMinutes": {
+              "title": "Should always run: longest pause (minutes, optional)",
+              "type": "number",
+              "minimum": 1,
+              "maximum": 1440,
+              "description": "For an appliance that should never stop, for example a freezer (180), an aquarium pump or a server (10). The sensor \"stopped\" in the Home app reports if it uses no power for longer than this. An outlet that is off or cannot be reached is reported after 10 minutes at the latest. The plugin then never switches this outlet off by itself."
+            },
             "localIp": {
               "title": "Local IP address (optional)",
               "type": "string",
@@ -361,6 +368,10 @@
               "placeholder": "For example 180"
             },
             "devices[].maxOnAction",
+            {
+              "key": "devices[].alwaysOnMinutes",
+              "placeholder": "For example 180 for a freezer"
+            },
             {
               "key": "devices[].localIp",
               "placeholder": "192.168.178.50"
