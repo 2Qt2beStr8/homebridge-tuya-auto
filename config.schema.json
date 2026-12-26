@@ -126,6 +126,18 @@
         "default": false,
         "description": "The plugin reads and switches outlets and switches directly in your network. It reads the local key from the Tuya Cloud and finds the IP address by itself, so you enter nothing per device. Devices that do not answer stay on the cloud. This includes a pump or valve: it is searched for too, but many of them do not announce themselves in the network and then simply stay on the cloud. Without an IP address per device, the plugin follows a device when its IP address changes. Only a few programs can use the local connection of a device at the same time: stop other programs that do (for example the Tuya adapter of ioBroker). Single devices below can still set their own IP address or key."
       },
+      "energyPrice": {
+        "title": "Price per kWh (optional)",
+        "type": "number",
+        "minimum": 0,
+        "description": "For example 0.35. With it, the plugin also tells what a run has cost. Leave empty to see the energy only."
+      },
+      "currency": {
+        "title": "Currency (optional)",
+        "type": "string",
+        "maxLength": 8,
+        "description": "The default is EUR."
+      },
       "devices": {
         "title": "Single devices",
         "type": "array",
@@ -358,6 +370,23 @@
               "placeholder": "16 characters, or leave empty"
             }
           ]
+        }
+      ]
+    },
+    {
+      "type": "fieldset",
+      "title": "Energy per run (optional)",
+      "description": "For outlets whose appliance is watched (see Single devices). After every run the plugin writes its duration and energy to the log. The last runs are shown at the top of this page.",
+      "expandable": true,
+      "expanded": false,
+      "items": [
+        {
+          "key": "energyPrice",
+          "placeholder": "0.35"
+        },
+        {
+          "key": "currency",
+          "placeholder": "EUR"
         }
       ]
     },

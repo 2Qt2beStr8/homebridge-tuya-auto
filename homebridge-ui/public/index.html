@@ -15,6 +15,11 @@
     <button id="copy-report" class="btn btn-secondary mt-2">Copy report</button>
   </div>
 </details>
+<details class="mb-3" id="runs" hidden>
+  <summary><strong>Energy of the last runs</strong></summary>
+  <p class="mt-3" id="runs-status" role="status"></p>
+  <div id="runs-list"></div>
+</details>
 <div id="schema-form"></div>
 
 <script>
@@ -26,7 +31,41 @@
   const reportBox = document.getElementById('report-box');
   const reportText = document.getElementById('report-text');
   const copyButton = document.getElementById('copy-report');
+  const runsBox = document.getElementById('runs');
+  const runsStatus = document.getElementById('runs-status');
+  const runsList = document.getElementById('runs-list');
+  const RUNS_SHOWN = 5;
   let pluginConfig;
+
+  const add = (parent, tag, text, className) => {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    if (className) element.className = className;
+    parent.append(element);
+    return element;
+  };
+
+  const showRuns = async () => {
+    const watched = pluginConfig?.devices?.some?.(item => item?.appliance === true) === true;
+    try {
+      const { devices } = await homebridge.request('/runs', { price: pluginConfig?.energyPrice, currency: pluginConfig?.currency });
+      runsBox.hidden = !watched && devices.length === 0;
+      runsStatus.textContent = devices.length === 0 ? 'No run has been measured yet. The first one appears here when the appliance has finished.' : 'Start, duration and energy of the last runs, calculated from the power readings of the outlet.';
+      runsList.replaceChildren();
+      for (const device of devices) {
+        add(runsList, 'strong', device.name);
+        if (device.average) add(runsList, 'div', device.average);
+        const list = add(runsList, 'ul', '', 'mb-3');
+        for (const run of device.runs.slice(0, RUNS_SHOWN)) {
+          const start = new Date(run.start).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
+          add(list, 'li', `${start}: ${run.text}`);
+        }
+      }
+    } catch {
+      runsBox.hidden = !watched;
+      runsStatus.textContent = 'The last runs could not be read.';
+    }
+  };
 
   const setStatus = (message, isError = false) => {
     status.textContent = isError ? `Error: ${message}` : message;
@@ -43,6 +82,7 @@
         setStatus('Tuya Auto configuration was not found.', true);
       }
       homebridge.showSchemaForm();
+      await showRuns();
     } catch {
       setStatus('Could not load plugin settings.', true);
     }

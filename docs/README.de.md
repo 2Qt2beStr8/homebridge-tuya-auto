@@ -23,16 +23,15 @@ Mit diesem Plugin für [Homebridge](https://homebridge.io) steuerst du deine Ger
 | **Neue Geräte** | Hinzugefügte, entfernte und umbenannte Geräte werden im laufenden Betrieb übernommen. Das kann bis zu zehn Minuten dauern. |
 | **Lokale Verbindung** (optional) | Steckdosen und Schalter lassen sich direkt im Heimnetz schalten, ohne Umweg über die Cloud. |
 | **Bewässerung** | Eine Pumpe oder ein Wasserventil bekommt in Apple Home einen Timer. |
-| **Steckdosen, die mitdenken** (optional) | Meldet, wenn die Waschmaschine fertig ist oder die Heizdecke vergessen wurde, und schaltet auf Wunsch den Standby ab. |
+| **Steckdosen, die mitdenken** (optional) | Meldet, wenn die Waschmaschine fertig ist oder die Heizdecke vergessen wurde, sagt dir, was der Lauf gekostet hat, und schaltet auf Wunsch den Standby ab. |
 | **Matter** (optional) | Zeigt Leistung, Spannung und Strom von Steckdosen in Apple Home (ab iOS 27). |
 
 ## Bald verfügbar
 
-Diese Ideen sind geplant. Einen Termin gibt es nicht, und Pläne können sich ändern.
+Das ist geplant. Einen Termin gibt es nicht, und Pläne können sich ändern.
 
 | Idee | Was du davon hast |
 | --- | --- |
-| **Verbrauch pro Lauf** | Wie viel Strom ein Waschgang gebraucht und was er gekostet hat. |
 | **Start ohne Internet** | Geräte mit lokaler Verbindung funktionieren auch, wenn Homebridge startet, während die Tuya-Cloud nicht erreichbar ist. |
 
 **Was fehlt dir?** [Schreib uns deinen Wunsch](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new?template=feature-request.yml), gerne auf Deutsch. Das Formular dauert eine Minute. Gibt es deinen Wunsch [schon](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues?q=is%3Aissue+label%3Aenhancement)? Dann gib ihm einen 👍, damit wir sehen, was am wichtigsten ist.
@@ -190,6 +189,16 @@ Bei Steckdosen, die den Verbrauch messen, erkennt das Plugin, ob das angeschloss
 - **Die Grenze lernt das Plugin selbst.** Beim allerersten Lauf kann sie noch zu niedrig sein. Nur wenn das Gerät im Standby mehr als 10 Watt braucht, musst du sie eintragen.
 - Sehr kleine Verbraucher melden viele Steckdosen mit 0 Watt. Dann geht es nicht, und das Log sagt es dir.
 - Am besten funktioniert es mit lokaler Verbindung.
+
+### Was hat der Lauf verbraucht und gekostet?
+
+Nach jedem Lauf steht im Log, wie lange das Gerät lief und wie viel Strom es gebraucht hat. In den Plugin-Einstellungen findest du unter **Energy of the last runs** die letzten fünf Läufe und den Durchschnitt. Für die Kosten trägst du unter **Energy per run** deinen Strompreis ein, zum Beispiel 0,35. Die Home-App kann diese Werte nicht anzeigen, ihre Mitteilung sagt nur, dass das Gerät fertig ist.
+
+- Das Plugin rechnet mit den Messwerten der Steckdose. Das ist kein geeichter Zähler, also nicht zum Abrechnen geeignet.
+- **„about“ (ungefähr):** Messwerte kamen aus der Cloud, und die sind seltener. Mit lokaler Verbindung ist es genauer.
+- **„at least“ (mindestens):** Ein Teil der Messwerte fehlt, zum Beispiel weil Homebridge länger als drei Minuten aus war.
+- Der allererste Lauf kann falsch sein, weil das Plugin die Grenze noch lernt.
+- Die letzten 20 Läufe liegen in der Datei `tuya-auto-runs.json` im Homebridge-Ordner. Sie enthält Geräte-IDs und Namen, aber keine Schlüssel, und wird nirgendwohin gesendet.
 
 ### Standby abschalten (Switch off the standby)
 

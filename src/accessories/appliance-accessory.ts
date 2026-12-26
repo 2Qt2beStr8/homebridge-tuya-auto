@@ -3,6 +3,10 @@ import { ApplianceWatch, finishMinutes, readMemory } from '../appliance.js';
 import type { ApplianceEvent } from '../appliance.js';
 import { LeftOnWatch, minutesSetting } from '../left-on.js';
 import type { LeftOnMemory } from '../left-on.js';
+import { RunMeter, readMeter } from '../run-meter.js';
+import type { Run } from '../run-meter.js';
+import { runSentence } from '../run-text.js';
+import type { EnergyPrice } from '../run-text.js';
 import type { Classification } from '../engine/classify.js';
 import type { Log } from '../tuya/api.js';
 import { SwitchOffOrder } from '../switch-off.js';
@@ -13,6 +17,7 @@ import type { Delivery, Reading } from '../valve-shutdown.js';
 /** The "finished" sensor stays on for this long, or until the appliance starts again. */
 export const FINISHED_MS = 600_000;
 const MEMORY_KEY = 'appliance';
+const METER_KEY = 'meter';
 
 const LEFT_ON_KEY = 'leftOn';
 const FINISHED_AT_KEY = 'finishedAt';
@@ -44,6 +49,9 @@ export interface ApplianceHooks {
   read: () => Promise<readonly Reading[]>;
   /** True if the power readings are fresh, which is only sure with a local connection. */
   fresh: () => boolean;
+  /** Keeps a finished run for the settings page. */
+  record: (run: Run) => void;
+  price: EnergyPrice | undefined;
 }
 
 const LABELS = { running: 'running', finished: 'finished', leftOn: 'left on' } as const;
@@ -55,6 +63,7 @@ type Sensor = keyof typeof LABELS;
  */
 export class ApplianceAccessory {
   private readonly watch: ApplianceWatch | undefined;
+  private readonly meter: RunMeter | undefined;
   private readonly leftOn: LeftOnWatch | undefined;
   private readonly switches: string[];
   private readonly power: { code: string; divisor: number } | undefined;
@@ -112,6 +121,9 @@ export class ApplianceAccessory {
       this.watch = new ApplianceWatch({ watts: typeof watts === 'number' && Number.isFinite(watts) && watts > 0 ? watts : undefined, finishMs: finishMinutes(setting.applianceMinutes) * 60_000 }, memory, event => {
         this.handle(event);
       });
+      const measured = readMeter(accessory.context[METER_KEY]);
+      accessory.context[METER_KEY] = measured;
+      this.meter = new RunMeter(measured);
       const standby = minutesSetting(setting.standbyOffMinutes);
       this.standbyMs = standby === undefined ? undefined : standby * 60_000;
     }
@@ -147,6 +159,7 @@ export class ApplianceAccessory {
       const raw = value(this.power.code);
       // An outlet that is off may keep its last power reading, so the switch decides.
       this.watts = on === false ? 0 : typeof raw === 'number' ? raw / this.power.divisor : undefined;
+      this.measure();
       this.watch.update(state.online ? this.watts : undefined, on === false);
       this.planStandby();
     }
@@ -178,6 +191,7 @@ export class ApplianceAccessory {
 
   dispose(): void {
     this.watch?.stop();
+    this.meter?.stop();
     this.leftOn?.stop();
     this.order.cancel();
     for (const timer of [this.finishedTimer, this.standbyTimer, this.leftOnTimer]) {
@@ -323,6 +337,13 @@ export class ApplianceAccessory {
     this.standbyTimer.unref();
   }
 
+  private measure(): void {
+    if (this.watch) {
+      const power = this.online ? this.watts : undefined;
+      this.meter?.update(power, power !== undefined && power >= this.watch.limit, this.watch.running, this.hooks.fresh());
+    }
+  }
+
   private save(): void {
     this.api.updatePlatformAccessories([this.accessory]);
   }
@@ -338,7 +359,15 @@ export class ApplianceAccessory {
       this.log.debug('%s: the appliance counts as running from %s W', name, limit);
     } else {
       this.setFinished(event === 'finished');
-      this.log.info(event === 'started' ? '%s: the appliance is running (more than %s W)' : '%s: the appliance has finished (less than %s W)', name, limit);
+      if (event === 'started') {
+        this.log.info('%s: the appliance is running (more than %s W)', name, limit);
+      } else {
+        const run = this.meter?.finish();
+        this.log.info('%s: the appliance has finished (less than %s W).%s', name, limit, run ? ` ${runSentence(run, this.hooks.price)}` : '');
+        if (run) {
+          this.hooks.record(run);
+        }
+      }
       if (event === 'started') {
         this.forgetStandby();
         if (this.order.open && this.orderReason === 'standby') {

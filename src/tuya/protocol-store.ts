@@ -1,4 +1,4 @@
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readEntries, writeEntries } from '../json-file.js';
 import type { FoundProtocol } from './local.js';
 
 function isFound(value: unknown): value is FoundProtocol {
@@ -43,28 +43,15 @@ export class ProtocolStore {
   /** The file is read every time, because another bridge with this plugin may have written to it. */
   private read(): Map<string, FoundProtocol> {
     const all = new Map<string, FoundProtocol>();
-    try {
-      const parsed: unknown = JSON.parse(readFileSync(this.file, 'utf8'));
-      if (typeof parsed === 'object' && parsed !== null) {
-        for (const [id, value] of Object.entries(parsed)) {
-          if (isFound(value)) {
-            all.set(id, value);
-          }
-        }
+    for (const [id, value] of readEntries(this.file)) {
+      if (isFound(value)) {
+        all.set(id, value);
       }
-    } catch {
-      // Missing or damaged: nothing is known yet. The next write creates it again.
     }
     return all;
   }
 
   private write(all: Map<string, FoundProtocol>): void {
-    const temporary = `${this.file}.${process.pid}.tmp`;
-    try {
-      writeFileSync(temporary, JSON.stringify(Object.fromEntries(all), null, 2), { mode: 0o600 });
-      renameSync(temporary, this.file);
-    } catch (error) {
-      this.onError(error instanceof Error ? error.message : String(error));
-    }
+    writeEntries(this.file, all, this.onError);
   }
 }

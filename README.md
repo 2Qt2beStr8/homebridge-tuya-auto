@@ -38,15 +38,14 @@ Tuya Auto is a dynamic platform plugin for [Homebridge](https://homebridge.io). 
 - **Optional local control:** supported outlets and switches can be read and switched directly over the LAN (Tuya protocols 3.3, 3.4 and 3.5).
 - **Irrigation timers:** switches can be exposed as HomeKit irrigation valves, including pumps with a device-specific run-time setting.
 - **Optional Matter:** outlets can be exposed through Matter to make power, voltage and current available to compatible Home apps.
-- **Outlets that think along** (optional): get told when the washing machine has finished, when the heated blanket was left on, and let the plugin switch off the standby. See [Outlets that think along](#outlets-that-think-along).
+- **Outlets that think along** (optional): get told when the washing machine has finished and what the run has cost, when the heated blanket was left on, and let the plugin switch off the standby. See [Outlets that think along](#outlets-that-think-along).
 
 ## Coming soon
 
-These ideas are planned. There is no date, and plans can change.
+This is planned. There is no date, and plans can change. More is in the [project roadmap](ROADMAP.md).
 
 | Idea | What you get |
 | --- | --- |
-| **Energy per run** | How much electricity a run of the washing machine used, and what it cost. |
 | **Start without internet** | Devices with a local connection also work if Homebridge starts while the Tuya cloud cannot be reached. |
 
 **What do you miss?** [Tell us your wish](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new?template=feature-request.yml). The form takes a minute, and you are welcome to write in English or German. If your wish is [already there](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues?q=is%3Aissue+label%3Aenhancement), give it a 👍 so we can see what matters most.
@@ -182,6 +181,8 @@ The schema requires `name`, `accessId`, `accessKey`, `countryCode`, `username` a
 | `matter` | Expose all eligible outlets through Matter. | `false` |
 | `localConnection` | Try LAN connections for all outlets and switches (a pump or valve is searched for too). | `false` |
 | `experimentalDevices` | Enable experimental fans, climate and air-device mappings. | `false` |
+| `energyPrice` | Optional price of one kWh, for example `0.35`. Used for the cost of a run, see [Outlets that think along](#outlets-that-think-along). | none |
+| `currency` | Optional currency of this price. | `EUR` |
 | `devices` | Per-device overrides and optional local settings. | No default is defined |
 | `debug` | Include detected data points and measurement details in logs. | `false` |
 
@@ -305,6 +306,16 @@ The plugin can tell from the power of an outlet whether the appliance behind it 
 - Outlets often report very small loads as 0 W. Such an appliance cannot be watched, and the log says so.
 - The local connection is recommended. Through the cloud, some outlets report their power only now and then.
 - While the outlet is offline, nothing changes.
+
+#### Energy per run
+
+After every run, the log tells how long the appliance ran and how much energy it used, for example `It ran for 1 h 52 min and used 0.84 kWh (0.29 EUR).` The plugin settings show the last five runs and the average under **Energy of the last runs**. For the cost, enter your price under **Energy per run**. The Home app has no place for these values, so its notification only says that the appliance has finished.
+
+- The plugin adds up the power readings of the outlet. This is not a calibrated meter, so do not use it for billing.
+- **"about"** means that readings came from the cloud. Some outlets report there only now and then. The local connection is more exact.
+- **"at least"** means that the power was not known for a part of the run, for example because Homebridge was off for more than three minutes.
+- The time below the limit at the end does not count, breaks in between do. The very first run can be wrong, because the plugin is still learning the limit.
+- The last 20 runs are kept in the file `tuya-auto-runs.json` in the Homebridge storage folder, with device IDs and names, but no keys. Nothing is sent anywhere. You can delete the file at any time.
 
 #### Switch off the standby
 

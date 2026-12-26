@@ -1,11 +1,19 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
 import type { TestContext } from 'node:test';
 import type { Log, TuyaApi } from './tuya/api.js';
 import { TuyaAutoPlatform, describeWithHint } from './platform.js';
 import { TuyaCloudError, fetchDevices } from './tuya/devices.js';
 import type { TuyaDevice } from './tuya/types.js';
 import { ReportLog } from './local-report.js';
+import { RUN_FILE, runOverview } from './run-store.js';
+
+/** The storage folder of Homebridge in these tests. */
+const storage = mkdtempSync(join(tmpdir(), 'tuya-auto-'));
+after(() => { rmSync(storage, { recursive: true, force: true }); });
 
 test('does not apply an in-flight cloud refresh after shutdown', async () => {
   type DeviceListResponse = {
@@ -637,7 +645,7 @@ test('an app account without devices is explained at the start', async () => {
 interface FakeSensorAccessory { UUID: string; displayName: string; context: Record<string, unknown>; services: Map<string, Map<string, unknown>> }
 
 /** A platform with an outlet in Matter whose appliance is watched. Homebridge starts with `cached`. */
-function applianceSetup(setting: boolean | object, cached: FakeSensorAccessory[] = []): {
+function applianceSetup(setting: boolean | object, cached: FakeSensorAccessory[] = [], more: object = {}): {
   target: { links: Map<string, object>; cloud: TuyaApi };
   sync: (cloud: TuyaApi, log: Log, devices: TuyaDevice[]) => void;
   live: (update: object) => void;
@@ -682,6 +690,7 @@ function applianceSetup(setting: boolean | object, cached: FakeSensorAccessory[]
   const matter = { deviceTypes: {}, registerPlatformAccessories: () => Promise.resolve(), unregisterPlatformAccessories: () => Promise.resolve(), updateAccessoryState: () => Promise.resolve() };
   const api = {
     matter,
+    user: { storagePath: () => storage },
     hap: { Service: { AccessoryInformation: 'AccessoryInformation', OccupancySensor: 'OccupancySensor' }, Characteristic: { ...names, OccupancyDetected: occupancy }, uuid: { generate: (seed: string) => seed } },
     platformAccessory: Accessory,
     on: (name: string, listener: () => void) => { listeners.set(name, listener); },
@@ -689,7 +698,7 @@ function applianceSetup(setting: boolean | object, cached: FakeSensorAccessory[]
     unregisterPlatformAccessories: (_plugin: string, _platform: string, list: FakeSensorAccessory[]) => { unregistered.push(...list); },
     updatePlatformAccessories: () => undefined,
   };
-  const config = { platform: 'TuyaAuto', accessId: 'x', accessKey: 'x', username: 'x', password: 'x', matter: true, devices: [{ name: 'lamp', ...(typeof setting === 'boolean' ? { appliance: setting } : setting) }] };
+  const config = { platform: 'TuyaAuto', accessId: 'x', accessKey: 'x', username: 'x', password: 'x', matter: true, ...more, devices: [{ name: 'lamp', ...(typeof setting === 'boolean' ? { appliance: setting } : setting) }] };
   const platform = new TuyaAutoPlatform(log as never, config, api as never);
   for (const accessory of cached) {
     platform.configureAccessory(accessory as never);
@@ -920,4 +929,35 @@ test('the standby time starts anew after every run, and rising power stops the o
   await pass(t, 80);
   assert.equal(commands.length, 1);
   shutdown();
+});
+
+test('after a run the log and the settings page tell its duration, energy and cost, also over a restart', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  rmSync(join(storage, RUN_FILE), { force: true });
+  const local = { connected: true, stop: () => undefined };
+  const first = applianceSetup(true, [], { energyPrice: 0.35 });
+  first.sync(noCloud, first.log, [lamp()]);
+  first.target.links.set('lamp-id', local);
+  first.live(turnedOn(20_000));
+  await pass(t, 1800, 30);
+  first.shutdown();
+  const stored = first.registered.map(item => ({ ...item, context: JSON.parse(JSON.stringify(item.context)) as Record<string, unknown> }));
+  assert.equal(runOverview(join(storage, RUN_FILE), undefined).length, 0, 'the run is still going on');
+
+  await pass(t, 60, 30);
+  const [accessory] = first.registered;
+  if (accessory) accessory.context = stored[0]?.context ?? {};
+  const second = applianceSetup(true, first.registered, { energyPrice: 0.35 });
+  const running = { ...lamp(), status: [{ code: 'switch_1', value: true }, { code: 'cur_power', value: 20_000 }] } as TuyaDevice;
+  second.target.links.set('lamp-id', local);
+  second.sync(noCloud, second.log, [running]);
+  second.target.links.set('lamp-id', local);
+  await pass(t, 1740, 30);
+  second.live(turnedOn(5));
+  await pass(t, 299);
+  assert.equal(second.lines.some(line => line.includes('has finished')), false);
+  await pass(t, 2);
+  assert.equal(second.lines.find(line => line.includes('has finished')), 'lamp: the appliance has finished (less than 10.0 W). It ran for 1 h and used 2.00 kWh (0.70 EUR).');
+  assert.deepEqual(runOverview(join(storage, RUN_FILE), undefined).map(item => [item.name, item.runs.map(run => run.text)]), [['lamp', ['1 h, 2.00 kWh']]]);
+  second.shutdown();
 });

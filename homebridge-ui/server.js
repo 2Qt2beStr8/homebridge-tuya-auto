@@ -1,5 +1,8 @@
+import { join } from 'node:path';
 import { HomebridgePluginUiServer, RequestError } from '@homebridge/plugin-ui-utils';
 import { buildDeviceDiagnosticReport } from '../dist/diagnostics.js';
+import { RUN_FILE, runOverview } from '../dist/run-store.js';
+import { readPrice } from '../dist/run-text.js';
 import { TuyaApi } from '../dist/tuya/api.js';
 import { TuyaCloudError, fetchDevices } from '../dist/tuya/devices.js';
 import { cloudFailureMessage, connectedMessage } from '../dist/ui-message.js';
@@ -31,7 +34,14 @@ class TuyaAutoUiServer extends HomebridgePluginUiServer {
     this.session = undefined;
     this.onRequest('/devices', this.listDevices.bind(this));
     this.onRequest('/diagnostic', this.exportDiagnostic.bind(this));
+    this.onRequest('/runs', this.listRuns.bind(this));
     this.ready();
+  }
+
+  /** The last runs of the watched appliances. They come from a file of the plugin, not from the Tuya Cloud. */
+  async listRuns(payload) {
+    const folder = this.homebridgeStoragePath;
+    return { devices: folder ? runOverview(join(folder, RUN_FILE), readPrice(payload?.price, payload?.currency)) : [] };
   }
 
   async connect(configValue) {

@@ -35,6 +35,8 @@ import { fetchLocalKey, shouldRecheckKey } from './tuya/local-key.js';
 import { TuyaMqtt } from './tuya/mqtt.js';
 import type { MqttUpdate } from './tuya/mqtt.js';
 import { ProtocolStore } from './tuya/protocol-store.js';
+import { RUN_FILE, RunStore } from './run-store.js';
+import { readPrice } from './run-text.js';
 import type { DeviceStatus, TuyaDevice } from './tuya/types.js';
 import { connectedMessage } from './ui-message.js';
 import { VALVE_DEFAULT_SECONDS, VALVE_MAX_SECONDS, VALVE_MIN_SECONDS, clampDuration, countdownFor, countdownValue, limitStoredDuration, wantsValve, withoutPresetRunTime } from './valve.js';
@@ -77,6 +79,9 @@ export interface TuyaAutoConfig extends PlatformConfig {
   matter?: boolean;
   experimentalDevices?: boolean;
   localConnection?: boolean;
+  /** Price of one kilowatt hour, for the cost of a run. */
+  energyPrice?: number;
+  currency?: string;
   devices?: (DeviceSetting & LocalSetting)[];
   debug?: boolean;
 }
@@ -264,6 +269,12 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       send: code => this.switchOutletOff(device, code),
       read: () => this.readOutlet(device.id),
       fresh: () => this.links.get(device.id)?.connected === true,
+      record: run => {
+        new RunStore(join(this.api.user.storagePath(), RUN_FILE), message => {
+          this.log.debug('The run could not be saved for the settings page: %s', message);
+        }).add(device.id, accessory.displayName, run);
+      },
+      price: readPrice(this.config.energyPrice, this.config.currency),
     });
     appliance.rename(device.name);
     this.appliances.set(device.id, appliance);
