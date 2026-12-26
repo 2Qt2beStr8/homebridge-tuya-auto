@@ -28,11 +28,7 @@ Mit diesem Plugin für [Homebridge](https://homebridge.io) steuerst du deine Ger
 
 ## Bald verfügbar
 
-Das ist geplant. Einen Termin gibt es nicht, und Pläne können sich ändern.
-
-| Idee | Was du davon hast |
-| --- | --- |
-| **Einfachere Anmeldung** | Per QR-Code mit der Smart-Life- oder Tuya-Smart-App anmelden, ohne eigenes Cloud-Projekt. Ob das gut genug funktioniert, ist noch offen. |
+Die bisherigen Ideen stecken schon in dieser Version. Was als Nächstes kommt, ist noch nicht entschieden, und dein Wunsch kann den Ausschlag geben.
 
 **Was fehlt dir?** [Schreib uns deinen Wunsch](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new?template=feature-request.yml), gerne auf Deutsch. Das Formular dauert eine Minute. Gibt es deinen Wunsch [schon](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues?q=is%3Aissue+label%3Aenhancement)? Dann gib ihm einen 👍, damit wir sehen, was am wichtigsten ist.
 

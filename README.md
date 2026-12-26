@@ -42,11 +42,7 @@ Tuya Auto is a dynamic platform plugin for [Homebridge](https://homebridge.io). 
 
 ## Coming soon
 
-This is planned. There is no date, and plans can change. More is in the [project roadmap](ROADMAP.md).
-
-| Idea | What you get |
-| --- | --- |
-| **Simpler sign-in** | Sign in with a QR code in the Smart Life or Tuya Smart app, without a Tuya cloud project of your own. It is not certain yet whether this works well enough. |
+The ideas that stood here are part of this version. What comes next is not decided yet, and your wish can make the difference. The larger topics are in the [project roadmap](ROADMAP.md).
 
 **What do you miss?** [Tell us your wish](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new?template=feature-request.yml). The form takes a minute, and you are welcome to write in English or German. If your wish is [already there](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues?q=is%3Aissue+label%3Aenhancement), give it a 👍 so we can see what matters most.
 
