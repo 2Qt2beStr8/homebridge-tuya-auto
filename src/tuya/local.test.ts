@@ -295,3 +295,32 @@ test('the end of a connection that worked is reported once, not the end of a fai
   sockets.at(-1)?.emit('close');
   assert.equal(ends, 1);
 });
+
+test('the search tries every protocol once, without a second round for an unanswered handshake', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const sockets: FakeSocket[] = [];
+  const tried: string[] = [];
+  const warnings: string[] = [];
+  const link = new LocalLink(
+    { deviceId: 'device', name: 'Device', ip: '127.0.0.1', key: key.toString('utf8'), measure: [18, 19, 20] },
+    { info: () => undefined, warn: (text: string) => { warnings.push(text); }, debug: () => undefined, error: () => undefined } as unknown as Log,
+    () => {},
+    (() => {
+      const socket = new FakeSocket();
+      sockets.push(socket);
+      return socket as unknown as net.Socket;
+    }),
+  );
+  link.start();
+  for (let i = 0; i < 9; i += 1) {
+    const socket = sockets.at(-1);
+    const inner = link as unknown as { version: string; plain: boolean };
+    tried.push(inner.version + (inner.plain ? ' plain' : ''));
+    socket?.emit('connect');
+    socket?.emit('close');
+    assert.equal(warnings.length, i < 3 ? 0 : 1, `after try ${i + 1}`);
+    t.mock.timers.tick(60_000);
+  }
+  assert.deepEqual(tried, ['3.3', '3.3 plain', '3.4', '3.5', '3.3', '3.3 plain', '3.4', '3.5', '3.3']);
+  link.stop();
+});

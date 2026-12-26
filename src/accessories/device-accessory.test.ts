@@ -781,3 +781,25 @@ void test('a garage door that does not arrive is not shown as moving for ever', 
   await advance(60_002);
   assert.equal(state.value, 1, 'closed, as the contact says');
 }));
+
+void test('a cover without a position follows the Tuya app and keeps its position after a stop and a restart', async () => {
+  const schema = [entry('control', 'Enum', { range: ['open', 'stop', 'close'] })];
+  const first = build({ category: 'cl', schema, status: [{ code: 'control', value: 'open' }] });
+  const current = first.accessory.service('WindowCovering').char('CurrentPosition');
+  first.subject.update({ online: true, status: [{ code: 'control', value: 'close' }] });
+  assert.equal(current.value, 0, 'closed in the Tuya app');
+  assert.equal(first.saves.length, 1);
+  first.subject.update({ online: true, status: [{ code: 'control', value: 'stop' }] });
+  assert.equal(current.value, 0);
+  assert.equal(first.saves.length, 1);
+
+  const second = build({ category: 'cl', schema, status: [{ code: 'control', value: 'stop' }], context: first.accessory.context });
+  assert.equal(second.accessory.service('WindowCovering').char('CurrentPosition').get(), 0);
+  await second.accessory.service('WindowCovering').char('TargetPosition').set(100);
+  assert.equal(second.accessory.service('WindowCovering').char('CurrentPosition').value, 100);
+  assert.equal(second.accessory.context['coverPosition'], 100);
+
+  const third = build({ category: 'cl', schema, status: [{ code: 'control', value: 'close' }] });
+  third.subject.update({ online: true, status: [{ code: 'control', value: 'stop' }] });
+  assert.equal(third.accessory.service('WindowCovering').char('CurrentPosition').value, 0, 'known since the start');
+});

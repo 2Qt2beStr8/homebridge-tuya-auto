@@ -21,7 +21,7 @@ const LOW_BATTERY_PERCENT = 20;
 const MIRED_MIN = 140;
 const MIRED_MAX = 500;
 const COLOR_DEBOUNCE_MS = 150;
-const COVER_POSITION_KEY = '__position';
+const COVER_POSITION_KEY = 'coverPosition';
 const EVE = {
   volts: 'E863F10A-079E-48FF-8F27-9C2605A29F52',
   amperes: 'E863F126-079E-48FF-8F27-9C2605A29F52',
@@ -536,10 +536,29 @@ export class DeviceAccessory implements AccessoryContext {
     }
   }
 
+  /** Where the last command moves a cover that does not report its position. Undefined after a stop. */
+  private lastCoverCommand(cover: CoverCapability): number | undefined {
+    const last = cover.command && this.values.get(cover.command.code);
+    if (last === undefined || (last !== cover.command?.open && last !== cover.command?.close)) {
+      return undefined;
+    }
+    return last === cover.command.open ? 100 : 0;
+  }
+
+  /** Keeps the position of a cover that does not report it, for the time after a stop and after a restart. True if it changed. */
+  private rememberCover(cover: CoverCapability): boolean {
+    const position = cover.target || cover.current ? undefined : this.lastCoverCommand(cover);
+    if (position === undefined || this.accessory.context[COVER_POSITION_KEY] === position) {
+      return false;
+    }
+    this.accessory.context[COVER_POSITION_KEY] = position;
+    return true;
+  }
+
   private coverPosition(cover: CoverCapability, which: 'current' | 'target'): number | undefined {
     const range = which === 'current' ? (cover.current ?? cover.target) : (cover.target ?? cover.current);
     if (!range) {
-      const stored = this.values.get(COVER_POSITION_KEY);
+      const stored: unknown = this.accessory.context[COVER_POSITION_KEY];
       return typeof stored === 'number' ? stored : 100;
     }
     const fraction = rangeFraction(this.number(range.code, range.divisor), range);
@@ -554,7 +573,6 @@ export class DeviceAccessory implements AccessoryContext {
     if (cover.command) {
       const open = position >= 50;
       await this.command(cover.command.code, open ? cover.command.open : cover.command.close);
-      this.values.set(COVER_POSITION_KEY, open ? 100 : 0);
       for (const push of this.updaters) {
         push();
       }
@@ -569,6 +587,12 @@ export class DeviceAccessory implements AccessoryContext {
       return;
     }
     const C = this.Characteristic;
+    this.rememberCover(cover);
+    this.updaters.push(() => {
+      if (this.rememberCover(cover)) {
+        this.api.updatePlatformAccessories([this.accessory]);
+      }
+    });
     const service = this.accessory.getService(this.Service.WindowCovering) ?? this.accessory.addService(this.Service.WindowCovering, this.name);
     this.bind(service.getCharacteristic(C.CurrentPosition), () => this.coverPosition(cover, 'current'));
     this.bind(
