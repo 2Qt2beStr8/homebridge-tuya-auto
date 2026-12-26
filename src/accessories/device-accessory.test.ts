@@ -6,6 +6,8 @@ import type { Log, TuyaApi } from '../tuya/api.js';
 import type { DeviceStatus, SchemaEntry, TuyaDevice } from '../tuya/types.js';
 import { readShutdown } from '../valve-shutdown.js';
 import { DeviceAccessory } from './device-accessory.js';
+import { ExtraAccessory } from './extra-accessory.js';
+import { classifyExtra } from '../engine/extra.js';
 
 /**
  * A small stand-in for the parts of Homebridge that DeviceAccessory uses.
@@ -458,6 +460,46 @@ void test('a device that reports off while the shutdown order is open says so an
   assert.equal(readShutdown(h.accessory.context, 'switch').offPending, true);
 }));
 
+void test('a device that is turned off outside HomeKit ends the timer, says so and gets no further command', withClock(async () => {
+  const h = build({ schema: VALVE_SCHEMA, status: [{ code: 'switch', value: false }], valve: true });
+  const valve = h.accessory.service('Valve', 'switch');
+  await valve.char('SetDuration').set(300);
+  await valve.char('Active').set(ACTIVE);
+  await advance(70_000);
+  h.cloud.status = [{ code: 'switch', value: false }];
+  h.subject.update({ online: true, status: [{ code: 'switch', value: false }] });
+  await advance(0);
+  assert.ok(h.logs.some(line => line.includes('the valve timer ends because the device was turned off outside HomeKit')));
+  assert.deepEqual(readShutdown(h.accessory.context, 'switch'), { endsAt: undefined, offPending: false });
+  await advance(300_000);
+  assert.equal(h.logs.some(line => line.includes('the timer ended, turning off')), false);
+  assert.deepEqual(h.cloud.sent(), [['switch', true]]);
+}));
+
+void test('turning the valve off while it is still being turned on switches it off afterwards', withClock(async () => {
+  const h = build({ schema: VALVE_SCHEMA, status: [{ code: 'switch', value: false }], valve: true });
+  const valve = h.accessory.service('Valve', 'switch');
+  let finishOn: () => void = () => undefined;
+  const slow = new Promise<void>(resolve => { finishOn = resolve; });
+  const order: unknown[] = [];
+  h.subject.localCommand = async (_code, value) => {
+    if (value === true) {
+      await slow;
+    }
+    order.push(value);
+    return true;
+  };
+  const on = valve.char('Active').set(1);
+  const off = valve.char('Active').set(0);
+  finishOn();
+  await on;
+  await off;
+  await advance(0);
+  assert.deepEqual(order, [true, false]);
+  assert.equal(h.subject.flag('switch'), false);
+  assert.deepEqual(readShutdown(h.accessory.context, 'switch'), { endsAt: undefined, offPending: false });
+}));
+
 void test('turning the valve off in the Home app sends the command and waits for the confirmation', withClock(async () => {
   const h = build({ schema: VALVE_SCHEMA, status: [{ code: 'switch', value: true }], valve: true });
   const valve = h.accessory.service('Valve', 'switch');
@@ -655,3 +697,87 @@ void test('a temperature and humidity sensor reports scaled values and a low bat
   assert.equal(h.accessory.service('HumiditySensor').char('CurrentRelativeHumidity').get(), 48);
   assert.equal(h.accessory.service('Battery').char('StatusLowBattery').get(), 1);
 });
+
+void test('a sensor that counts in Fahrenheit is shown in Celsius', () => {
+  const h = build({ schema: [entry('temp_current', 'Integer', { unit: '℉', min: -40, max: 2120, scale: 1 }, 'ro')], status: [{ code: 'temp_current', value: 720 }] });
+  const temperature = h.accessory.service('TemperatureSensor').char('CurrentTemperature');
+  assert.equal(temperature.get(), 22.2);
+  assert.deepEqual([temperature.props['minValue'], temperature.props['maxValue']], [-20, 100]);
+});
+
+void test('a sensor that counts in Celsius stays as it is', () => {
+  const h = build({ schema: [entry('temp_current', 'Integer', { unit: '℃', min: -200, max: 600, scale: 1 }, 'ro')], status: [{ code: 'temp_current', value: 215 }] });
+  assert.equal(h.accessory.service('TemperatureSensor').char('CurrentTemperature').get(), 21.5);
+});
+
+void test('a thermostat that counts in Fahrenheit is read and set in Celsius', async () => {
+  const h = build({ schema: SWITCH, status: [] });
+  const accessory = new FakeAccessory();
+  const cloud = new FakeCloud();
+  const device: TuyaDevice = {
+    id: 'dev2', name: 'Thermostat', category: 'wk', online: true, productId: 'p', productName: 'P', ownerId: 'o',
+    schema: [entry('switch', 'Boolean'), entry('temp_set', 'Integer', { unit: '℉', min: 41, max: 95, scale: 0, step: 1 }), entry('temp_current', 'Integer', { unit: '℉', min: 0, max: 200, scale: 0 }, 'ro')],
+    status: [{ code: 'switch', value: true }, { code: 'temp_set', value: 70 }, { code: 'temp_current', value: 68 }],
+  };
+  const plan = classifyExtra(device);
+  assert.ok(plan);
+  new ExtraAccessory(h.subject.api, cloud as unknown as TuyaApi, h.subject.log, accessory as unknown as PlatformAccessory, device, plan);
+  const service = accessory.service('Thermostat');
+  assert.equal(service.char('CurrentTemperature').get(), 20);
+  assert.equal(service.char('TargetTemperature').get(), 21.1);
+  assert.deepEqual([service.char('TargetTemperature').props['minValue'], service.char('TargetTemperature').props['maxValue']], [5, 35]);
+  await service.char('TargetTemperature').set(22.2);
+  assert.deepEqual(cloud.sent(), [['temp_set', 72]]);
+});
+
+void test('a local command from the Home app is not logged as a change from outside', async () => {
+  const h = build({ schema: SWITCH, status: [{ code: 'switch_1', value: false }] });
+  h.subject.localCommand = (code, value) => {
+    h.subject.update({ online: true, status: [{ code, value }] });
+    return Promise.resolve(true);
+  };
+  await h.accessory.service('Switch', 'switch_1').char('On').set(true);
+  assert.equal(h.logs.some(line => line.includes('outside HomeKit')), false, h.logs.join(' | '));
+  h.subject.update({ online: true, status: [{ code: 'switch_1', value: false }] });
+  assert.equal(h.logs.some(line => line.includes('turned off (changed outside HomeKit)')), true);
+});
+
+void test('a cover without a position shows its new position at once', async () => {
+  const h = build({ category: 'cl', schema: [entry('control', 'Enum', { range: ['open', 'stop', 'close'] })], status: [{ code: 'control', value: 'open' }] });
+  const service = h.accessory.service('WindowCovering');
+  await service.char('TargetPosition').set(0);
+  assert.equal(service.char('CurrentPosition').value, 0);
+});
+
+void test('a valve of a removed device is not switched off any more', withClock(async () => {
+  const h = build({ schema: VALVE_SCHEMA, status: [{ code: 'switch', value: false }], valve: true });
+  await h.accessory.service('Valve', 'switch').char('Active').set(ACTIVE);
+  h.cloud.failPost = true;
+  await advance(600_000);
+  const attempts = h.cloud.sent().length;
+  assert.ok(attempts >= 2, 'the timer has ended and the plugin tries to turn off');
+  h.subject.dispose();
+  await advance(600_000);
+  await advance(600_000);
+  assert.equal(h.cloud.sent().length, attempts);
+}));
+
+void test('a garage door that does not arrive is not shown as moving for ever', withClock(async () => {
+  const h = build({ schema: SWITCH, status: [] });
+  const accessory = new FakeAccessory();
+  const cloud = new FakeCloud();
+  const device: TuyaDevice = {
+    id: 'dev3', name: 'Garage', category: 'ckmkzq', online: true, productId: 'p', productName: 'P', ownerId: 'o',
+    schema: [entry('switch_1', 'Boolean'), entry('doorcontact_state', 'Boolean', {}, 'ro')],
+    status: [{ code: 'switch_1', value: false }, { code: 'doorcontact_state', value: false }],
+  };
+  const plan = classifyExtra(device);
+  assert.ok(plan);
+  const garage = new ExtraAccessory(h.subject.api, cloud as unknown as TuyaApi, h.subject.log, accessory as unknown as PlatformAccessory, device, plan);
+  const state = accessory.service('GarageDoorOpener').char('CurrentDoorState');
+  await accessory.service('GarageDoorOpener').char('TargetDoorState').set(0);
+  garage.update({ online: true, status: [] });
+  assert.equal(state.value, 2, 'opening');
+  await advance(60_002);
+  assert.equal(state.value, 1, 'closed, as the contact says');
+}));

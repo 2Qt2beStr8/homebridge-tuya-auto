@@ -215,3 +215,141 @@ test('ignores non-finite numeric datapoint values', () => {
   const raw = JSON.stringify({ protocol: 4, t: 1, data: encrypt(inner) });
   assert.deepEqual(parseMessage(raw, PASSWORD), { deviceId: 'dev1', status: [{ code: 'switch_1', value: true }] });
 });
+
+/** A connected TuyaMqtt with a client that the test controls. */
+async function liveSetup(subscribeError?: Error): Promise<{ mqtt: TuyaMqtt; client: EventEmitter; receive: (protocol: number, inner: object) => void }> {
+  const config = { url: 'ssl://example.com:8883', client_id: 'c', username: 'u', password: PASSWORD, source_topic: { device: 'topic' }, expire_time: 7200 };
+  const cloud = { uid: 'user', post: () => Promise.resolve({ success: true, result: config }) } as unknown as TuyaApi;
+  const client = Object.assign(new EventEmitter(), {
+    end: () => undefined,
+    subscribe: (_topic: string, done: (error?: Error) => void) => { done(subscribeError); },
+  });
+  const log = { info() {}, warn() {}, error() {}, debug() {} } as unknown as Log;
+  const mqtt = new TuyaMqtt(cloud, log, () => undefined, (() => client) as unknown as typeof connect);
+  await mqtt.start();
+  const receive = (protocol: number, inner: object): void => {
+    client.emit('message', 'topic', Buffer.from(JSON.stringify({ protocol, t: 1, data: encrypt(JSON.stringify(inner)) })));
+  };
+  return { mqtt, client, receive };
+}
+
+const report = { devId: 'dev1', status: [{ code: 'switch_1', value: true }] };
+
+test('live updates count as arriving after a subscription, a message and a complete status update, until the connection drops', async () => {
+  const { mqtt, client, receive } = await liveSetup();
+  client.emit('connect');
+  mqtt.catchUp()();
+  assert.equal(mqtt.live, false, 'no message yet');
+  receive(4, report);
+  assert.equal(mqtt.live, true);
+  client.emit('close');
+  assert.equal(mqtt.live, false);
+  client.emit('connect');
+  assert.equal(mqtt.live, false, 'messages may have been missed');
+  mqtt.catchUp()();
+  assert.equal(mqtt.live, true);
+  await mqtt.start();
+  client.emit('connect');
+  mqtt.catchUp()();
+  assert.equal(mqtt.live, false, 'every new start has to prove itself');
+  mqtt.stop();
+});
+
+test('live updates do not count as arriving when the subscription fails', async () => {
+  const { mqtt, client, receive } = await liveSetup(new Error('refused'));
+  client.emit('connect');
+  receive(4, report);
+  mqtt.catchUp()();
+  assert.equal(mqtt.live, false);
+  mqtt.stop();
+});
+
+test('a connection that drops while the status is being read leaves a gap', async () => {
+  const { mqtt, client, receive } = await liveSetup();
+  client.emit('connect');
+  receive(4, report);
+  const caughtUp = mqtt.catchUp();
+  client.emit('close');
+  client.emit('connect');
+  caughtUp();
+  assert.equal(mqtt.live, false);
+  mqtt.stop();
+});
+
+test('a message that may stand for an unknown change asks for a status update, one about data points without a code does not', async () => {
+  const { mqtt, client, receive } = await liveSetup();
+  client.emit('connect');
+  receive(4, report);
+  mqtt.catchUp()();
+  receive(4, { devId: 'dev1', status: [{ dpId: 104, value: 5 }] });
+  assert.equal(mqtt.live, true);
+  receive(20, { devId: 'dev2', bizCode: 'bindUser', bizData: {} });
+  assert.equal(mqtt.live, false);
+  mqtt.catchUp()();
+  receive(4, { devId: 'dev1', status: [{ code: 'phase_a', value: { power: 5 } }] });
+  assert.equal(mqtt.live, false);
+  mqtt.stop();
+});
+
+test('a failed renewal keeps a working connection until it drops, a successful one replaces it', async () => {
+  const config = { url: 'ssl://example.com:8883', client_id: 'c', username: 'u', password: PASSWORD, source_topic: { device: 'topic' }, expire_time: 7200 };
+  let works = true;
+  const cloud = { uid: 'user', post: () => Promise.resolve(works ? { success: true, result: config } : { success: false, code: -1, msg: 'no network' }) } as unknown as TuyaApi;
+  const clients: (EventEmitter & { ended: boolean })[] = [];
+  const connectClient = (() => {
+    const client = Object.assign(new EventEmitter(), {
+      ended: false,
+      end() { client.ended = true; },
+      subscribe: (_topic: string, done: () => void) => { done(); },
+    });
+    clients.push(client);
+    return client;
+  }) as unknown as typeof connect;
+  const log = { info() {}, warn() {}, error() {}, debug() {} } as unknown as Log;
+  const updates: unknown[] = [];
+  const mqtt = new TuyaMqtt(cloud, log, update => { updates.push(update); }, connectClient);
+  const send = (client: EventEmitter | undefined): void => {
+    client?.emit('message', 'topic', Buffer.from(JSON.stringify({ protocol: 4, t: 1, data: encrypt(JSON.stringify(report)) })));
+  };
+  await mqtt.start();
+  clients[0]?.emit('connect');
+  send(clients[0]);
+  mqtt.catchUp()();
+  assert.equal(mqtt.live, true);
+
+  works = false;
+  await mqtt.start();
+  assert.equal(clients[0]?.ended, false);
+  assert.equal(mqtt.live, true);
+  send(clients[0]);
+  assert.equal(updates.length, 2);
+  clients[0]?.emit('close');
+  assert.equal(clients[0]?.ended, true, 'expired access must not reconnect');
+  assert.equal(mqtt.live, false);
+
+  works = true;
+  await mqtt.start();
+  assert.equal(clients.length, 2);
+  clients[1]?.emit('connect');
+  clients[1]?.emit('close');
+  assert.equal(clients[1]?.ended, false, 'a connection with valid access reconnects by itself');
+  await mqtt.start();
+  assert.equal(clients[1]?.ended, true);
+  assert.equal(clients.length, 3);
+  mqtt.stop();
+});
+
+test('the same reason for missing live updates is reported once', async () => {
+  let answer: object = { success: false, code: 28841004, msg: 'quota' };
+  const cloud = { uid: 'user', post: () => Promise.resolve(answer) } as unknown as TuyaApi;
+  const warnings: string[] = [];
+  const log = { info() {}, warn(text: string, ...args: unknown[]) { warnings.push([text, ...args].join(' ')); }, error() {}, debug() {} } as unknown as Log;
+  const mqtt = new TuyaMqtt(cloud, log, () => undefined, (() => new EventEmitter()) as unknown as typeof connect);
+  await mqtt.start();
+  await mqtt.start();
+  assert.equal(warnings.length, 1);
+  answer = { success: false, code: -1, msg: 'no network' };
+  await mqtt.start();
+  assert.equal(warnings.length, 2);
+  mqtt.stop();
+});

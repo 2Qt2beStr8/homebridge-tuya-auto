@@ -5,6 +5,7 @@ import { renamedLabel } from '../naming.js';
 import { parseHsv, type Hsv } from '../light-color.js';
 import { batteryLevelFromState, normalizeBatteryLevel } from '../battery.js';
 import { rangeFraction, rangeRawValue } from '../range.js';
+import { toCelsius } from '../temperature.js';
 import { pruneServices, serviceKey } from './service-prune.js';
 import type { AccessoryContext, Of, Read, Value } from './accessory-context.js';
 import { ValveController } from './valve-controller.js';
@@ -39,6 +40,8 @@ export class DeviceAccessory implements AccessoryContext {
   private readonly valves: ValveController;
   name: string;
   online: boolean;
+  /** Values that a command from the Home app is switching to right now. A change to such a value does not come from outside. */
+  private readonly own = new Map<string, Value>();
   private pendingColor: { h?: number; s?: number } = {};
   private colorTimer: NodeJS.Timeout | undefined;
 
@@ -110,6 +113,14 @@ export class DeviceAccessory implements AccessoryContext {
     this.log.info('Renamed "%s" to "%s".', previous, name);
   }
 
+  /** The device is no longer in the Tuya account: nothing is sent to it any more. */
+  dispose(): void {
+    this.valves.dispose();
+    if (this.colorTimer) {
+      clearTimeout(this.colorTimer);
+    }
+  }
+
   private logMeasurements(): void {
     const power = this.find('power');
     const voltage = this.find('voltage');
@@ -153,7 +164,7 @@ export class DeviceAccessory implements AccessoryContext {
       if (before !== undefined && after !== undefined && before !== after) {
         if (!after && this.valves.hasOffOrder(code)) {
           this.log.info('%s: the device reports off. The shutdown order stays open until the device status confirms it.', this.label(code));
-        } else {
+        } else if (this.own.get(code) !== after) {
           this.log.info('%s: turned %s (changed outside HomeKit)', this.label(code), after ? 'on' : 'off');
         }
       }
@@ -234,6 +245,15 @@ export class DeviceAccessory implements AccessoryContext {
    * Resolves with how the command was delivered: 'local' means the device confirmed it, 'cloud' means the Tuya Cloud only accepted it.
    */
   async command(code: string, value: Value, options: { force?: boolean; optimistic?: boolean; proceed?: () => boolean } = {}): Promise<Delivery> {
+    this.own.set(code, value);
+    try {
+      return await this.deliver(code, value, options);
+    } finally {
+      this.own.delete(code);
+    }
+  }
+
+  private async deliver(code: string, value: Value, options: { force?: boolean; optimistic?: boolean; proceed?: () => boolean }): Promise<Delivery> {
     const dropped = 'the command was dropped because a newer run has started';
     if (options.proceed && !options.proceed()) {
       throw new Error(dropped);
@@ -535,6 +555,9 @@ export class DeviceAccessory implements AccessoryContext {
       const open = position >= 50;
       await this.command(cover.command.code, open ? cover.command.open : cover.command.close);
       this.values.set(COVER_POSITION_KEY, open ? 100 : 0);
+      for (const push of this.updaters) {
+        push();
+      }
       return;
     }
     throw this.failure();
@@ -614,7 +637,10 @@ export class DeviceAccessory implements AccessoryContext {
     const service = this.accessory.getService(this.Service.TemperatureSensor) ?? this.accessory.addService(this.Service.TemperatureSensor, this.name);
     const characteristic = service.getCharacteristic(this.Characteristic.CurrentTemperature);
     characteristic.setProps({ minValue: temperature.min, maxValue: temperature.max });
-    this.bind(characteristic, () => this.number(temperature.code, temperature.divisor));
+    this.bind(characteristic, () => {
+      const value = this.number(temperature.code, temperature.divisor);
+      return value !== undefined && temperature.fahrenheit ? toCelsius(value) : value;
+    });
   }
 
   private setupHumidity(): void {

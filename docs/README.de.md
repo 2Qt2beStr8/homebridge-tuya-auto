@@ -19,8 +19,8 @@ Mit diesem Plugin für [Homebridge](https://homebridge.io) steuerst du deine Ger
 | Funktion | Was sie macht |
 | --- | --- |
 | **Automatische Erkennung** | Gerätetyp und Werte liest das Plugin aus den Angaben von Tuya. |
-| **Schnelle Aktualisierung** | Änderungen kommen meist sofort an. Fällt das aus, fragt das Plugin alle zwei Minuten nach. |
-| **Neue Geräte** | Hinzugefügte, entfernte und umbenannte Geräte werden im laufenden Betrieb übernommen. |
+| **Schnelle Aktualisierung** | Änderungen kommen meist sofort an. Zusätzlich fragt das Plugin alle zehn Minuten nach, und alle zwei Minuten, wenn die sofortigen Meldungen ausfallen. |
+| **Neue Geräte** | Hinzugefügte, entfernte und umbenannte Geräte werden im laufenden Betrieb übernommen. Das kann bis zu zehn Minuten dauern. |
 | **Lokale Verbindung** (optional) | Steckdosen und Schalter lassen sich direkt im Heimnetz schalten, ohne Umweg über die Cloud. |
 | **Bewässerung** | Eine Pumpe oder ein Wasserventil bekommt in Apple Home einen Timer. |
 | **Matter** (optional) | Zeigt Leistung, Spannung und Strom von Steckdosen in Apple Home (ab iOS 27). |
@@ -182,7 +182,9 @@ Wasserventile erkennt das Plugin selbst. Eine einfache Pumpe stellst du unter **
 | --- | --- |
 | Anmeldung schlägt fehl (Code 1106) | Stimmen Landesvorwahl, App-Konto, App-Passwort und App? Ist das App-Konto mit dem Projekt verknüpft (**Devices > Link App Account**)? Wenn ja, trenne es dort und verknüpfe es neu. |
 | Anmeldung schlägt fehl (Code 1004 oder 2406) | Stimmen Rechenzentrum, Access ID und Access Secret? Bei 2406 auch: Ist das App-Konto verknüpft? |
+| Code 1013 | Die Uhr des Homebridge-Rechners geht falsch, zum Beispiel nach einem Stromausfall. Prüfe Datum und Uhrzeit. Das Plugin versucht es von selbst noch einmal. |
 | Code 28841002 | Das Testabo ist abgelaufen. Verlängere es auf der Tuya IoT Platform unter **Cloud > Cloud Services > IoT Core**. |
+| Code 28841004 | Die Anfragen deines Tuya-Projekts sind für diesen Monat aufgebraucht. Am 1. des nächsten Monats geht es weiter. Prüfe, ob noch andere Programme dasselbe Projekt nutzen. |
 | Code 28841105 | Dem Projekt fehlt ein Dienst. Abonniere die drei Dienste aus Schritt 1. |
 | „Live updates unavailable“ im Log | Prüfe die drei Dienste. Das Plugin läuft weiter und fragt alle zwei Minuten nach. |
 | „Tuya did not give the schema of this device“ im Log | Meist eine kurze Störung bei Tuya. Das Plugin versucht es von selbst noch einmal. |
@@ -196,9 +198,9 @@ Wasserventile erkennt das Plugin selbst. Eine einfache Pumpe stellst du unter **
 Wird ein Gerät nicht oder falsch erkannt, hilft ein Diagnosebericht. Er enthält keine Namen, IDs, Messwerte, Passwörter oder Schlüssel und wird nicht automatisch verschickt.
 
 1. Speichere zuerst deine Einstellungen.
-2. Tippe oben in den Plugin-Einstellungen auf **Load Tuya devices**. Ab Version 1.5 öffnest du dafür den Bereich **Connection check and device diagnostics** und tippst auf **Check connection and load devices**.
+2. Tippe oben in den Plugin-Einstellungen auf **Connection check and device diagnostics** und dann auf **Check connection and load devices**.
 3. Wähle das Gerät aus und tippe auf **Download diagnostic JSON**.
-4. Ab Version 1.5 wird der Bericht auch angezeigt, und du kannst ihn mit **Copy report** kopieren. Das ist auf dem iPhone der einfachste Weg.
+4. Der Bericht wird auch angezeigt, und du kannst ihn mit **Copy report** kopieren. Das ist auf dem iPhone der einfachste Weg.
 
 **Fehler melden, Geräte bestätigen oder einen Wunsch äußern**
 
@@ -211,7 +213,8 @@ Die Formulare sind auf Englisch, du kannst sie aber **gerne auf Deutsch ausfüll
 
 ## Gut zu wissen
 
-- Kostenlose Cloud-Projekte haben bei Tuya eine begrenzte Zahl an Anfragen pro Monat.
+- Tuya begrenzt die Anfragen pro Monat. Im Dezember 2026 nannte Tuya für IoT Core 26.000 im Monat. Rechnerisch braucht das Plugin für ein Zuhause 5.000 bis 6.000, solange die sofortigen Meldungen ankommen, sonst rund 22.000. Andere Programme mit demselben Projekt zählen mit.
+- Werte von Fühlern, die in Fahrenheit messen, rechnet das Plugin um.
 - Batteriesensoren melden sich oft nur, wenn sich ein Wert ändert.
 - Sehr kleine Verbraucher zeigen manche Steckdosen mit 0 Watt an, auch in der Tuya-App.
 - Apple Home rundet Temperaturen auf 0,5 °C.

@@ -1,7 +1,8 @@
 import { HomebridgePluginUiServer, RequestError } from '@homebridge/plugin-ui-utils';
 import { buildDeviceDiagnosticReport } from '../dist/diagnostics.js';
 import { TuyaApi } from '../dist/tuya/api.js';
-import { fetchDevices } from '../dist/tuya/devices.js';
+import { TuyaCloudError, fetchDevices } from '../dist/tuya/devices.js';
+import { cloudFailureMessage, connectedMessage } from '../dist/ui-message.js';
 
 const quietLog = {
   info() {},
@@ -47,7 +48,7 @@ class TuyaAutoUiServer extends HomebridgePluginUiServer {
       appSchema: config.appSchema === 'tuyaSmart' ? 'tuyaSmart' : 'smartlife',
     });
     if (!login.success) {
-      throw new RequestError(`Tuya Cloud login failed (code ${login.code}). Check the account and project settings.`, { status: 401 });
+      throw new RequestError(cloudFailureMessage('login', login.code), { status: login.code === -1 ? 502 : 401 });
     }
     const result = await fetchDevices(api, quietLog, () => false);
     this.session = { api, devices: result.devices };
@@ -57,14 +58,20 @@ class TuyaAutoUiServer extends HomebridgePluginUiServer {
   async listDevices(payload) {
     try {
       const devices = await this.connect(payload?.config);
-      return devices.map(device => ({
-        id: device.id,
-        name: device.name,
-        category: device.category,
-        product: device.productName,
-      }));
+      return {
+        message: connectedMessage(devices.length),
+        devices: devices.map(device => ({
+          id: device.id,
+          name: device.name,
+          category: device.category,
+          product: device.productName,
+        })),
+      };
     } catch (error) {
       if (error instanceof RequestError) throw error;
+      if (error instanceof TuyaCloudError) {
+        throw new RequestError(cloudFailureMessage('devices', error.code), { status: 502 });
+      }
       throw new RequestError('Could not read the Tuya device list. Check the Homebridge UI log for connection details.', { status: 502 });
     }
   }

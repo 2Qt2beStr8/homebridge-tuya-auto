@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import net from 'node:net';
 import type { Log } from './api.js';
-import type { DeviceStatus } from './types.js';
+import type { DeviceStatus, SchemaEntry } from './types.js';
 
 const PREFIX = 0x000055aa;
 const SUFFIX = 0x0000aa55;
@@ -351,6 +351,14 @@ export function dpsOf(message: Record<string, unknown>): Record<string, unknown>
 }
 
 /**
+ * Codes whose local value looks the same as in the cloud. Colours (Json) and raw data arrive in another encoding
+ * over the local connection, so their values keep coming from the cloud.
+ */
+export function localCodes(schema: SchemaEntry[]): string[] {
+  return schema.filter(entry => entry.type !== 'Json' && entry.type !== 'Raw').map(entry => entry.code);
+}
+
+/**
  * Data point number of every code. If Tuya told the numbers of the device, only those are used.
  * Otherwise the usual numbers of Tuya outlets are used for the codes that the device has.
  */
@@ -426,6 +434,8 @@ export interface LocalOptions {
   key: string;
   /** Data point numbers of current, power and voltage. Without them the usual numbers are used. An empty list means the device has none. */
   measure?: number[];
+  /** Called when a connection that worked has ended. It is not called after stop(). */
+  onEnd?: () => void;
 }
 
 /** Keeps a connection to one device in the local network and reports its data points. Protocols 3.3, 3.4 and 3.5. */
@@ -438,6 +448,10 @@ export class LocalLink {
   private answerTimer: NodeJS.Timeout | undefined;
   private retryTimer: NodeJS.Timeout | undefined;
   private failures = 0;
+  /** Failed attempts in which the device accepted the connection. Only those say something about the protocol. */
+  private protocolFailures = 0;
+  /** Failed attempts in a row that reached the device. Only those say something about the key. */
+  private reachedFailures = 0;
   private stopped = false;
   private answered = false;
   private everAnswered = false;
@@ -483,9 +497,9 @@ export class LocalLink {
     return true;
   }
 
-  /** Number of failed attempts in a row. It is reset when the device answers. */
+  /** Number of failed attempts in a row in which the device accepted the connection. A device without power does not count. Reset when the device answers. */
   get failedAttempts(): number {
-    return this.failures;
+    return this.reachedFailures;
   }
 
   /** Time of the last data points that the device sent. */
@@ -680,6 +694,7 @@ export class LocalLink {
     }
     this.write(socket, this.pack(CMD_SESS_KEY_FINISH, hmac(this.key, remoteNonce), this.key));
     this.session = this.version === '3.5' ? sessionKey35(this.key, localNonce, remoteNonce) : sessionKey(this.key, localNonce, remoteNonce);
+    this.clearAnswer();
     this.startPolling();
   }
 
@@ -726,7 +741,7 @@ export class LocalLink {
     const { packets, rest } = parseFrames(this.pending);
     this.pending = rest;
     for (const packet of packets) {
-      this.clearAnswer();
+      this.noteLife();
       if (!packet.valid || (packet.cmd !== CMD_DP_QUERY && packet.cmd !== CMD_STATUS)) {
         continue;
       }
@@ -743,11 +758,14 @@ export class LocalLink {
   }
 
   private receive34(): void {
-    const { packets, rest } = parseFrames34(this.pending);
+    const { packets, rest } = parseFrames34(this.pending, this.session ?? this.key);
     this.pending = rest;
     for (const packet of packets) {
-      this.clearAnswer();
+      this.noteLife();
       if (!packet.valid) {
+        if (!this.answered) {
+          this.fail(this.session ? 'an answer could not be verified' : 'the handshake answer could not be verified. Wrong local key');
+        }
         continue;
       }
       const session = this.session;
@@ -774,7 +792,7 @@ export class LocalLink {
     const { packets, rest } = parseFrames35(this.pending, this.session ?? this.key);
     this.pending = rest;
     for (const packet of packets) {
-      this.clearAnswer();
+      this.noteLife();
       if (!packet.valid) {
         if (!this.answered) {
           this.fail(this.session ? 'an answer could not be verified' : 'the handshake answer could not be verified. Wrong local key');
@@ -800,12 +818,21 @@ export class LocalLink {
     }
   }
 
+  /** Any sign of life counts for a device that has answered before. Until then only values count, a mere confirmation of receipt does not. */
+  private noteLife(): void {
+    if (this.answered) {
+      this.clearAnswer();
+    }
+  }
+
   private accept(dps: Record<string, unknown>): void {
+    this.clearAnswer();
     this.lastDataAt = Date.now();
     if (!this.answered) {
       this.answered = true;
       this.everAnswered = true;
       this.failures = 0;
+      this.reachedFailures = 0;
       const notes: string[] = [];
       if (this.version !== '3.3') {
         notes.push(`protocol ${this.version}`);
@@ -827,16 +854,26 @@ export class LocalLink {
     if (this.socket === socket) {
       this.socket = undefined;
     }
+    const worked = this.answered;
     this.answered = false;
     if (this.stopped) {
       return;
+    }
+    if (worked) {
+      this.options.onEnd?.();
     }
     this.failures += 1;
     const tried = this.version;
     const searching = !this.everAnswered;
     const rounds = this.measures ? SEARCH_ROUNDS : SEARCH_ROUNDS / 2;
-    // A device that never answered may need another way of querying or a newer protocol. Try every combination in turn.
-    if (searching) {
+    const reached = this.connectedAt !== undefined;
+    if (reached) {
+      this.reachedFailures += 1;
+    }
+    // A device that was reached but never answered may need another way of querying or a newer protocol. Try every combination in turn.
+    // Without a connection (device without power, wrong IP address) no protocol was tried, so nothing changes.
+    if (searching && reached) {
+      this.protocolFailures += 1;
       if (this.plain || !this.measures) {
         this.plain = false;
         this.version = this.version === '3.3' ? '3.4' : this.version === '3.4' ? '3.5' : '3.3';
@@ -851,13 +888,16 @@ export class LocalLink {
     this.reason = undefined;
     const name = this.options.name;
     const ip = this.options.ip;
-    if (searching && this.failures === 1) {
+    if (searching && !reached && this.failures === 1) {
+      this.log.info('%s: cannot be reached at %s yet (%s). The cloud is used meanwhile. Trying again.', name, ip, reason);
+    }
+    if (searching && reached && this.protocolFailures === 1) {
       this.log.info('%s: no local answer from %s yet (%s). Other protocols are tried now. This can take a few minutes.', name, ip, reason);
     }
     const failedMessage = '%s: local connection to %s failed (%s; protocol %s). The cloud is used meanwhile. Trying again.';
-    if (searching && this.failures === rounds) {
+    if (searching && reached && this.protocolFailures === rounds) {
       this.log.warn('%s: local connection to %s failed with protocols 3.3, 3.4 and 3.5 (last attempt: %s). The cloud is used meanwhile. Trying again.', name, ip, reason);
-    } else if (!searching && this.failures === 1) {
+    } else if (searching ? !reached && this.failures === rounds : this.failures === 1) {
       this.log.warn(failedMessage, name, ip, reason, tried);
     } else {
       this.log.debug(failedMessage, name, ip, reason, tried);

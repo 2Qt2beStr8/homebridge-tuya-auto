@@ -130,32 +130,34 @@ export function parseShadowDpIds(result: unknown): Map<string, number> {
   return ids;
 }
 
-/** Data point numbers from the answer of the thing model request. The model is a JSON text with services and properties. */
-export function parseModelDpIds(result: unknown): Map<string, number> {
-  const ids = new Map<string, number>();
+/** The properties of all services in the answer of the thing model request. The model is a JSON text. Empty if the answer has no usable model. */
+function modelProperties(result: unknown): Record<string, unknown>[] {
   const text = isRecord(result) ? result['model'] : undefined;
   if (typeof text !== 'string') {
-    return ids;
+    return [];
   }
   let model: unknown;
   try {
     model = JSON.parse(text);
   } catch {
-    return ids;
+    return [];
   }
   const services = isRecord(model) ? model['services'] : undefined;
   if (!Array.isArray(services)) {
-    return ids;
+    return [];
   }
-  for (const service of services as unknown[]) {
+  return (services as unknown[]).flatMap(service => {
     const properties = isRecord(service) ? service['properties'] : undefined;
-    if (!Array.isArray(properties)) {
-      continue;
-    }
-    for (const item of properties as unknown[]) {
-      if (isRecord(item) && typeof item['code'] === 'string' && typeof item['abilityId'] === 'number') {
-        ids.set(item['code'], item['abilityId']);
-      }
+    return Array.isArray(properties) ? (properties as unknown[]).filter(isRecord) : [];
+  });
+}
+
+/** Data point numbers from the answer of the thing model request. */
+export function parseModelDpIds(result: unknown): Map<string, number> {
+  const ids = new Map<string, number>();
+  for (const item of modelProperties(result)) {
+    if (typeof item['code'] === 'string' && typeof item['abilityId'] === 'number') {
+      ids.set(item['code'], item['abilityId']);
     }
   }
   return ids;
@@ -186,69 +188,22 @@ export function describeShadow(result: unknown): string[] {
 
 /** Lines for the debug log: the properties of the thing model with access mode and range. */
 export function describeModel(result: unknown): string[] {
-  const text = isRecord(result) ? result['model'] : undefined;
-  if (typeof text !== 'string') {
-    return [];
-  }
-  let model: unknown;
-  try {
-    model = JSON.parse(text);
-  } catch {
-    return [];
-  }
-  const services = isRecord(model) ? model['services'] : undefined;
-  if (!Array.isArray(services)) {
-    return [];
-  }
-  const lines: string[] = [];
-  for (const service of services as unknown[]) {
-    const properties = isRecord(service) ? service['properties'] : undefined;
-    if (!Array.isArray(properties)) {
-      continue;
-    }
-    for (const item of properties as unknown[]) {
-      if (isRecord(item) && typeof item['code'] === 'string') {
-        lines.push(`${item['code']} [${String(item['accessMode'])}] ${JSON.stringify(item['typeSpec'])}`);
-      }
-    }
-  }
-  return lines;
+  return modelProperties(result)
+    .filter(item => typeof item['code'] === 'string')
+    .map(item => `${String(item['code'])} [${String(item['accessMode'])}] ${JSON.stringify(item['typeSpec'])}`);
 }
 
 /** A writable number property from the thing model whose code starts with countdown or is called Duration. Undefined if the model has none. */
 export function countdownFromModel(result: unknown): SchemaEntry | undefined {
-  const text = isRecord(result) ? result['model'] : undefined;
-  if (typeof text !== 'string') {
-    return undefined;
-  }
-  let model: unknown;
-  try {
-    model = JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-  const services = isRecord(model) ? model['services'] : undefined;
-  if (!Array.isArray(services)) {
-    return undefined;
-  }
-  for (const service of services as unknown[]) {
-    const properties = isRecord(service) ? service['properties'] : undefined;
-    if (!Array.isArray(properties)) {
+  for (const item of modelProperties(result)) {
+    const code = item['code'];
+    const access = item['accessMode'];
+    const spec = item['typeSpec'];
+    if (typeof code !== 'string' || (!code.startsWith('countdown') && code.toLowerCase() !== 'duration') || typeof access !== 'string' || !access.includes('w')) {
       continue;
     }
-    for (const item of properties as unknown[]) {
-      if (!isRecord(item)) {
-        continue;
-      }
-      const code = item['code'];
-      const access = item['accessMode'];
-      const spec = item['typeSpec'];
-      if (typeof code !== 'string' || (!code.startsWith('countdown') && code.toLowerCase() !== 'duration') || typeof access !== 'string' || !access.includes('w')) {
-        continue;
-      }
-      if (isRecord(spec) && spec['type'] === 'value') {
-        return { code, mode: 'rw', type: 'Integer' as SchemaType, property: spec };
-      }
+    if (isRecord(spec) && spec['type'] === 'value') {
+      return { code, mode: 'rw', type: 'Integer' as SchemaType, property: spec };
     }
   }
   return undefined;
@@ -307,7 +262,7 @@ function parseRawDevice(value: unknown): RawDevice | undefined {
   };
 }
 
-async function listHomeIds(api: TuyaApi): Promise<string[]> {
+export async function listHomeIds(api: TuyaApi): Promise<string[]> {
   const homes = await api.get<unknown>(`/v1.0/users/${encodeURIComponent(api.uid)}/homes`);
   if (!homes.success) {
     throw new TuyaCloudError(`Fetching homes failed: ${homes.msg}`, homes.code);
@@ -322,11 +277,11 @@ async function listHomeIds(api: TuyaApi): Promise<string[]> {
 async function listHomeDevices(api: TuyaApi, homeId: string): Promise<RawDevice[]> {
   const list = await api.get<unknown>(`/v1.0/homes/${encodeURIComponent(homeId)}/devices`);
   if (!list.success) {
-    throw new TuyaCloudError(`Fetching devices of home ${homeId} failed: ${list.msg}`, list.code);
+    throw new TuyaCloudError(`Fetching the devices of a home failed: ${list.msg}`, list.code);
   }
   if (list.result == null) return [];
   if (!Array.isArray(list.result)) {
-    throw new TuyaCloudError(`Fetching devices of home ${homeId} failed: the answer is not a list.`, -1);
+    throw new TuyaCloudError('Fetching the devices of a home failed: the answer is not a list.', -1);
   }
   return list.result.map(parseRawDevice).filter((device): device is RawDevice => device !== undefined);
 }
@@ -377,9 +332,6 @@ export async function fetchDevices(api: TuyaApi, log: Log, wantsModel?: (name: s
     log.debug('Fetching devices of a home');
     for (const raw of await listHomeDevices(api, homeId)) {
       const spec = await api.get<RawSpec>(`/v1.0/devices/${encodeURIComponent(raw.id)}/specifications`);
-      if (!spec.success) {
-        log.warn('Fetching the schema of %s failed (code %s): %s', raw.name, spec.code, spec.msg);
-      }
       const listedStatus = parseDeviceStatus(raw.status);
       const status = listedStatus.length > 0 ? listedStatus : await fetchStatusFallback(api, raw.id);
       let schema = spec.success ? buildSchema(spec.result) : [];
@@ -410,7 +362,7 @@ export async function fetchDevices(api: TuyaApi, log: Log, wantsModel?: (name: s
         productName: raw.product_name,
         ownerId: raw.owner_id,
         schema,
-        ...(spec.success ? {} : { schemaMissing: true }),
+        ...(spec.success ? {} : { schemaMissing: `code ${spec.code}: ${spec.msg}` }),
         status,
       });
     }

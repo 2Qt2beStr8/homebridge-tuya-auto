@@ -4,6 +4,114 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## 1.5.0
+
+This release collects the changes of 1.5.0-beta.1 to beta.10. They are listed in detail below.
+
+- Far fewer requests to the Tuya Cloud: while live updates arrive, the plugin reads the status of all devices every 10 minutes instead of every 2. By calculation that is about 5,000 to 6,000 requests per month for one Tuya home instead of about 22,000.
+- Settings page: a connection check with the same help as in the log, and a diagnostic report that says what the plugin detected and can be copied, also on an iPhone.
+- Irrigation valve: turning it off right after turning it on is no longer lost. The log says when a timer ends because the device was turned off outside HomeKit.
+- Local connection: colours are read from the cloud, a new local key is noticed while Homebridge is running, a device that never sends a value is no longer taken for connected, messages of protocol 3.4 are checked with their signature, and after two unconfirmed commands the cloud takes over for ten minutes.
+- Reachability: a device that answers in the local network is shown as reachable. When that connection ends, the word of the Tuya Cloud counts at once.
+- Live updates: the old connection is kept until the access to Tuya has been renewed, and a live message is no longer overwritten by an older answer.
+- Devices that report in Fahrenheit are shown correctly.
+- After a power cut with a wrong clock (code 1013), the plugin tries to log in again after 30 seconds instead of 15 minutes.
+- A deleted home in the Tuya app no longer stops the status updates of the other homes.
+- The log explains more error codes and no longer repeats the same failure every few minutes.
+- Documentation: German guide, more error codes, current test status. Matter for outlets is no longer called experimental. It stays optional and is not certified.
+- Lights, curtains, alarm sensors, Fahrenheit devices, the experimental device types and the protocols 3.4 and 3.5 have not been tested on real hardware.
+
+## 1.5.0-beta.10
+
+Beta. Please test it before it becomes 1.5.0. The stable version stays 1.4.x until then.
+
+- Fix: a live message that arrives while the plugin reads the status of all devices is no longer overwritten by the older answer. Before, a switch could show the wrong state until the next status update, which can take 10 minutes since 1.5.0-beta.8.
+- Fix: when a local connection ends, the plugin at once goes by what the Tuya Cloud says about the device. Before, a device that is offline could be shown as reachable for up to 10 minutes. After a reconnect the device is reachable again with its first report.
+- Fix: if a home is deleted in the Tuya app, the status updates of the other homes continue. Before, all of them failed until Homebridge was restarted.
+- Fix: a command from the Home app over the local connection was also logged as "changed outside HomeKit".
+- Fix: a curtain that only knows open and close shows its new position at once. A garage door (experimental) that does not arrive is no longer shown as moving for up to 10 minutes.
+- Fix: if a pump or valve is removed from the Tuya account while the plugin is trying to turn it off, the attempts end.
+- The log no longer repeats the same failure every 2 or 5 minutes, for example without internet or with a used-up quota, and it no longer contains the ID of a Tuya home.
+- Documentation: the README explains the same error codes as the German guide, and says that a new device can take up to 10 minutes to appear.
+## 1.5.0-beta.9
+
+Beta. Please test it before it becomes 1.5.0. The stable version stays 1.4.x until then.
+
+- Live updates: the access to Tuya is renewed about every 2 hours. The old connection is now kept until the new access has arrived. Before, it was closed first, so a failed renewal meant at least 5 minutes without live updates.
+- If the clock of the Homebridge computer is wrong (code 1013), for example after a power cut, the plugin tries to log in again after 30 seconds instead of 15 minutes, then more and more slowly up to 10 minutes. The log and the settings page say what is wrong.
+- Local connection, protocol 3.4: every message of the device is checked with its signature, as with protocol 3.5. A wrong local key is noticed at once. This has only been tested with simulated devices.
+- A failed token renewal can no longer lead to two logins at the same time.
+- The settings page no longer accepts an impossible IP address such as 999.999.999.999.
+
+## 1.5.0-beta.8
+
+Beta. Please test it before it becomes 1.5.0. The stable version stays 1.4.x until then.
+
+- Far fewer requests to the Tuya Cloud: while live updates arrive, the plugin reads the status of all devices every 10 minutes instead of every 2. By calculation that is about 5,000 to 6,000 requests per month for one Tuya home instead of about 22,000. If the connection drops or a message cannot be understood, it reads the status within 2 minutes, as before. Every new connection to Tuya, about every 2 hours, has to deliver a message before it counts.
+- Fix: devices that report in Fahrenheit are shown correctly. Before, 72 °F appeared as 72 °C. This also applies to thermostats (experimental).
+- Fix: the colour of a lamp with a local connection is read from the cloud. The local value has another encoding and could not be used.
+- Fix: a device that only confirms the receipt of local queries but never sends a value is no longer taken for connected. The plugin tries the other protocols and then uses the cloud.
+- Fix: if a device gets a new local key while Homebridge is running, the plugin now really reads it again. The check existed but practically never ran.
+- Fix: if Tuya does not give the schema of one device, only the Matter accessory of that device is kept. Before, outlets that had been removed from Tuya stayed in Matter too.
+- Fix: an empty device list from Tuya no longer cancels the next try to read a missing schema.
+- The log reports a missing schema once per device, with the reason that Tuya gave. Before, it repeated the warning at every try.
+- Code 28841004 (the monthly number of requests is used up) is explained in the log and on the settings page.
+- These changes are covered by automatic tests. Fahrenheit devices, lamps and devices that only confirm the receipt have not been tested on real hardware.
+- Documentation: Matter for outlets is no longer called experimental. It has been tested on real outlets with Apple Home. It stays optional and is not certified.
+- Documentation: following a change of the IP address while Homebridge is running has now been tested on a real outlet.
+- Documentation: there is a German guide, linked at the top of the README.
+
+## 1.5.0-beta.7
+
+Beta. Please test it before it becomes 1.5.0. The stable version stays 1.4.x until then.
+
+- Fix: If Tuya does not give the schema of a device when Homebridge starts, for example because of a short error, the device is no longer taken for an unsupported one. Before, an outlet shown through Matter was removed from Matter in that case, and a HomeKit device did not react until the next restart. Now it stays, and the plugin reads the schema again after 2 minutes, then after longer and longer waits. This fix is also in 1.4.1.
+- Fix: turning an irrigation valve off right after turning it on, before the first command had finished, was lost. The valve then ran until its timer ended. Now it is switched off as soon as the first command is done.
+- Fix: a device that answers in the local network is shown as reachable, also if the Tuya Cloud reports it as offline.
+- Fix: after two local commands in a row that the device did not confirm, the cloud really takes over, for ten minutes. Before, every report of the device reset the count, so each command waited 4 seconds.
+- Fix: a device that cannot be reached at the start (for example without power) is no longer tried with other protocols, so its local connection is back sooner. The log says that it cannot be reached.
+- Fix: a second change of the IP address within 30 seconds is no longer missed.
+- Garage doors (experimental) are only switched through the cloud. A local command that arrives but is not confirmed could have been sent a second time and reversed the door.
+- Documentation: the README and the settings page say correctly when a device without its own IP address and key uses the local connection, and that the plugin needs the Tuya Cloud when it starts. The testing status is up to date.
+
+## 1.5.0-beta.6
+
+Beta. Please test it before it becomes 1.5.0. Version 1.4.0 stays the stable version until then.
+
+- Documentation only, no change in behavior. The README and the settings page now say that a pump or valve is searched for in the network too when the local connection is on for all devices, and that many of them do not answer and stay on the cloud. They also say that a device without an IP address in the settings follows a change of its IP address, and a device with one does not.
+
+## 1.5.0-beta.5
+
+Beta. Please test it before it becomes 1.5.0. Version 1.4.0 stays the stable version until then.
+
+- Irrigation valve: if the device is turned off outside HomeKit (for example in the Smart Life app) while the timer runs, and the Tuya Cloud confirms it, the log now says "the valve timer ends because the device was turned off outside HomeKit". The behavior is unchanged: the timer ended before, but without a word in the log.
+
+## 1.5.0-beta.4
+
+Beta. Please test it before it becomes 1.5.0. Version 1.4.0 stays the stable version until then.
+
+- Settings page: the connection check and the device diagnostics are in a section that is closed at first, so the plugin settings are the first thing to see. The section says that the check uses the saved settings, so changes must be saved before they are checked.
+
+## 1.5.0-beta.3
+
+Beta. Please test it before it becomes 1.5.0. Version 1.4.0 stays the stable version until then.
+
+- Settings page: the diagnostic report is now shown in a box on the page, with a "Copy report" button. The file download is still started, but browsers can block it without a sign (Safari on an iPhone does), and the old message "downloaded" was then wrong. The message no longer claims a download.
+
+## 1.5.0-beta.2
+
+Beta. Please test it before it becomes 1.5.0. Version 1.4.0 stays the stable version until then.
+
+- Settings page: the messages under the buttons use the normal text color. The gray of the first beta was hardly readable in the dark theme. Errors are bold and start with "Error".
+
+## 1.5.0-beta.1
+
+Beta. Please test it before it becomes 1.5.0. Version 1.4.0 stays the stable version until then.
+
+- Settings page: the button "Load Tuya devices" is now "Check connection and load devices". If the login or the device list fails, the page shows the same help as the log (for example for code 1106, an expired subscription or a missing API authorization) and says when no devices are listed. Errors start with the word "Error", so they do not rely on color.
+- The diagnostic export of a device now also says what the plugin detected: the device type, the functions it assigned and the data points it does not use. A report for a device that is not detected correctly no longer needs the debug log. Codes that look sensitive are left out as before.
+- Internal: the three readers of the Tuya thing model share one function, the choice of services in the experimental device types is a table instead of nested conditions, and the readers of the thing model have their own tests. No change in behavior.
+
 ## 1.4.1
 
 - Fix: If Tuya does not give the schema of a device when Homebridge starts, for example because of a short error, the device is no longer taken for an unsupported one. Before, an outlet shown through Matter was removed from Matter in that case, and a HomeKit device did not react until the next restart. Now it stays, and the plugin reads the schema again after 2 minutes, then after longer and longer waits.

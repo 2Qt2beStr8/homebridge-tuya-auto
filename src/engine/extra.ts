@@ -1,3 +1,4 @@
+import { isFahrenheit } from '../temperature.js';
 import type { SchemaEntry, SchemaType, TuyaDevice } from '../tuya/types.js';
 
 export type ExtraKind = 'fan' | 'thermostat' | 'humidifier' | 'purifier' | 'garage' | 'air-quality';
@@ -9,6 +10,8 @@ export interface Scaled {
   max: number;
   divisor: number;
   step: number;
+  /** The device counts in Fahrenheit. min, max and step are in its own unit. */
+  fahrenheit?: true;
 }
 
 export interface FanSpeed {
@@ -96,6 +99,7 @@ function scaledOf(entry: SchemaEntry): Scaled {
     max: (validRange ? rawMax : 100 * divisor) / divisor,
     divisor,
     step: (rawStep > 0 ? rawStep : 1) / divisor,
+    ...(isFahrenheit(entry.property['unit']) ? { fahrenheit: true as const } : {}),
   };
 }
 
