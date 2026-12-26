@@ -182,6 +182,7 @@ Wasserventile erkennt das Plugin selbst. Eine einfache Pumpe stellst du unter **
 | --- | --- |
 | Anmeldung schlägt fehl (Code 1106) | Stimmen Landesvorwahl, App-Konto, App-Passwort und App? Ist das App-Konto mit dem Projekt verknüpft (**Devices > Link App Account**)? Wenn ja, trenne es dort und verknüpfe es neu. |
 | Anmeldung schlägt fehl (Code 1004 oder 2406) | Stimmen Rechenzentrum, Access ID und Access Secret? Bei 2406 auch: Ist das App-Konto verknüpft? |
+| Code 1013 | Die Uhr des Homebridge-Rechners geht falsch, zum Beispiel nach einem Stromausfall. Prüfe Datum und Uhrzeit. Das Plugin versucht es von selbst noch einmal. |
 | Code 28841002 | Das Testabo ist abgelaufen. Verlängere es auf der Tuya IoT Platform unter **Cloud > Cloud Services > IoT Core**. |
 | Code 28841004 | Die Anfragen deines Tuya-Projekts sind für diesen Monat aufgebraucht. Am 1. des nächsten Monats geht es weiter. Prüfe, ob noch andere Programme dasselbe Projekt nutzen. |
 | Code 28841105 | Dem Projekt fehlt ein Dienst. Abonniere die drei Dienste aus Schritt 1. |

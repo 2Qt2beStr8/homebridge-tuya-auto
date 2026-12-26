@@ -232,6 +232,8 @@ export class TuyaMqtt {
   private stopped = false;
   private generation = 0;
   private announced = false;
+  /** The access of the present connection could not be renewed. */
+  private outdated = false;
   /** Tuya confirmed the subscription of this connection. */
   private subscribed = false;
   /** At least one message was understood since the last start, so live updates really arrive. */
@@ -270,11 +272,7 @@ export class TuyaMqtt {
 
   async start(): Promise<void> {
     this.stopped = false;
-    this.subscribed = false;
-    this.received = false;
-    this.noteGap();
     const generation = ++this.generation;
-    this.closeClient();
     const res = await this.cloud.post<AccessConfig>(ACCESS_CONFIG_PATH, {
       uid: this.cloud.uid,
       link_id: `ha-${randomUUID().slice(0, 8)}`,
@@ -286,26 +284,37 @@ export class TuyaMqtt {
       return;
     }
     if (!res.success) {
-      this.log.warn('Live updates unavailable (code %s: %s). Falling back to polling.', res.code, res.msg);
-      this.schedule(RETRY_MS);
+      this.renewalFailed(`code ${res.code}: ${res.msg}`);
       return;
     }
     const config: unknown = res.result;
     if (!isAccessConfig(config)) {
-      this.log.warn('Live updates unavailable: incomplete MQTT configuration from Tuya.');
-      this.schedule(RETRY_MS);
+      this.renewalFailed('incomplete MQTT configuration from Tuya');
       return;
     }
     const topic = config.source_topic?.device;
     const url = config.url.replace(/^ssl:/, 'mqtts:');
     if (!topic || !url.startsWith('mqtts://')) {
-      this.log.warn('Live updates unavailable: unexpected MQTT configuration from Tuya.');
-      this.schedule(RETRY_MS);
+      this.renewalFailed('unexpected MQTT configuration from Tuya');
       return;
     }
+    // The old connection stays until here, so that a failed renewal does not end the live updates.
+    this.closeClient();
     this.open(config, url, topic);
     const ttl = typeof config.expire_time === 'number' ? (config.expire_time - 120) * 1000 : DEFAULT_RENEW_MS;
     this.schedule(Math.max(MIN_RENEW_MS, ttl));
+  }
+
+  /** No new access from Tuya. A connection that still works is kept until it drops. Its access is about to expire, so it does not reconnect. */
+  private renewalFailed(reason: string): void {
+    this.outdated = true;
+    if (this.subscribed) {
+      this.log.warn('Live updates could not be renewed (%s). The present connection stays as long as it works.', reason);
+    } else {
+      this.closeClient();
+      this.log.warn('Live updates unavailable (%s). Falling back to polling.', reason);
+    }
+    this.schedule(RETRY_MS);
   }
 
   stop(): void {
@@ -330,9 +339,8 @@ export class TuyaMqtt {
         return;
       }
       this.start().catch((error: unknown) => {
-        this.log.warn('Live updates: renewal failed: %s', error instanceof Error ? error.message : String(error));
         if (!this.stopped) {
-          this.schedule(RETRY_MS);
+          this.renewalFailed(error instanceof Error ? error.message : String(error));
         }
       });
     }, delayMs);
@@ -342,6 +350,10 @@ export class TuyaMqtt {
   private closeClient(): void {
     const client = this.client;
     this.client = undefined;
+    this.outdated = false;
+    this.subscribed = false;
+    this.received = false;
+    this.noteGap();
     client?.end(true);
   }
 
@@ -403,6 +415,9 @@ export class TuyaMqtt {
       this.subscribed = false;
       this.noteGap();
       this.log.debug('Live updates: connection closed.');
+      if (this.outdated) {
+        this.closeClient();
+      }
     });
   }
 }

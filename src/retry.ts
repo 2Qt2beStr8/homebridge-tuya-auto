@@ -1,4 +1,4 @@
-import { LOGIN_HINTS } from './tuya/api.js';
+import { CLOCK_ERROR_CODE, LOGIN_HINTS } from './tuya/api.js';
 import { TuyaCloudError } from './tuya/devices.js';
 
 export type FailureKind = 'temporary' | 'credentials';
@@ -27,12 +27,13 @@ export function formatWait(ms: number): string {
 /**
  * Codes that Tuya answers to a wrong account or project, and all codes that are not known, are tried again slowly.
  * A network error (-1) and an HTTP error status (400 to 599) are tried again soon.
+ * So is a wrong clock: after a power cut it is often corrected within a minute or two.
  */
 export function loginFailureKind(code: number): FailureKind {
   if (Object.hasOwn(LOGIN_HINTS, code)) {
     return 'credentials';
   }
-  return code === -1 || (code >= 400 && code < 600) ? 'temporary' : 'credentials';
+  return code === -1 || code === CLOCK_ERROR_CODE || (code >= 400 && code < 600) ? 'temporary' : 'credentials';
 }
 
 export function errorKind(error: unknown): FailureKind {

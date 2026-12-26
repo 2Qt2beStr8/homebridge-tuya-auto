@@ -332,6 +332,7 @@ Experimental mappings apply only where the device would otherwise be an ordinary
 | --- | --- |
 | Login fails | App account, country code, app type, data center and linked Tuya project. |
 | Live updates unavailable | Tuya project subscriptions; polling continues as fallback. |
+| Code 1013 | The clock of the computer that runs Homebridge is wrong. Check its date, time and time synchronization. The plugin tries again by itself. |
 | Code 28841004 | The monthly number of requests of the Tuya project is used up. It starts again on the first day of the next month. Check whether other programs use the same project. |
 | Tuya did not give the schema of this device | Usually a short error of the Tuya cloud. The device keeps its place in the Home app, and the plugin tries again by itself. |
 | Local device not found | Same LAN/VLAN, UDP discovery ports, fixed IP or Docker host networking. |

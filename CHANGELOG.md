@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## 1.5.0-beta.9
+
+Beta. Please test it before it becomes 1.5.0. The stable version stays 1.4.x until then.
+
+- Live updates: the access to Tuya is renewed about every 2 hours. The old connection is now kept until the new access has arrived. Before, it was closed first, so a failed renewal meant at least 5 minutes without live updates.
+- If the clock of the Homebridge computer is wrong (code 1013), for example after a power cut, the plugin tries to log in again after 30 seconds instead of 15 minutes, then more and more slowly up to 10 minutes. The log and the settings page say what is wrong.
+- Local connection, protocol 3.4: every message of the device is checked with its signature, as with protocol 3.5. A wrong local key is noticed at once. This has only been tested with simulated devices.
+- A failed token renewal can no longer lead to two logins at the same time.
+- The settings page no longer accepts an impossible IP address such as 999.999.999.999.
 ## 1.5.0-beta.8
 
 Beta. Please test it before it becomes 1.5.0. The stable version stays 1.4.x until then.

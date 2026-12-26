@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import test from 'node:test';
-import { decrypt, decryptRaw, encrypt, frame34, hmac, parseFrames34, readPayload34, sessionKey, withoutReturnCode } from './local.js';
+import { EventEmitter } from 'node:events';
+import type net from 'node:net';
+import { LocalLink, decrypt, decryptRaw, encrypt, encryptRaw, frame34, hmac, parseFrames34, readPayload34, sessionKey, withoutReturnCode } from './local.js';
+import type { Log } from './api.js';
 
 const key = Buffer.from('0123456789abcdef', 'utf8');
 
@@ -70,4 +73,69 @@ void test('parseFrames34 resynchronizes after an impossible declared length', ()
   assert.equal(packets.length, 1);
   assert.equal(packets[0]?.seq, 9);
   assert.equal(packets[0]?.valid, true);
+});
+
+/** A link with protocol 3.4 to a simulated device that uses deviceKey. */
+function link34(deviceKey: Buffer): { link: LocalLink; socket: EventEmitter; values: unknown[]; reasons: string[]; session: () => Buffer } {
+  const own = Buffer.from('107849d94b35efcd', 'utf8');
+  const remoteNonce = Buffer.from('fedcba9876543210', 'utf8');
+  const values: unknown[] = [];
+  const reasons: string[] = [];
+  let session = own;
+  const socket = Object.assign(new EventEmitter(), {
+    destroyed: false,
+    setNoDelay() {},
+    setKeepAlive() {},
+    setTimeout() {},
+    end() {},
+    destroy() { socket.destroyed = true; },
+    write(bytes: Buffer) {
+      const packet = parseFrames34(bytes).packets[0];
+      if (packet?.cmd === 0x03) {
+        const localNonce = decrypt(own, packet.payload);
+        session = sessionKey(own, localNonce, remoteNonce);
+        const answer = Buffer.concat([remoteNonce, hmac(own, localNonce)]);
+        queueMicrotask(() => socket.emit('data', frame34(1, 0x04, encryptRaw(own, answer), deviceKey)));
+      }
+      return true;
+    },
+  });
+  const link = new LocalLink(
+    { deviceId: 'd', name: 'D', ip: '127.0.0.1', key: own.toString('utf8') },
+    { info() {}, warn() {}, error() {}, debug() {} } as unknown as Log,
+    status => { values.push(status); },
+    (() => socket as unknown as net.Socket),
+  );
+  const inner = link as unknown as { version: string; fail: (reason: string) => void };
+  inner.version = '3.4';
+  const fail = inner.fail.bind(link);
+  inner.fail = reason => { reasons.push(reason); fail(reason); };
+  link.start();
+  socket.emit('connect');
+  return { link, socket, values, reasons, session: () => session };
+}
+
+const answer34 = Buffer.from(JSON.stringify({ dps: { '1': true } }), 'utf8');
+const soon = (): Promise<void> => new Promise(done => setImmediate(done));
+
+void test('protocol 3.4: a signed answer is accepted, one with a wrong signature is not', async () => {
+  const { link, socket, values, reasons, session } = link34(Buffer.from('107849d94b35efcd', 'utf8'));
+  await soon();
+  assert.deepEqual(reasons, []);
+  socket.emit('data', frame34(2, 0x10, encrypt(session(), answer34), session()));
+  assert.equal(link.connected, true);
+  const before = values.length;
+  assert.ok(before > 0);
+  const forged = Buffer.from(JSON.stringify({ dps: { '1': false } }), 'utf8');
+  socket.emit('data', frame34(3, 0x08, encrypt(session(), forged), Buffer.from('0000000000000000', 'utf8')));
+  assert.equal(values.length, before);
+  assert.equal(link.connected, true);
+  link.stop();
+});
+
+void test('protocol 3.4: a handshake answer with a wrong signature fails at once', async () => {
+  const { link, reasons } = link34(Buffer.from('0000000000000000', 'utf8'));
+  await soon();
+  assert.match(reasons[0] ?? '', /Wrong local key/);
+  link.stop();
 });
