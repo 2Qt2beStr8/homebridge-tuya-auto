@@ -122,8 +122,9 @@ export class StartStore {
     cipher.setAAD(Buffer.from(this.id));
     const encrypted = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]);
     const entry = { format: FORMAT, salt: salt.toString('base64'), iv: iv.toString('base64'), tag: cipher.getAuthTag().toString('base64'), data: encrypted.toString('base64') };
-    writeEntries(this.file, new Map<string, unknown>(readEntries(this.file)).set(this.id, entry), this.onError);
-    this.written = text;
+    if (writeEntries(this.file, new Map<string, unknown>(readEntries(this.file)).set(this.id, entry), this.onError)) {
+      this.written = text;
+    }
   }
 
   /** Removes what was kept, for example after the local connection was turned off. */

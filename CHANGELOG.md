@@ -15,10 +15,9 @@ Beta. Please test it before it becomes 1.6.0. The stable version stays 1.5.0 unt
 - New: the plugin can report when an appliance that should always run has stopped, for example a freezer. It notices when it uses no power for longer than its usual pause, and when the outlet is off or cannot be reached. Such an outlet is never switched off by the plugin. If you want, it is switched on again when somebody has switched it off, for example with "Turn everything off". Switched off a second time within 10 minutes, it stays off.
 - New: the plugin can count the energy of all outlets that measure their power. The settings page shows today, this month and last month, and what it means for a year. The outlet that uses most comes first.
 - All of these are off by default. No sensor is added and no run is measured until you turn it on for an outlet. So far they have only been tested with simulated devices.
-- Documentation: a section "Coming soon" with planned ideas and a link to the form for wishes.
 - New: devices with a local connection start without the Tuya Cloud, for example after a power cut, during an outage or when the monthly quota is used up. The very first start still needs it. A device becomes active when it has answered itself, and nothing is removed meanwhile. When Tuya answers again, the plugin goes on as usual without a restart.
 - For this, the plugin keeps the device list and the local keys in the file `tuya-auto-start.json`. It is encrypted with your Access Secret and app password. Without a local connection nothing is kept.
-- A valve whose time ran out while Homebridge was off is now switched off through the local connection right after the start, if there is one.
+- After such a start, a valve whose time ran out meanwhile is switched off at once through the local connection.
 - Fix: a change that arrived just while Matter was registering an outlet after the start is no longer lost.
 - Local connection: the plugin remembers which protocol a device speaks. After a restart it is tried first, so devices with protocol 3.4 and 3.5 are connected within seconds instead of after 35 to 75 seconds. If the protocol no longer works, for example after a firmware update, the plugin searches again.
 - A device that was only busy for a moment gets a second try with its known protocol before the search starts.
@@ -26,6 +25,7 @@ Beta. Please test it before it becomes 1.6.0. The stable version stays 1.5.0 unt
 - Tested with real network connections to simulated devices. Protocols 3.4 and 3.5 have not been tested on real hardware.
 - If the Tuya Cloud lists no devices at the start, the log says what to check, as the settings page does.
 - The diagnostic report of a device says when Tuya did not give its schema, and why. Before, such a report just looked empty.
+- Documentation: a section "Coming soon" with a link to the form for wishes.
 
 ## 1.5.1-beta.1
 

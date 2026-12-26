@@ -209,7 +209,7 @@
               "title": "Running from (watts, optional)",
               "type": "number",
               "minimum": 0.1,
-              "description": "Only for a watched appliance. Leave empty: the plugin learns the limit by itself. Enter a value if the appliance needs more than 10 W in standby."
+              "description": "For a watched appliance, or one that should always run. Leave empty: the plugin learns the limit by itself. Enter a value if the appliance needs more than 10 W in standby."
             },
             "applianceMinutes": {
               "title": "Finished after (minutes, optional)",

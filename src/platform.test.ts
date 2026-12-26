@@ -674,8 +674,11 @@ function applianceSetup(setting: boolean | object, cached: FakeSensorAccessory[]
   make: (name: string, uuid: string) => FakeSensorAccessory;
   log: Log;
   lines: string[];
+  /** How often Homebridge was asked to save its accessories. */
+  saves: () => number;
   shutdown: () => void;
 } {
+  let saved = 0;
   class Accessory implements FakeSensorAccessory {
     context: Record<string, unknown> = {};
     services = new Map<string, Map<string, unknown>>();
@@ -716,7 +719,7 @@ function applianceSetup(setting: boolean | object, cached: FakeSensorAccessory[]
     on: (name: string, listener: () => void) => { listeners.set(name, listener); },
     registerPlatformAccessories: (_plugin: string, _platform: string, list: FakeSensorAccessory[]) => { registered.push(...list); },
     unregisterPlatformAccessories: (_plugin: string, _platform: string, list: FakeSensorAccessory[]) => { unregistered.push(...list); },
-    updatePlatformAccessories: () => undefined,
+    updatePlatformAccessories: () => { saved += 1; },
   };
   const config = { platform: 'TuyaAuto', accessId: 'x', accessKey: 'x', username: 'x', password: 'x', matter: true, ...more, devices: [{ name: 'lamp', ...(typeof setting === 'boolean' ? { appliance: setting } : setting) }] };
   const platform = new TuyaAutoPlatform(log as never, config, api as never);
@@ -730,6 +733,7 @@ function applianceSetup(setting: boolean | object, cached: FakeSensorAccessory[]
     live: update => { target.applyLiveUpdate(update); },
     registered, unregistered, log, lines,
     make: (name, uuid) => new Accessory(name, uuid),
+    saves: () => saved,
     shutdown: () => { listeners.get('shutdown')?.(); },
   };
 }
@@ -1111,6 +1115,12 @@ test('nothing is kept without a local connection, and a start without the Tuya C
   first.shutdown();
 
   openStarts().write(startData([lamp()]));
+  const withoutKey = offlineSetup(withIp);
+  openStarts().write(startData([lamp()], []));
+  withoutKey.target.startOffline();
+  assert.equal(withoutKey.lines.some(line => line.startsWith('Starting without')), false, 'no device can start');
+  withoutKey.shutdown();
+
   const cloudOnly = offlineSetup({ matter: true });
   cloudOnly.target.startOffline();
   assert.equal(cloudOnly.target.waiting.size, 0);
@@ -1329,5 +1339,84 @@ test('a change that arrives while Matter is registering an outlet is not lost', 
   await settle();
   assert.equal(matter.calls.includes('add lamp off'), true);
   assert.deepEqual(matter.state.slice(-2), [['matter:lamp-id:switch_1', 'onOff', { onOff: true }], ['matter:lamp-id:switch_1', 'electricalPowerMeasurement', { activePower: 90_000, activeCurrent: null }]]);
+  shutdown();
+});
+
+test('a rename in the Tuya app also reaches the sensors of a watched appliance', () => {
+  const { target, saves, sync, live, registered, log, shutdown } = applianceSetup(true);
+  sync(noCloud, log, [lamp()]);
+  live({ deviceId: 'lamp-id', renamed: true, name: 'Reading lamp' });
+  assert.equal(registered[0]?.services.get('OccupancySensor:finished')?.get('ConfiguredName'), 'Reading lamp finished');
+  // Without live updates, the new name comes with the regular status.
+  (target as unknown as { applyCloudState: (id: string, state: object) => void }).applyCloudState('lamp-id', { online: true, status: [], name: 'Floor lamp' });
+  assert.equal(registered[0]?.services.get('OccupancySensor:running')?.get('ConfiguredName'), 'Floor lamp running');
+  const before = saves();
+  shutdown();
+  assert.equal(saves(), before + 1, 'what was measured up to now is saved when Homebridge stops');
+});
+
+test('an appliance is watched only once, also if Matter could not register its outlet', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const { target, sync, live, registered, log, lines, shutdown } = applianceSetup({ maxOnMinutes: 60, maxOnAction: 'off' });
+  const { cloud, commands } = obeyingCloud();
+  target.cloud = cloud;
+  const bridge = (target as unknown as { matter: { matter: { registerPlatformAccessories: () => Promise<void> } } }).matter.matter;
+  const works = bridge.registerPlatformAccessories;
+  bridge.registerPlatformAccessories = () => Promise.reject(new Error('busy'));
+  sync(cloud, log, [lamp()]);
+  await pass(t, 1);
+  bridge.registerPlatformAccessories = works;
+  live(turnedOn(900));
+  await pass(t, 60);
+  sync(cloud, log, [{ ...lamp(), status: [{ code: 'switch_1', value: true }, { code: 'cur_power', value: 900 }] } as TuyaDevice]);
+  await pass(t, 3600, 60);
+  await pass(t, 30);
+  assert.equal(registered.length, 1);
+  assert.equal(commands.length, 1, 'one watch, one command');
+  assert.equal(lines.filter(line => line.includes('on for more than')).length, 1);
+  shutdown();
+});
+
+test('an outlet that was left on stays reported over a restart, without going off in between', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const first = applianceSetup({ maxOnMinutes: 60 });
+  first.sync(noCloud, first.log, [lamp()]);
+  await pass(t, 1);
+  first.live(turnedOn(900));
+  await pass(t, 3700, 60);
+  const [accessory] = first.registered;
+  assert.equal(sensor(accessory, 'leftOn'), 1);
+  first.shutdown();
+
+  const seen: unknown[] = [];
+  const values = accessory?.services.get('OccupancySensor:leftOn');
+  const set = values?.set.bind(values);
+  if (values && set) values.set = (key, value) => { if (key === 'OccupancyDetected') seen.push(value); return set(key, value); };
+  const second = applianceSetup({ maxOnMinutes: 60 }, first.registered);
+  second.sync(noCloud, second.log, [{ ...lamp(), status: [{ code: 'switch_1', value: true }, { code: 'cur_power', value: 900 }] } as TuyaDevice]);
+  await pass(t, 60);
+  assert.equal(seen.length > 0 && seen.every(value => value === 1), true);
+  second.live({ deviceId: 'lamp-id', status: [{ code: 'switch_1', value: false }] });
+  assert.equal(sensor(accessory, 'leftOn'), 0);
+  second.shutdown();
+});
+
+test('what a device said itself before the Tuya Cloud answered is not replaced by an older value from there', async () => {
+  // The first answer lacks the switch, so the outlet is not active yet when the Tuya Cloud answers.
+  openStarts().write(startData([lamp()]));
+  const { target, log, shutdown } = offlineSetup(withIp);
+  target.startOffline();
+  target.applyLocal('lamp-id', [{ code: 'cur_power', value: 60 }]);
+  const homes = { '/v1.0/users//homes': [{ home_id: 1 }], '/v1.0/homes/1/devices': [{ id: 'lamp-id', name: 'lamp', category: 'cz', online: true, status: [{ code: 'switch_1', value: true }, { code: 'cur_power', value: 5 }] }] } as Record<string, unknown>;
+  target.cloud = {
+    uid: '',
+    login: () => Promise.resolve({ success: true, result: {} }),
+    get: (path: string) => Promise.resolve(path.endsWith('/specifications') ? { success: true, result: { functions: [{ code: 'switch_1', type: 'Boolean', values: '{}' }], status: [{ code: 'switch_1', type: 'Boolean', values: '{}' }, { code: 'cur_power', type: 'Integer', values: '{"scale":1,"unit":"W"}' }] } } : path in homes ? { success: true, result: homes[path] } : { success: false, code: 1, msg: 'no' }),
+    post: () => Promise.resolve({ success: false, code: 1, msg: 'no' }),
+  };
+  target.cloudLog = log;
+  await target.start();
+  await settle();
+  assert.equal(target.states.get('lamp-id')?.status.find(item => item.code === 'cur_power')?.value, 60);
   shutdown();
 });

@@ -10,6 +10,16 @@ export function readEntries(file: string): [string, unknown][] {
   }
 }
 
+/** False if the file exists but cannot be read right now. Then it must not be written, because everything in it would be lost. */
+export function canReplace(file: string): boolean {
+  try {
+    readFileSync(file);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT';
+  }
+}
+
 /** Writes to a second file first and then swaps them, so a power cut never leaves half a file. True if it worked. */
 export function writeEntries(file: string, entries: Iterable<readonly [string, unknown]>, onError: (message: string) => void): boolean {
   const temporary = `${file}.${process.pid}.tmp`;

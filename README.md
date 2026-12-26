@@ -280,9 +280,10 @@ Reserve a fixed IP address for manually configured devices (DHCP reservation). D
 **Start without the Tuya cloud:** if Tuya does not answer when Homebridge starts, for example after a power cut, devices with a local connection start anyway. The same is true when the monthly quota is used up.
 
 - It needs one successful start before, with a working local connection. The plugin then keeps the device list, the data-point numbers and the local keys that it read from Tuya.
-- A device becomes active when it has answered itself, so the Home app never gets an old state. Until then, and for all devices without a local connection, everything stays as it was. Nothing is removed.
+- A device becomes active when it has answered itself, so the Home app never gets an old state. Until then, it cannot be operated in the Home app. The same is true for all devices without a local connection until Tuya answers. Nothing is removed.
 - If the login takes longer than ten seconds, the local devices do not wait for it. When Tuya answers later, the plugin takes over what is new, without a restart.
 - The data is in the file `tuya-auto-start.json` in the Homebridge storage folder. It is encrypted with your Access Secret and app password, so the file alone is of no use to others. Whoever can also read your Homebridge configuration can decrypt it. You can delete the file at any time, and it is removed when no local connection is set up any more.
+- This is new and has only been tested with simulated devices.
 
 **Local command behaviour:**
 
@@ -311,10 +312,11 @@ Turn on **Count the energy of all outlets** under **Energy and cost**. From then
 The outlet that uses most comes first. The values are written every 15 minutes and when Homebridge stops.
 
 - The plugin adds up the power readings. This is not a calibrated meter, so do not use it for billing. Loads that the outlet reports as 0 W are not counted.
-- The power is only known while Homebridge is running and the outlet can be reached. **"at least"** means that more than 5 % of the time is missing. The yearly value leaves such gaps out.
+- The power is only known while Homebridge is running and the outlet can be reached. **"at least"** means that more than 5 % of the time is missing.
 - **"about"** means that readings came from the cloud. The local connection is more exact.
-- The yearly value is an estimate from the last 30 days. A heater in winter or an air conditioner in summer gives a wrong picture.
-- The sums are in the file `tuya-auto-energy.json` in the Homebridge storage folder: the last 62 days and 25 months, with device IDs and names, but no keys. Nothing is sent anywhere. Delete the file to start again from zero.
+- The yearly value is an estimate from the last 30 days. A heater in winter or an air conditioner in summer gives a wrong picture. While an outlet cannot be reached, for example because it is unplugged, it counts as using nothing. Time in which Homebridge was not running is left out.
+- The sums are in the file `tuya-auto-energy.json` in the Homebridge storage folder: the last 62 days and 25 months, with device IDs and names, but no keys. Nothing is sent anywhere. To start again from zero, stop Homebridge, delete the file and start Homebridge again.
+- This is new and has only been tested with simulated devices.
 
 ### Outlets that think along
 
@@ -354,7 +356,7 @@ With **Left on after (minutes)**, the sensor "left on" reports an outlet or plai
 
 This is the opposite, for an appliance that should never stop, for example a freezer, an aquarium pump or a server. Enter its longest normal pause under **Should always run: longest pause (minutes)**. The Home app then gets the sensor "stopped". Turn on its notifications. It reports when:
 
-- the appliance has used no power for longer than this pause. The limit is a tenth of the highest power so far, at least 1 W and at most 10 W, or the value under **Running from (watts)**.
+- the appliance has used no power for longer than this pause. The limit is a tenth of the highest power so far, at least 1 W and at most 10 W, or the value under **Running from (watts)**. For another appliance at the same outlet, let the plugin learn again as described above.
 - the outlet is off or cannot be reached for ten minutes, for example because a fuse has blown. If the pause you entered is shorter, that time counts.
 
 What you should know:

@@ -224,7 +224,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       }
       this.discoveryHints.clear();
       for (const appliance of this.appliances.values()) {
-        appliance.dispose();
+        appliance.close();
       }
       for (const unwatch of this.discoveryWatches.values()) {
         unwatch();
@@ -272,7 +272,8 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
 
   private addAppliance(device: TuyaDevice, classification: Classification, simple: boolean, log: Log, seen: Set<string>, added: PlatformAccessory[]): void {
     const own = findSetting(this.config.devices, device.name, device.id);
-    if (!own) {
+    // It may exist already, for example if Matter could not register the outlet and it is created again.
+    if (!own || this.appliances.has(device.id)) {
       return;
     }
     const setting = this.neverOff(own, device.name);
@@ -576,9 +577,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       this.log.warn(connectedMessage(0));
     }
     this.checkDeviceSettings(devices);
-    const early = devices.filter(device => this.handlers.has(device.id) || this.matter.has(device.id));
+    // Devices that already answered without the Tuya Cloud do not know yet what it says about them, and their own values are newer.
+    const early = devices.filter(device => this.states.has(device.id) || this.localLatest.has(device.id));
     this.sync(cloud, log, devices);
-    // Devices that started without the Tuya Cloud do not know yet what it says about them.
     for (const device of early) {
       this.applyCloudState(device.id, { online: device.online, status: device.status, name: device.name });
     }
@@ -649,7 +650,12 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       this.waiting.set(device.id, device);
     }
     this.startLocal(kept.devices, log);
-    this.log.warn('Starting without the Tuya Cloud: %d device(s) with a local connection use the device data of the last start. The others follow when the Tuya Cloud answers.', this.localPending.size);
+    const count = this.localPending.size + this.links.size;
+    if (count === 0) {
+      log.debug('No device can start without the Tuya Cloud.');
+      return;
+    }
+    this.log.warn('Starting without the Tuya Cloud: %d device(s) with a local connection use the device data of the last start. The others follow when the Tuya Cloud answers.', count);
   }
 
   /** The first local answer of a device after a start without the Tuya Cloud. It has to tell whether the device is on. */
@@ -1242,6 +1248,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
 
   private applyRename(update: MqttUpdate): void {
     const handler = this.handlers.get(update.deviceId);
+    if (update.name !== undefined) {
+      this.appliances.get(update.deviceId)?.rename(update.name);
+    }
     if (update.name !== undefined && handler) {
       handler.rename(update.name);
       return;
@@ -1514,7 +1523,8 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     const handler = this.handlers.get(id);
     const outlet = this.matter.get(id);
     const appliance = this.appliances.get(id);
-    if (!handler && !outlet && !appliance) {
+    // Without a state, the device is not shown at all. An outlet that Matter is just registering gets its state afterwards.
+    if (!this.states.has(id)) {
       return;
     }
     const state = this.withLocal(id, cloudState);
@@ -1525,6 +1535,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       if (outlet) {
         this.renameOutlet(outlet, state.name);
       }
+      appliance?.rename(state.name);
     }
     appliance?.update(state);
     handler?.update(state);

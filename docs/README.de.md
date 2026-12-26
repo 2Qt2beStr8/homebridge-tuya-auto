@@ -12,7 +12,7 @@ Mit diesem Plugin für [Homebridge](https://homebridge.io) steuerst du deine Ger
   <img src="how-it-works.de.svg" alt="Tuya Auto tauscht Daten mit der Tuya-Cloud aus und gibt die Geräte an HomeKit weiter. Optional spricht es auch direkt mit Geräten in deinem Netzwerk und zeigt Steckdosen über Matter." width="640">
 </p>
 
-**Inhalt:** [Bald verfügbar](#bald-verfügbar) · [Funktionen](#das-kann-das-plugin) · [Voraussetzungen](#das-brauchst-du) · [Installation](#installation-schritt-für-schritt) · [Geräte](#welche-geräte-werden-unterstützt) · [Einstellungen](#wichtige-einstellungen-kurz-erklärt) · [Bewässerung](#pumpe-oder-ventil-mit-timer) · [Sicherheit](#sicherheit) · [Hilfe](#hilfe-bei-problemen)
+**Inhalt:** [Bald verfügbar](#bald-verfügbar) · [Funktionen](#das-kann-das-plugin) · [Voraussetzungen](#das-brauchst-du) · [Installation](#installation-schritt-für-schritt) · [Geräte](#welche-geräte-werden-unterstützt) · [Einstellungen](#wichtige-einstellungen-kurz-erklärt) · [Verbrauch](#verbrauch-pro-tag-und-monat) · [Steckdosen, die mitdenken](#steckdosen-die-mitdenken) · [Bewässerung](#pumpe-oder-ventil-mit-timer) · [Sicherheit](#sicherheit) · [Hilfe](#hilfe-bei-problemen)
 
 ## Das kann das Plugin
 
@@ -131,6 +131,7 @@ Schalte **Local connection for all outlets and switches** ein, dann spricht das 
 - Du musst nichts weiter eintragen. Das Plugin holt den lokalen Schlüssel aus der Cloud und findet die Geräte selbst.
 - Beim ersten Mal kann die Verbindung ein bis zwei Minuten dauern, weil das Plugin das passende Protokoll sucht. Danach merkt es sich das Protokoll.
 - Für den Start ohne Internet merkt sich das Plugin die Geräteliste und die lokalen Schlüssel in der Datei `tuya-auto-start.json`. Sie ist mit deinem Access Secret und App-Kennwort verschlüsselt. Die Datei allein nützt niemandem. Wer auch deine Homebridge-Konfiguration hat, kann sie aber lesen.
+- Startet Homebridge ohne Internet, lassen sich Geräte ohne lokale Verbindung erst bedienen, wenn Tuya wieder antwortet.
 - Antwortet ein Gerät nicht, läuft es einfach über die Cloud weiter. Bei Pumpen ist das normal, viele melden sich im Netzwerk nicht.
 - Homebridge und die Geräte müssen im selben Netzwerk sein. Läuft Homebridge in **Docker**, braucht der Container normalerweise den Netzwerkmodus `host`.
 - Trage eine IP-Adresse (**Local IP address**) nur ein, wenn ein Gerät nicht von selbst gefunden wird. Mit fester IP folgt das Plugin keinem Adresswechsel. Reserviere die Adresse dann im Router.
@@ -189,8 +190,9 @@ Die Steckdose mit dem höchsten Verbrauch steht oben. Neue Werte kommen alle 15 
 - Das ist kein geeichter Zähler, also nicht zum Abrechnen geeignet. Verbraucher, die deine Steckdose mit 0 Watt anzeigt, werden nicht gezählt.
 - **„at least“ (mindestens):** Mehr als 5 % der Zeit fehlen, zum Beispiel weil Homebridge aus war.
 - **„about“ (ungefähr):** Messwerte kamen aus der Cloud. Mit lokaler Verbindung ist es genauer.
-- Der Jahreswert ist aus den letzten 30 Tagen geschätzt. Bei einer Heizung im Winter stimmt er also nicht.
-- Die Summen liegen in der Datei `tuya-auto-energy.json` im Homebridge-Ordner und werden nirgendwohin gesendet. Löschst du die Datei, beginnt die Zählung von vorn.
+- Der Jahreswert ist aus den letzten 30 Tagen geschätzt. Bei einer Heizung im Winter stimmt er also nicht. Ist eine Steckdose nicht erreichbar, zum Beispiel weil sie ausgesteckt ist, zählt diese Zeit als kein Verbrauch.
+- Die Summen liegen in der Datei `tuya-auto-energy.json` im Homebridge-Ordner und werden nirgendwohin gesendet. Willst du von vorn beginnen, stoppe Homebridge, lösche die Datei und starte Homebridge wieder.
+- Diese Funktion ist neu und bisher nur mit simulierten Geräten getestet.
 
 ## Steckdosen, die mitdenken
 

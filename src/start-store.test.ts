@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -97,5 +97,17 @@ test('the file is only written when something has changed', () => {
     store.write({ ...data(), keys: new Map([['lamp-id', 'another-key-1234']]) });
     assert.notEqual(readFileSync(file, 'utf8'), first);
     assert.equal(open().read()?.keys.get('lamp-id'), 'another-key-1234');
+  });
+});
+
+test('data that could not be saved is written the next time', () => {
+  withStore((_open, file, errors) => {
+    const later = join(file, '..', 'later');
+    const store = new StartStore(join(later, 'start.json'), secrets, message => { errors.push(message); });
+    store.write(data());
+    assert.equal(errors.length, 1);
+    mkdirSync(later);
+    store.write(data());
+    assert.equal(store.read()?.keys.get('lamp-id'), KEY);
   });
 });

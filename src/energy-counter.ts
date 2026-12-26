@@ -1,4 +1,4 @@
-import { METER_TICK_MS, addStep } from './run-meter.js';
+import { METER_MAX_STEP_MS, METER_TICK_MS, addStep } from './run-meter.js';
 import type { PowerSince, Sums } from './run-meter.js';
 
 /** Adds up the energy of an outlet all the time. What it counts is handed on in small parts, so nobody has to know when a day ends. */
@@ -38,9 +38,12 @@ export class EnergyCounter {
     }
     const now = Date.now();
     const part: Sums = { wattHours: 0, ms: 0, gapMs: 0, cloudMs: 0 };
-    addStep(part, this.since, now);
+    // If the clock was set, nobody knows how much time has passed.
+    if (now - this.since.at <= METER_MAX_STEP_MS) {
+      addStep(part, this.since, now);
+    }
     this.since.at = now;
-    if (part.ms > 0) {
+    if (part.ms + part.gapMs > 0) {
       this.add(part, now);
     }
   }

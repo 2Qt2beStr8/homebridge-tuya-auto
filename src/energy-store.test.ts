@@ -12,7 +12,7 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 /** Local time, so the tests work in every time zone. */
 const at = (year: number, month: number, day: number, hour = 0): number => new Date(year, month - 1, day, hour).getTime();
-const part = (wattHours: number, ms: number, cloudMs = 0): { wattHours: number; ms: number; gapMs: number; cloudMs: number } => ({ wattHours, ms, gapMs: 0, cloudMs });
+const part = (wattHours: number, ms: number, cloudMs = 0, gapMs = 0): { wattHours: number; ms: number; gapMs: number; cloudMs: number } => ({ wattHours, ms, gapMs, cloudMs });
 const price = readPrice(0.35, undefined);
 
 function withFile(use: (file: string, folder: string, errors: string[]) => void): void {
@@ -124,7 +124,7 @@ test('a day ends at midnight of the local time, and what is new is added to what
       store.flush();
     }
     const saved = JSON.parse(readFileSync(file, 'utf8')) as { a: { name: string; days: object; months: object } };
-    assert.deepEqual([saved.a.name, saved.a.days, saved.a.months], ['New name', { '2026-12-31': [15, 2 * HOUR, 0], '2027-01-01': [15, 2 * HOUR, 0] }, { '2026-12': [15, 2 * HOUR, 0], '2027-01': [15, 2 * HOUR, 0] }]);
+    assert.deepEqual([saved.a.name, saved.a.days, saved.a.months], ['New name', { '2026-12-31': [15, 2 * HOUR, 0, 0], '2027-01-01': [15, 2 * HOUR, 0, 0] }, { '2026-12': [15, 2 * HOUR, 0, 0], '2027-01': [15, 2 * HOUR, 0, 0] }]);
   });
 });
 
@@ -138,6 +138,48 @@ test('old days and months are dropped, so the file stays small', () => {
     assert.equal(Object.keys(saved.a.months).length, 25);
     assert.equal(Object.keys(saved.a.days).at(-1), dayOf(at(2024, 1, 1, 12) + 999 * DAY));
   });
+});
+
+test('an outlet that is only plugged in now and then is not taken for one that runs all the time', () => {
+  withFile(file => {
+    const now = at(2026, 7, 31);
+    const store = new EnergyStore(file, () => undefined);
+    // Two hours a day with 1000 watts. The rest of the day it is unplugged.
+    for (let day = 0; day < 30; day += 1) {
+      store.add('heater', 'Heater', part(2000, 2 * HOUR), at(2026, 7, 1, 2) + day * DAY);
+      store.add('heater', 'Heater', part(0, 0, 0, 22 * HOUR), at(2026, 7, 1, 23) + day * DAY);
+    }
+    store.flush();
+    assert.deepEqual(energyOverview(file, undefined, now).devices[0]?.lines, ['Today: 0.0 Wh', 'This month: at least 60.00 kWh', 'At this rate about 730 kWh a year']);
+  });
+});
+
+test('a file that cannot be read right now is not replaced', () => {
+  withFile((file, _folder, errors) => {
+    // A folder in its place cannot be read as a file, whoever runs the tests.
+    mkdirSync(file);
+    const store = new EnergyStore(file, message => { errors.push(message); });
+    store.add('a', 'A', part(10, HOUR), at(2026, 12, 1, 5));
+    store.flush();
+    assert.deepEqual(errors, ['the file cannot be read right now']);
+    rmSync(file, { recursive: true });
+    store.flush();
+    assert.equal(energyOverview(file, undefined, at(2026, 12, 1, 6)).devices.length, 1, 'kept for the next time');
+  });
+});
+
+test('a clock that is set neither adds energy nor time', (t: TestContext) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  let wattHours = 0;
+  let time = 0;
+  const counter = new EnergyCounter(item => { wattHours += item.wattHours; time += item.ms + item.gapMs; });
+  counter.update(60, true);
+  t.mock.timers.tick(60_000);
+  t.mock.timers.setTime(Date.now() + 5 * DAY);
+  counter.update(60, true);
+  t.mock.timers.tick(60_000);
+  counter.stop();
+  assert.deepEqual([Math.round(wattHours * 1000) / 1000, time], [2, 120_000]);
 });
 
 test('nothing is lost if the file cannot be written for a while, and a damaged file starts fresh', () => {

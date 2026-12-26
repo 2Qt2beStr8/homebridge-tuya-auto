@@ -28,6 +28,11 @@ export class LeftOnWatch {
     return this.told;
   }
 
+  /** True if the outlet is on for longer than the limit, also before this was told. */
+  get overdue(): boolean {
+    return this.told || (this.memory.onSince !== undefined && Date.now() - this.memory.onSince >= this.limitMs);
+  }
+
   /** The state of the outlet. Undefined while it is not known, for example offline: the time goes on, but nothing is reported. */
   update(on: boolean | undefined): void {
     if (on === undefined) {

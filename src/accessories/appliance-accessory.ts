@@ -204,11 +204,15 @@ export class ApplianceAccessory {
       this.watch.update(state.online ? this.watts : undefined, on === false);
       this.planStandby();
     }
-    if (this.on === true && this.leftOnShown && this.leftOn?.tooLong !== true) {
+    if (this.on === true && this.leftOnShown && this.leftOn?.overdue !== true) {
       this.showLeftOn(false);
     }
     const wasTooLong = this.leftOn?.tooLong === true;
     this.leftOn?.update(this.on);
+    if (this.on === true && this.leftOn?.overdue === true) {
+      // At once, so that the sensor does not go off for a moment after a restart of Homebridge and report a second time.
+      this.leftOnShown = true;
+    }
     if (wasTooLong && this.on === false) {
       this.showLeftOn(this.offAfterLimit, FINISHED_MS);
     }
@@ -232,6 +236,12 @@ export class ApplianceAccessory {
       }
     }
     this.api.updatePlatformAccessories([this.accessory]);
+  }
+
+  /** Homebridge stops: what was measured up to now is kept for the next start. */
+  close(): void {
+    this.dispose();
+    this.save();
   }
 
   dispose(): void {

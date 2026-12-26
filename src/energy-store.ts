@@ -1,4 +1,4 @@
-import { readEntries, writeEntries } from './json-file.js';
+import { canReplace, readEntries, writeEntries } from './json-file.js';
 import type { Sums } from './run-meter.js';
 import { costText, energyText } from './run-text.js';
 import type { EnergyPrice } from './run-text.js';
@@ -14,13 +14,9 @@ const YEAR_MS = 365 * 24 * 3_600_000;
 const COMPLETE_SHARE = 0.95;
 const ESTIMATE_SHARE = 0.1;
 
-interface Part {
-  wattHours: number;
-  /** Time with a known power. */
-  ms: number;
-  /** Part of it with readings from the cloud. */
-  cloudMs: number;
-}
+type Part = Sums;
+
+const NOTHING: Part = { wattHours: 0, ms: 0, gapMs: 0, cloudMs: 0 };
 
 interface Totals {
   name: string;
@@ -57,9 +53,9 @@ function amount(value: unknown): value is number {
 function readParts(value: unknown): Map<string, Part> {
   const parts = new Map<string, Part>();
   for (const [key, item] of isRecord(value) ? Object.entries(value) : []) {
-    const [wattHours, ms, cloudMs] = Array.isArray(item) ? (item as unknown[]) : [];
-    if (amount(wattHours) && amount(ms) && amount(cloudMs)) {
-      parts.set(key, { wattHours, ms, cloudMs });
+    const [wattHours, ms, cloudMs, gapMs] = Array.isArray(item) ? (item as unknown[]) : [];
+    if (amount(wattHours) && amount(ms) && amount(cloudMs) && amount(gapMs)) {
+      parts.set(key, { wattHours, ms, gapMs, cloudMs });
     }
   }
   return parts;
@@ -80,8 +76,8 @@ function readTotals(file: string): Map<string, Totals> {
 }
 
 function plus(parts: Map<string, Part>, key: string, more: Part): void {
-  const old = parts.get(key) ?? { wattHours: 0, ms: 0, cloudMs: 0 };
-  parts.set(key, { wattHours: old.wattHours + more.wattHours, ms: old.ms + more.ms, cloudMs: old.cloudMs + more.cloudMs });
+  const old = parts.get(key) ?? NOTHING;
+  parts.set(key, { wattHours: old.wattHours + more.wattHours, ms: old.ms + more.ms, gapMs: old.gapMs + more.gapMs, cloudMs: old.cloudMs + more.cloudMs });
 }
 
 function newest(parts: Map<string, Part>, count: number): Map<string, Part> {
@@ -89,7 +85,7 @@ function newest(parts: Map<string, Part>, count: number): Map<string, Part> {
 }
 
 function toJson(parts: Map<string, Part>): Record<string, number[]> {
-  return Object.fromEntries([...parts].map(([key, part]) => [key, [Math.round(part.wattHours * 1000) / 1000, Math.round(part.ms), Math.round(part.cloudMs)]]));
+  return Object.fromEntries([...parts].map(([key, part]) => [key, [Math.round(part.wattHours * 1000) / 1000, Math.round(part.ms), Math.round(part.cloudMs), Math.round(part.gapMs)]]));
 }
 
 /**
@@ -105,7 +101,7 @@ export class EnergyStore {
   ) {}
 
   add(deviceId: string, name: string, part: Sums, at: number): void {
-    const entry = this.fresh.get(deviceId) ?? { name, since: at - part.ms, until: at, days: new Map<string, Part>(), months: new Map<string, Part>() };
+    const entry = this.fresh.get(deviceId) ?? { name, since: at - part.ms - part.gapMs, until: at, days: new Map<string, Part>(), months: new Map<string, Part>() };
     entry.name = name;
     entry.until = at;
     const day = dayOf(at);
@@ -117,6 +113,10 @@ export class EnergyStore {
   /** Adds what is new to the file. If that fails, it is kept for the next time. */
   flush(): void {
     if (this.fresh.size === 0) {
+      return;
+    }
+    if (!canReplace(this.file)) {
+      this.onError('the file cannot be read right now');
       return;
     }
     const all = readTotals(this.file);
@@ -136,7 +136,7 @@ export class EnergyStore {
 function sum(parts: Iterable<Part>): Part {
   const all = new Map<string, Part>();
   for (const part of parts) plus(all, '', part);
-  return all.get('') ?? { wattHours: 0, ms: 0, cloudMs: 0 };
+  return all.get('') ?? NOTHING;
 }
 
 /** How exact a sum is, in one word for the user. `expectedMs`: the time that should have been counted. */
@@ -172,19 +172,20 @@ export function energyOverview(file: string, price: EnergyPrice | undefined, now
     const month = totals.months.get(monthOf(today));
     const before = totals.months.get(monthOf(dayOf(lastMonth)));
     const lately = lastDays(totals, now);
-    const watts = lately.ms === 0 ? 0 : lately.wattHours / lately.ms;
+    // An outlet that cannot be reached is most likely unplugged, so this time counts as well. Time without Homebridge does not.
+    const time = lately.ms + lately.gapMs;
+    const watts = time === 0 ? 0 : lately.wattHours / time;
     // Less than a whole day says too little about a year.
-    return { totals, month, before, watts, year: lately.ms < RATE_MIN_MS ? undefined : watts * YEAR_MS, idle: lately.ms === 0 };
+    return { totals, month, before, watts, year: time < RATE_MIN_MS ? undefined : watts * YEAR_MS, idle: time === 0 };
   }).filter(row => row.month !== undefined || row.before !== undefined);
   rows.sort((a, b) => b.watts - a.watts);
   const line = (label: string, part: Part, expectedMs: number): string => withCost(`${label}: ${exactness(part, expectedMs)}${energyText(part.wattHours)}`, part.wattHours, price);
-  const none: Part = { wattHours: 0, ms: 0, cloudMs: 0 };
   const devices = rows.map(({ totals, month, before, year }) => ({
     name: totals.name,
     since: totals.since > lastMonth ? totals.since : undefined,
     lines: [
-      line('Today', totals.days.get(today) ?? none, 0),
-      line('This month', month ?? none, month ? totals.until - Math.max(thisMonth, totals.since) : 0),
+      line('Today', totals.days.get(today) ?? NOTHING, 0),
+      line('This month', month ?? NOTHING, month ? totals.until - Math.max(thisMonth, totals.since) : 0),
       ...(before ? [line('Last month', before, thisMonth - Math.max(lastMonth, totals.since))] : []),
       ...(year === undefined ? [] : [yearLine(year, price)]),
     ],
