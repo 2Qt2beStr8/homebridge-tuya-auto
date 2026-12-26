@@ -8,6 +8,7 @@ import type { Log, TuyaApi } from './tuya/api.js';
 import { TuyaAutoPlatform, describeWithHint } from './platform.js';
 import { TuyaCloudError, fetchDevices } from './tuya/devices.js';
 import type { TuyaDevice } from './tuya/types.js';
+import { ENERGY_FILE, energyOverview } from './energy-store.js';
 import { ReportLog } from './local-report.js';
 import { RUN_FILE, runOverview } from './run-store.js';
 import { START_FILE, StartStore } from './start-store.js';
@@ -46,6 +47,7 @@ test('does not apply an in-flight cloud refresh after shutdown', async () => {
     refreshing: false,
     known: new Set(['device']),
     appliances: new Map(),
+    counters: new Map(),
     handlers: new Map([['device', { update: () => { updates += 1; } }]]),
     matter: { get: () => undefined },
     links: new Map(),
@@ -166,6 +168,7 @@ test('cleans per-device local state when a device is removed', () => {
   const cloudKeys = new Map([['removed', {}], ['current', {}]]);
   const keyWarned = new Set(['removed', 'current']);
   const localLatest = new Map([['removed', new Map()], ['current', new Map()]]);
+  let stoppedCounters = 0;
   const dpIds = new Map([['removed', new Map()], ['current', new Map()]]);
   const localSwitchFailures = new Map([['removed', 2], ['current', 1]]);
   const localSwitchOff = new Map([['removed', 1], ['current', 1]]);
@@ -178,6 +181,7 @@ test('cleans per-device local state when a device is removed', () => {
     keyWarned,
     cloudOnline: new Map([['removed', true], ['current', true]]),
     localLatest,
+    counters: new Map([['removed', { counter: { stop: () => { stoppedCounters += 1; } } }], ['current', { counter: { stop: () => { stoppedCounters += 10; } } }]]),
     dpIds,
     localSwitchFailures,
     localSwitchOff,
@@ -196,6 +200,7 @@ test('cleans per-device local state when a device is removed', () => {
   assert.equal(cloudKeys.has('removed'), false);
   assert.equal(keyWarned.has('removed'), false);
   assert.equal(localLatest.has('removed'), false);
+  assert.equal(stoppedCounters, 1, 'only the removed outlet is no longer counted');
   assert.equal(dpIds.has('removed'), false);
   assert.equal(localSwitchFailures.has('removed'), false);
   assert.equal(localSwitchOff.has('removed'), false);
@@ -249,6 +254,7 @@ test('a device that answers locally is shown as reachable although the cloud cal
     localLatest: new Map(),
     states: new Map([['device', { online: false, status: [] }]]),
     appliances: new Map(),
+    counters: new Map(),
     handlers: new Map([['device', { update: () => undefined }]]),
     matter: { get: () => undefined },
     links: new Map([['device', link]]),
@@ -287,6 +293,7 @@ test('merges partial MQTT status reports without dropping other data points', as
     stopped: false,
     states: new Map([['device', previous]]),
     appliances: new Map(),
+    counters: new Map(),
     handlers: new Map([['device', { update: (state: typeof previous) => { updates.push(state); } }]]),
     matter: { get: () => ({ update: async (state: typeof previous) => { matterUpdates.push(state); } }) },
     links: new Map(),
@@ -324,6 +331,7 @@ test('applies device online state from MQTT without discarding its last readings
     stopped: false,
     states: new Map([['sensor', previous]]),
     appliances: new Map(),
+    counters: new Map(),
     handlers: new Map([['sensor', { update: () => undefined }]]),
     matter: { get: () => undefined },
     links: new Map(),
@@ -509,6 +517,7 @@ test('a regular status update closes a gap of the live updates and reads a local
     known: new Set(['device']),
     states: new Map(),
     appliances: new Map(),
+    counters: new Map(),
     handlers: new Map(),
     matter: { get: () => undefined },
     cloudKeys: new Map([['device', { device: { id: 'device', name: 'Device' }, ip: undefined, key: 'old-key-12345678', checkedAt: 0 }]]),
@@ -547,6 +556,7 @@ function statusSetup(link = { connected: false }): { target: StatusTarget; log: 
     localReports: { record: () => undefined }, matter: { get: () => undefined },
     states: new Map([['d', { online: true, status: [{ code: 'switch_1', value: false }] }]]),
     appliances: new Map(),
+    counters: new Map(),
     handlers: new Map([['d', { rename: () => undefined, update: () => undefined }]]),
   });
   return { target: platform as unknown as StatusTarget, log, warnings, infos };
@@ -1277,4 +1287,47 @@ test('an outlet that was meant to stay off stays off over a restart of Homebridg
   await pass(t, 3600, 10);
   assert.equal(commands.length, 1);
   second.shutdown();
+});
+
+test('the energy of every outlet that measures is counted if that is turned on, without an entry for it', async t => {
+  for (const [energyTotals, expected] of [[false, 0], [true, 1]] as const) {
+    t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: new Date(2026, 11, 10, 8).getTime() });
+    rmSync(join(storage, ENERGY_FILE), { force: true });
+    const { target, sync, live, registered, log, shutdown } = applianceSetup({ name: 'another device' }, [], { energyTotals });
+    const plain = { ...lamp('plain'), id: 'plain-id' };
+    plain.schema = plain.schema.filter(item => item.code === 'switch_1');
+    sync(noCloud, log, [lamp(), plain]);
+    target.links.set('lamp-id', { connected: true, stop: () => undefined });
+    live(turnedOn(1000));
+    await pass(t, 3600, 60);
+    live({ deviceId: 'lamp-id', status: [{ code: 'switch_1', value: false }] });
+    await pass(t, 3600, 60);
+    const saved = energyOverview(join(storage, ENERGY_FILE), undefined).devices;
+    assert.equal(saved.length, expected);
+    assert.equal(registered.length, 0, 'nothing changes in the Home app');
+    live(turnedOn(1000));
+    await pass(t, 600, 60);
+    live({ deviceId: 'lamp-id', online: false });
+    target.links.clear();
+    live({ deviceId: 'lamp-id', online: false });
+    await pass(t, 60, 60);
+    shutdown();
+    if (energyTotals) {
+      const [first] = energyOverview(join(storage, ENERGY_FILE), undefined).devices;
+      assert.equal(first?.name, 'lamp');
+      assert.deepEqual(first?.lines, ['Today: 0.12 kWh', 'This month: 0.12 kWh'], 'also the last minutes before the shutdown');
+    }
+    t.mock.timers.reset();
+  }
+});
+
+test('a change that arrives while Matter is registering an outlet is not lost', async () => {
+  const { target, matter, log, shutdown } = offlineSetup();
+  Object.assign(target, { readKeyFromCloud: () => undefined });
+  target.sync(target.cloud, log, [lamp()]);
+  (target as unknown as { applyLiveUpdate: (update: object) => void }).applyLiveUpdate(turnedOn(900));
+  await settle();
+  assert.equal(matter.calls.includes('add lamp off'), true);
+  assert.deepEqual(matter.state.slice(-2), [['matter:lamp-id:switch_1', 'onOff', { onOff: true }], ['matter:lamp-id:switch_1', 'electricalPowerMeasurement', { activePower: 90_000, activeCurrent: null }]]);
+  shutdown();
 });

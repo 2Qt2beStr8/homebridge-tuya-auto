@@ -19,6 +19,7 @@ import { classifyExtra } from './engine/extra.js';
 import { minutesSetting } from './left-on.js';
 import { planLocal } from './local-plan.js';
 import { ReportLog } from './local-report.js';
+import { outletPower } from './readings.js';
 import { MatterBridge } from './matter.js';
 import type { MatterApi, MatterOutlet } from './matter.js';
 import { RetryPlan, errorKind, formatWait, loginFailureKind } from './retry.js';
@@ -35,6 +36,8 @@ import { fetchLocalKey, shouldRecheckKey } from './tuya/local-key.js';
 import { TuyaMqtt } from './tuya/mqtt.js';
 import type { MqttUpdate } from './tuya/mqtt.js';
 import { ProtocolStore } from './tuya/protocol-store.js';
+import { EnergyCounter } from './energy-counter.js';
+import { ENERGY_FILE, EnergyStore } from './energy-store.js';
 import { RUN_FILE, RunStore } from './run-store.js';
 import { readPrice } from './run-text.js';
 import { START_FILE, StartStore } from './start-store.js';
@@ -73,6 +76,8 @@ const LOCAL_KEY_RETRY_MS = 60_000;
 const OFFLINE_START_MS = 10_000;
 /** What is needed for a start without the Tuya Cloud is saved this long after a change, because several changes come together. */
 const START_SAVE_MS = 10_000;
+/** The counted energy is written to its file this often, and when Homebridge stops. */
+const ENERGY_SAVE_MS = 900_000;
 
 export interface TuyaAutoConfig extends PlatformConfig {
   accessId?: string;
@@ -88,6 +93,8 @@ export interface TuyaAutoConfig extends PlatformConfig {
   /** Price of one kilowatt hour, for the cost of a run. */
   energyPrice?: number;
   currency?: string;
+  /** Counts the energy of all outlets that measure their power, by day and month. */
+  energyTotals?: boolean;
   devices?: (DeviceSetting & LocalSetting)[];
   debug?: boolean;
 }
@@ -128,6 +135,10 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private listed: TuyaDevice[] = [];
   private readonly tuyaDpIds = new Map<string, Map<string, number>>();
   private readonly appliances = new Map<string, ApplianceAccessory>();
+  /** Outlets whose energy is counted all the time. */
+  private readonly counters = new Map<string, { name: string; counter: EnergyCounter; power: (state: DeviceState) => number | undefined }>();
+  private energyStore: EnergyStore | undefined;
+  private energyTimer: NodeJS.Timeout | undefined;
   /** What the Tuya Cloud last said about the reachability of a device. A device with a local connection counts as reachable anyway. */
   private readonly cloudOnline = new Map<string, boolean>();
   /** Live messages that arrive while the status of all devices is being read. They are newer than the answer. */
@@ -201,6 +212,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         clearTimeout(timer);
       }
       this.keyRetryTimers.clear();
+      this.stopCounters();
       this.stopOfflineTimer();
       if (this.startSaveTimer) {
         this.saveStart();
@@ -326,6 +338,51 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     if (tasks.leftOn) {
       this.log.info('%s: after %s minutes the outlet counts as left on%s.', device.name, setting.maxOnMinutes, setting.maxOnAction === 'off' ? ' and is switched off' : '');
     }
+  }
+
+  /** Counts the energy of an outlet by day and month, if that is turned on and the outlet measures its power. */
+  private addCounter(device: TuyaDevice, classification: Classification): void {
+    const power = classification.capabilities.find((item): item is Extract<typeof item, { kind: 'power' }> => item.kind === 'power');
+    if (this.config.energyTotals !== true || !power || this.counters.has(device.id)) {
+      return;
+    }
+    const store = (this.energyStore ??= new EnergyStore(join(this.api.user.storagePath(), ENERGY_FILE), message => {
+      this.log.debug('The counted energy could not be saved: %s', message);
+    }));
+    if (!this.energyTimer) {
+      this.energyTimer = setInterval(() => {
+        store.flush();
+      }, ENERGY_SAVE_MS);
+      this.energyTimer.unref();
+    }
+    const switches = classification.capabilities.filter(item => item.kind === 'switch').map(item => item.code);
+    const entry = {
+      name: device.name,
+      counter: new EnergyCounter((part, at) => {
+        store.add(device.id, entry.name, part, at);
+      }),
+      power: (state: DeviceState): number | undefined => outletPower(state, switches, power),
+    };
+    this.counters.set(device.id, entry);
+    this.countEnergy(device.id, { online: device.online, status: device.status });
+  }
+
+  private countEnergy(deviceId: string, state: DeviceState): void {
+    const entry = this.counters.get(deviceId);
+    if (entry) {
+      entry.name = state.name ?? entry.name;
+      entry.counter.update(entry.power(state), this.links.get(deviceId)?.connected === true);
+    }
+  }
+
+  private stopCounters(): void {
+    clearInterval(this.energyTimer);
+    this.energyTimer = undefined;
+    for (const { counter } of this.counters.values()) {
+      counter.stop();
+    }
+    this.counters.clear();
+    this.energyStore?.flush();
   }
 
   /** The plugin never switches off an outlet that should always run, also if other settings of the same entry say so. */
@@ -670,7 +727,8 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     const outlet = this.matter.get(deviceId);
     const previous = this.states.get(deviceId);
     const appliance = this.appliances.get(deviceId);
-    if ((!handler && !outlet && !appliance) || !previous) {
+    // An outlet that Matter is just registering is not there yet. Its state is kept and handed over afterwards.
+    if (!previous) {
       return;
     }
     const merged = new Map(previous.status.map(item => [item.code, item]));
@@ -681,6 +739,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     const reachable = this.links.get(deviceId)?.connected === true || (online ?? previous.online);
     const state: DeviceState = { online: reachable, status: [...merged.values()] };
     this.states.set(deviceId, state);
+    this.countEnergy(deviceId, state);
     appliance?.update(state);
     handler?.update(state);
     this.pushMatter(outlet, state);
@@ -1128,6 +1187,12 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         this.keyWarned.delete(id);
       }
     }
+    for (const [id, { counter }] of [...this.counters]) {
+      if (!current.has(id)) {
+        counter.stop();
+        this.counters.delete(id);
+      }
+    }
     for (const id of [...this.foundInNetwork]) {
       if (!current.has(id)) this.foundInNetwork.delete(id);
     }
@@ -1294,6 +1359,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       }
 
       this.addAppliance(device, result, extra === undefined && !valve && (result.kind === 'outlet' || result.kind === 'switch'), log, seen, added);
+      this.addCounter(device, result);
       const place = placement.get(device.id);
       if (result.kind === 'outlet' && place?.matter === true) {
         const outlet = this.matter.create(cloud, log, device, result);
@@ -1366,11 +1432,18 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       return;
     }
 
+    const before = new Map(matterBatch.map(outlet => [outlet.id, this.states.get(outlet.id)]));
     this.matter
       .sync(matterBatch, new Set(devices.map(device => device.id)), log, unknownTypes)
       .then(removed => {
         for (const id of removed) {
           this.states.delete(id);
+        }
+        for (const [id, old] of before) {
+          const state = this.states.get(id);
+          if (state && state !== old) {
+            this.pushMatter(this.matter.get(id), state);
+          }
         }
       })
       .catch((error: unknown) => {
@@ -1446,6 +1519,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     }
     const state = this.withLocal(id, cloudState);
     this.states.set(id, state);
+    this.countEnergy(id, state);
     if (state.name !== undefined) {
       handler?.rename(state.name);
       if (outlet) {

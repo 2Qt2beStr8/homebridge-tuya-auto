@@ -23,6 +23,7 @@ Mit diesem Plugin für [Homebridge](https://homebridge.io) steuerst du deine Ger
 | **Neue Geräte** | Hinzugefügte, entfernte und umbenannte Geräte werden im laufenden Betrieb übernommen. Das kann bis zu zehn Minuten dauern. |
 | **Lokale Verbindung** (optional) | Steckdosen und Schalter lassen sich direkt im Heimnetz schalten, ohne Umweg über die Cloud. |
 | **Bewässerung** | Eine Pumpe oder ein Wasserventil bekommt in Apple Home einen Timer. |
+| **Verbrauch pro Tag und Monat** (optional) | Zeigt in den Plugin-Einstellungen, welche Steckdose am meisten braucht und was das im Jahr kostet. |
 | **Steckdosen, die mitdenken** (optional) | Meldet, wenn die Waschmaschine fertig ist oder die Heizdecke vergessen wurde, sagt dir, was der Lauf gekostet hat, warnt, wenn der Gefrierschrank stehen bleibt, und schaltet auf Wunsch den Standby ab. |
 | **Matter** (optional) | Zeigt Leistung, Spannung und Strom von Steckdosen in Apple Home (ab iOS 27). |
 
@@ -175,6 +176,22 @@ Mit **Experimental device types** zeigt das Plugin auch Ventilatoren, Thermostat
 
 > ⛔ **Vorsicht:** Probiere ein Garagentor nur aus, wenn du es dabei **siehst** und niemand darunter steht.
 
+## Verbrauch pro Tag und Monat
+
+Schalte unter **Energy and cost** die Option **Count the energy of all outlets** ein. Ab dann zählt das Plugin den Verbrauch aller Steckdosen, die ihre Leistung messen. Einzeln eintragen musst du nichts, und in der Home-App ändert sich nichts. In den Plugin-Einstellungen siehst du unter **Energy of the outlets**:
+
+- den Verbrauch von heute, diesem Monat und letztem Monat
+- was das im Jahr bedeutet, sobald ein ganzer Tag gezählt ist
+- die Kosten, wenn du deinen Strompreis eingetragen hast
+
+Die Steckdose mit dem höchsten Verbrauch steht oben. Neue Werte kommen alle 15 Minuten dazu.
+
+- Das ist kein geeichter Zähler, also nicht zum Abrechnen geeignet. Verbraucher, die deine Steckdose mit 0 Watt anzeigt, werden nicht gezählt.
+- **„at least“ (mindestens):** Mehr als 5 % der Zeit fehlen, zum Beispiel weil Homebridge aus war.
+- **„about“ (ungefähr):** Messwerte kamen aus der Cloud. Mit lokaler Verbindung ist es genauer.
+- Der Jahreswert ist aus den letzten 30 Tagen geschätzt. Bei einer Heizung im Winter stimmt er also nicht.
+- Die Summen liegen in der Datei `tuya-auto-energy.json` im Homebridge-Ordner und werden nirgendwohin gesendet. Löschst du die Datei, beginnt die Zählung von vorn.
+
 ## Steckdosen, die mitdenken
 
 Alles hier ist von Haus aus **ausgeschaltet**. Du aktivierst es für einzelne Steckdosen unter **Single devices**. Ohne diese Einstellungen gibt es keine neuen Sensoren, und das Plugin schaltet nie von sich aus etwas ein oder aus.
@@ -191,7 +208,7 @@ Bei Steckdosen, die den Verbrauch messen, erkennt das Plugin, ob das angeschloss
 
 ### Was hat der Lauf verbraucht und gekostet?
 
-Nach jedem Lauf steht im Log, wie lange das Gerät lief und wie viel Strom es gebraucht hat. In den Plugin-Einstellungen findest du unter **Energy of the last runs** die letzten fünf Läufe und den Durchschnitt. Für die Kosten trägst du unter **Energy per run** deinen Strompreis ein, zum Beispiel 0,35. Die Home-App kann diese Werte nicht anzeigen, ihre Mitteilung sagt nur, dass das Gerät fertig ist.
+Nach jedem Lauf steht im Log, wie lange das Gerät lief und wie viel Strom es gebraucht hat. In den Plugin-Einstellungen findest du unter **Energy of the last runs** die letzten fünf Läufe und den Durchschnitt. Für die Kosten trägst du unter **Energy and cost** deinen Strompreis ein, zum Beispiel 0,35. Die Home-App kann diese Werte nicht anzeigen, ihre Mitteilung sagt nur, dass das Gerät fertig ist.
 
 - Das Plugin rechnet mit den Messwerten der Steckdose. Das ist kein geeichter Zähler, also nicht zum Abrechnen geeignet.
 - **„about“ (ungefähr):** Messwerte kamen aus der Cloud, und die sind seltener. Mit lokaler Verbindung ist es genauer.

@@ -6,7 +6,7 @@ export const METER_MAX_STEP_MS = 180_000;
 const ESTIMATE_SHARE = 0.1;
 const MS_PER_HOUR = 3_600_000;
 
-interface Sums {
+export interface Sums {
   wattHours: number;
   /** Time with a known power. */
   ms: number;
@@ -16,13 +16,34 @@ interface Sums {
   cloudMs: number;
 }
 
-/** A run that is being measured. It survives a restart of Homebridge. */
-interface OpenRun extends Sums {
-  start: number;
+/** The power since the last count. */
+export interface PowerSince {
   /** When it was counted last. */
   at: number;
+  /** Undefined while it is not known. */
   power?: number | undefined;
+  /** True if it came from the device itself, not from the cloud. */
   local: boolean;
+}
+
+/** Adds the time since the last count. */
+export function addStep(sums: Sums, since: PowerSince, now: number): void {
+  // The clock may have been set back.
+  const step = Math.max(0, now - since.at);
+  if (since.power === undefined || step > METER_MAX_STEP_MS) {
+    sums.gapMs += step;
+    return;
+  }
+  sums.ms += step;
+  sums.wattHours += (since.power * step) / MS_PER_HOUR;
+  if (!since.local) {
+    sums.cloudMs += step;
+  }
+}
+
+/** A run that is being measured. It survives a restart of Homebridge. */
+interface OpenRun extends Sums, PowerSince {
+  start: number;
   /** The sums when the power fell below the limit. The time until the appliance counts as finished is not part of the run. */
   end?: Sums | undefined;
 }
@@ -148,17 +169,7 @@ export class RunMeter {
       return;
     }
     const now = Date.now();
-    // The clock may have been set back.
-    const step = Math.max(0, now - run.at);
+    addStep(run, run, now);
     run.at = now;
-    if (run.power === undefined || step > METER_MAX_STEP_MS) {
-      run.gapMs += step;
-      return;
-    }
-    run.ms += step;
-    run.wattHours += (run.power * step) / MS_PER_HOUR;
-    if (!run.local) {
-      run.cloudMs += step;
-    }
   }
 }

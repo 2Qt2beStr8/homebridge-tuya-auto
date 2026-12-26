@@ -39,6 +39,7 @@ Tuya Auto is a dynamic platform plugin for [Homebridge](https://homebridge.io). 
 - **Irrigation timers:** switches can be exposed as HomeKit irrigation valves, including pumps with a device-specific run-time setting.
 - **Optional Matter:** outlets can be exposed through Matter to make power, voltage and current available to compatible Home apps.
 - **Outlets that think along** (optional): get told when the washing machine has finished and what the run has cost, when the heated blanket was left on or the freezer has stopped, and let the plugin switch off the standby. See [Outlets that think along](#outlets-that-think-along).
+- **Energy by day and month** (optional): see in the plugin settings which outlet uses most, and what it costs in a year.
 
 ## Coming soon
 
@@ -75,6 +76,8 @@ Solid boxes and lines are always used. Dashed ones are optional features. Withou
 - [Optional features](#optional-features)
   - [Matter for outlets](#matter-for-outlets)
   - [Local connection](#local-connection)
+  - [Energy by day and month](#energy-by-day-and-month)
+  - [Outlets that think along](#outlets-that-think-along)
   - [Irrigation valves and pumps](#irrigation-valves-and-pumps)
   - [Experimental device types](#experimental-device-types)
 - [Troubleshooting](#troubleshooting)
@@ -177,7 +180,8 @@ The schema requires `name`, `accessId`, `accessKey`, `countryCode`, `username` a
 | `matter` | Expose all eligible outlets through Matter. | `false` |
 | `localConnection` | Try LAN connections for all outlets and switches (a pump or valve is searched for too). | `false` |
 | `experimentalDevices` | Enable experimental fans, climate and air-device mappings. | `false` |
-| `energyPrice` | Optional price of one kWh, for example `0.35`. Used for the cost of a run, see [Outlets that think along](#outlets-that-think-along). | none |
+| `energyTotals` | Count the energy of all outlets that measure their power, see [Energy by day and month](#energy-by-day-and-month). | `false` |
+| `energyPrice` | Optional price of one kWh, for example `0.35`. Used for the cost of the energy. | none |
 | `currency` | Optional currency of this price. | `EUR` |
 | `devices` | Per-device overrides and optional local settings. | No default is defined |
 | `debug` | Include detected data points and measurement details in logs. | `false` |
@@ -296,6 +300,22 @@ Reserve a fixed IP address for manually configured devices (DHCP reservation). D
 > [!WARNING]
 > Many Tuya devices allow only one or a few simultaneous LAN clients. Do not connect another local integration to the same device at the same time (for example Home Assistant, ioBroker or another Tuya plugin). A competing connection can interrupt local control.
 
+### Energy by day and month
+
+Turn on **Count the energy of all outlets** under **Energy and cost**. From then on, the plugin counts every outlet that measures its power. No entry under **Single devices** is needed, and nothing changes in the Home app. The plugin settings show for every outlet, and for all together, under **Energy of the outlets**:
+
+- how much it used today, this month and last month
+- what that means for a year, as soon as one whole day has been counted
+- the cost, if you have entered your price
+
+The outlet that uses most comes first. The values are written every 15 minutes and when Homebridge stops.
+
+- The plugin adds up the power readings. This is not a calibrated meter, so do not use it for billing. Loads that the outlet reports as 0 W are not counted.
+- The power is only known while Homebridge is running and the outlet can be reached. **"at least"** means that more than 5 % of the time is missing. The yearly value leaves such gaps out.
+- **"about"** means that readings came from the cloud. The local connection is more exact.
+- The yearly value is an estimate from the last 30 days. A heater in winter or an air conditioner in summer gives a wrong picture.
+- The sums are in the file `tuya-auto-energy.json` in the Homebridge storage folder: the last 62 days and 25 months, with device IDs and names, but no keys. Nothing is sent anywhere. Delete the file to start again from zero.
+
 ### Outlets that think along
 
 All of this is off by default. You turn it on for single outlets under **Single devices**. Without these settings the plugin adds no sensors and never switches an outlet on or off by itself.
@@ -314,7 +334,7 @@ The plugin can tell from the power of an outlet whether the appliance behind it 
 
 #### Energy per run
 
-After every run, the log tells how long the appliance ran and how much energy it used, for example `It ran for 1 h 52 min and used 0.84 kWh (0.29 EUR).` The plugin settings show the last five runs and the average under **Energy of the last runs**. For the cost, enter your price under **Energy per run**. The Home app has no place for these values, so its notification only says that the appliance has finished.
+After every run, the log tells how long the appliance ran and how much energy it used, for example `It ran for 1 h 52 min and used 0.84 kWh (0.29 EUR).` The plugin settings show the last five runs and the average under **Energy of the last runs**. For the cost, enter your price under **Energy and cost**. The Home app has no place for these values, so its notification only says that the appliance has finished.
 
 - The plugin adds up the power readings of the outlet. This is not a calibrated meter, so do not use it for billing.
 - **"about"** means that readings came from the cloud. Some outlets report there only now and then. The local connection is more exact.
