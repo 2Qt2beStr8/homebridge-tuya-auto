@@ -12,7 +12,7 @@ Mit diesem Plugin für [Homebridge](https://homebridge.io) steuerst du deine Ger
   <img src="how-it-works.de.svg" alt="Tuya Auto tauscht Daten mit der Tuya-Cloud aus und gibt die Geräte an HomeKit weiter. Optional spricht es auch direkt mit Geräten in deinem Netzwerk und zeigt Steckdosen über Matter." width="640">
 </p>
 
-**Inhalt:** [Funktionen](#das-kann-das-plugin) · [Voraussetzungen](#das-brauchst-du) · [Installation](#installation-schritt-für-schritt) · [Geräte](#welche-geräte-werden-unterstützt) · [Einstellungen](#wichtige-einstellungen-kurz-erklärt) · [Bewässerung](#pumpe-oder-ventil-mit-timer) · [Sicherheit](#sicherheit) · [Hilfe](#hilfe-bei-problemen)
+**Inhalt:** [Bald verfügbar](#bald-verfügbar) · [Funktionen](#das-kann-das-plugin) · [Voraussetzungen](#das-brauchst-du) · [Installation](#installation-schritt-für-schritt) · [Geräte](#welche-geräte-werden-unterstützt) · [Einstellungen](#wichtige-einstellungen-kurz-erklärt) · [Bewässerung](#pumpe-oder-ventil-mit-timer) · [Sicherheit](#sicherheit) · [Hilfe](#hilfe-bei-problemen)
 
 ## Das kann das Plugin
 
@@ -24,6 +24,17 @@ Mit diesem Plugin für [Homebridge](https://homebridge.io) steuerst du deine Ger
 | **Lokale Verbindung** (optional) | Steckdosen und Schalter lassen sich direkt im Heimnetz schalten, ohne Umweg über die Cloud. |
 | **Bewässerung** | Eine Pumpe oder ein Wasserventil bekommt in Apple Home einen Timer. |
 | **Matter** (optional) | Zeigt Leistung, Spannung und Strom von Steckdosen in Apple Home (ab iOS 27). |
+
+## Bald verfügbar
+
+Diese Ideen sind geplant. Einen Termin gibt es nicht, und Pläne können sich ändern.
+
+| Idee | Was du davon hast |
+| --- | --- |
+| **Steckdosen, die mitdenken** (schon in der aktuellen Beta) | Meldet, wenn die Waschmaschine fertig ist oder die Heizdecke vergessen wurde, sagt dir, was der Lauf gekostet hat, und schaltet auf Wunsch den Standby ab. |
+| **Start ohne Internet** (schon in der aktuellen Beta) | Geräte mit lokaler Verbindung funktionieren auch, wenn Homebridge startet, während die Tuya-Cloud nicht erreichbar ist. |
+
+**Was fehlt dir?** [Schreib uns deinen Wunsch](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new?template=feature-request.yml), gerne auf Deutsch. Das Formular dauert eine Minute. Gibt es deinen Wunsch [schon](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues?q=is%3Aissue+label%3Aenhancement)? Dann gib ihm einen 👍, damit wir sehen, was am wichtigsten ist.
 
 ## Das brauchst du
 
