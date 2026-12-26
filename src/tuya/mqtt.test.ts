@@ -338,3 +338,18 @@ test('a failed renewal keeps a working connection until it drops, a successful o
   assert.equal(clients.length, 3);
   mqtt.stop();
 });
+
+test('the same reason for missing live updates is reported once', async () => {
+  let answer: object = { success: false, code: 28841004, msg: 'quota' };
+  const cloud = { uid: 'user', post: () => Promise.resolve(answer) } as unknown as TuyaApi;
+  const warnings: string[] = [];
+  const log = { info() {}, warn(text: string, ...args: unknown[]) { warnings.push([text, ...args].join(' ')); }, error() {}, debug() {} } as unknown as Log;
+  const mqtt = new TuyaMqtt(cloud, log, () => undefined, (() => new EventEmitter()) as unknown as typeof connect);
+  await mqtt.start();
+  await mqtt.start();
+  assert.equal(warnings.length, 1);
+  answer = { success: false, code: -1, msg: 'no network' };
+  await mqtt.start();
+  assert.equal(warnings.length, 2);
+  mqtt.stop();
+});

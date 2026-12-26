@@ -31,6 +31,9 @@ export class ExtraAccessory {
   private readonly deviceId: string;
   private name: string;
   private online: boolean;
+  /** Values that a command from the Home app is switching to right now. */
+  private readonly own = new Map<string, Value>();
+  private garageTimer: NodeJS.Timeout | undefined;
   private garageTarget: number | undefined;
   private garageSince = 0;
   private assumedOpen = false;
@@ -61,11 +64,22 @@ export class ExtraAccessory {
     this.online = state.online;
     this.apply(state.status);
     const after = power ? this.flag(power) : undefined;
-    if (before !== undefined && after !== undefined && before !== after) {
+    if (power && before !== undefined && after !== undefined && before !== after && this.own.get(power) !== after) {
       this.log.info('%s: turned %s (changed outside HomeKit)', this.name, after ? 'on' : 'off');
     }
+    this.pushAll();
+  }
+
+  private pushAll(): void {
     for (const push of this.updaters) {
       push();
+    }
+  }
+
+  /** The device is no longer in the Tuya account. */
+  dispose(): void {
+    if (this.garageTimer) {
+      clearTimeout(this.garageTimer);
     }
   }
 
@@ -160,6 +174,15 @@ export class ExtraAccessory {
   }
 
   private async command(code: string, value: Value): Promise<void> {
+    this.own.set(code, value);
+    try {
+      await this.deliver(code, value);
+    } finally {
+      this.own.delete(code);
+    }
+  }
+
+  private async deliver(code: string, value: Value): Promise<void> {
     const local = await this.sendLocally(code, value);
     if (!local) {
       if (!this.online) {
@@ -546,6 +569,14 @@ export class ExtraAccessory {
         if (!this.plan.door) {
           this.assumedOpen = wanted === 0;
         }
+        // A door that does not arrive sends nothing. Without this, the Home app would show "opening" until the next status update.
+        if (this.garageTimer) {
+          clearTimeout(this.garageTimer);
+        }
+        this.garageTimer = setTimeout(() => {
+          this.pushAll();
+        }, GARAGE_MOVE_MS + 1);
+        this.garageTimer.unref();
       },
     );
     this.bind(service.getCharacteristic(C.ObstructionDetected), () => false);

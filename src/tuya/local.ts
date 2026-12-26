@@ -434,6 +434,8 @@ export interface LocalOptions {
   key: string;
   /** Data point numbers of current, power and voltage. Without them the usual numbers are used. An empty list means the device has none. */
   measure?: number[];
+  /** Called when a connection that worked has ended. It is not called after stop(). */
+  onEnd?: () => void;
 }
 
 /** Keeps a connection to one device in the local network and reports its data points. Protocols 3.3, 3.4 and 3.5. */
@@ -852,9 +854,13 @@ export class LocalLink {
     if (this.socket === socket) {
       this.socket = undefined;
     }
+    const worked = this.answered;
     this.answered = false;
     if (this.stopped) {
       return;
+    }
+    if (worked) {
+      this.options.onEnd?.();
     }
     this.failures += 1;
     const tried = this.version;

@@ -330,10 +330,13 @@ Experimental mappings apply only where the device would otherwise be an ordinary
 
 | Log / symptom | What to check |
 | --- | --- |
-| Login fails | App account, country code, app type, data center and linked Tuya project. |
+| Login fails (code 1106) | App account, country code, app type and password. Is the app account linked to the project (**Devices → Link App Account**)? If it is, unlink it there and link it again. |
+| Login fails (code 1004 or 2406) | Data center, Access ID and Access Secret. With 2406 also: is the app account linked to the project? |
 | Live updates unavailable | Tuya project subscriptions; polling continues as fallback. |
 | Code 1013 | The clock of the computer that runs Homebridge is wrong. Check its date, time and time synchronization. The plugin tries again by itself. |
+| Code 28841002 | The IoT Core trial has expired. Extend it in the Tuya IoT Platform under **Cloud → Cloud Services → IoT Core**. |
 | Code 28841004 | The monthly number of requests of the Tuya project is used up. It starts again on the first day of the next month. Check whether other programs use the same project. |
+| Code 28841105 | The project misses a service. Subscribe to the three services of [step 1](#1-create-and-link-a-tuya-cloud-project). |
 | Tuya did not give the schema of this device | Usually a short error of the Tuya cloud. The device keeps its place in the Home app, and the plugin tries again by itself. |
 | Local device not found | Same LAN/VLAN, UDP discovery ports, fixed IP or Docker host networking. |
 | Local connection resets | Local key, IP address or another client already connected to the device. |
@@ -349,6 +352,7 @@ Before posting logs or configuration, remove local keys, Access Secret, password
 <summary><strong>Show all limitations</strong></summary>
 
 - The plugin needs the Tuya cloud when it starts, also with a local connection: it reads the device list, the schema and the local keys there.
+- A device that you add or remove in the Tuya app appears or disappears after up to ten minutes.
 - Devices in a Tuya home that was created while Homebridge is running appear after a restart of Homebridge.
 - Tuya limits the requests of a cloud project. In December 2026 its product page listed 26,000 API calls per month for IoT Core. By calculation, the plugin needs about 5,000 to 6,000 per month for one Tuya home while live updates arrive, and about 22,000 while they do not. Every further home adds about 4,300 or 21,600, and every device that Tuya lists without values adds up to 4,300. Other programs that use the same project count too.
 - Cloud measurements depend on when the device reports them. Some outlets report power, voltage and current only intermittently. Local connection can reduce this delay for supported devices.

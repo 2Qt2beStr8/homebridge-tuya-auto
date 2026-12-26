@@ -232,6 +232,8 @@ export class TuyaMqtt {
   private stopped = false;
   private generation = 0;
   private announced = false;
+  /** Reason of the last failed renewal, so that the same reason is not repeated in the log every five minutes. */
+  private failure: string | undefined;
   /** The access of the present connection could not be renewed. */
   private outdated = false;
   /** Tuya confirmed the subscription of this connection. */
@@ -308,12 +310,20 @@ export class TuyaMqtt {
   /** No new access from Tuya. A connection that still works is kept until it drops. Its access is about to expire, so it does not reconnect. */
   private renewalFailed(reason: string): void {
     this.outdated = true;
+    const write = (message: string): void => {
+      if (reason === this.failure) {
+        this.log.debug(message, reason);
+      } else {
+        this.log.warn(message, reason);
+      }
+    };
     if (this.subscribed) {
-      this.log.warn('Live updates could not be renewed (%s). The present connection stays as long as it works.', reason);
+      write('Live updates could not be renewed (%s). The present connection stays as long as it works.');
     } else {
       this.closeClient();
-      this.log.warn('Live updates unavailable (%s). Falling back to polling.', reason);
+      write('Live updates unavailable (%s). Falling back to polling.');
     }
+    this.failure = reason;
     this.schedule(RETRY_MS);
   }
 
@@ -375,6 +385,7 @@ export class TuyaMqtt {
           return;
         }
         this.subscribed = true;
+        this.failure = undefined;
         if (!this.announced) {
           this.log.info('Live updates connected (MQTT).');
           this.announced = true;

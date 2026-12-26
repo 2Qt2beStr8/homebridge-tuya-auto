@@ -263,3 +263,35 @@ test('a device that only confirms the receipt but never sends a value is given u
   assert.equal(link.failedAttempts, 1, 'the second attempt did not reach the device');
   link.stop();
 });
+
+test('the end of a connection that worked is reported once, not the end of a failed try and not a stop', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const sockets: FakeSocket[] = [];
+  let ends = 0;
+  const link = new LocalLink(
+    { deviceId: 'device', name: 'Device', ip: '127.0.0.1', key: key.toString('utf8'), onEnd: () => { ends += 1; assert.equal(link.connected, false); } },
+    { info: () => undefined, warn: () => undefined, debug: () => undefined, error: () => undefined } as unknown as Log,
+    () => {},
+    (() => {
+      const socket = new FakeSocket();
+      sockets.push(socket);
+      return socket as unknown as net.Socket;
+    }),
+  );
+  const answer = frame(1, 0x0a, encrypt(key, Buffer.from(JSON.stringify({ dps: { '1': true } }), 'utf8')));
+  link.start();
+  sockets[0]?.emit('connect');
+  sockets[0]?.emit('data', answer);
+  assert.equal(link.connected, true);
+  sockets[0]?.emit('close');
+  assert.equal(ends, 1);
+  t.mock.timers.tick(60_000);
+  sockets.at(-1)?.emit('close');
+  assert.equal(ends, 1);
+  t.mock.timers.tick(60_000);
+  sockets.at(-1)?.emit('connect');
+  sockets.at(-1)?.emit('data', answer);
+  link.stop();
+  sockets.at(-1)?.emit('close');
+  assert.equal(ends, 1);
+});
