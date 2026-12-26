@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import type {
   API,
   Characteristic,
@@ -27,11 +28,13 @@ import { TuyaCloudError, fetchDevices, fetchDpIds, fetchStatuses, issueProperty,
 import type { DeviceState } from './tuya/devices.js';
 import { Discovery } from './tuya/discovery.js';
 import { LocalLink, dpCodes, localCodes, localKeyValid, measureIds, overlayStatus, resolveDpIds, toStatus } from './tuya/local.js';
-import type { LocalSetting } from './tuya/local.js';
+import type { FoundProtocol, LocalSetting } from './tuya/local.js';
 import { fetchLocalKey, shouldRecheckKey } from './tuya/local-key.js';
 import { TuyaMqtt } from './tuya/mqtt.js';
 import type { MqttUpdate } from './tuya/mqtt.js';
+import { ProtocolStore } from './tuya/protocol-store.js';
 import type { DeviceStatus, TuyaDevice } from './tuya/types.js';
+import { connectedMessage } from './ui-message.js';
 import { VALVE_DEFAULT_SECONDS, VALVE_MAX_SECONDS, VALVE_MIN_SECONDS, clampDuration, countdownFor, countdownValue, limitStoredDuration, wantsValve, withoutPresetRunTime } from './valve.js';
 import { runTimeFailureMessage } from './valve-shutdown.js';
 
@@ -39,6 +42,8 @@ const DEFAULT_ENDPOINT = 'https://openapi.tuyaeu.com';
 const REFRESH_INTERVAL_MS = 120_000;
 /** While live updates arrive, only every fifth status update is done (every 10 minutes). Tuya limits the requests per month. */
 const LIVE_SKIPS = 4;
+/** In the storage folder of Homebridge. */
+const PROTOCOL_FILE = 'tuya-auto-protocols.json';
 /** The same failure of the status updates is reported at most this often. */
 const FAILURE_REPEAT_MS = 3_600_000;
 /** Longest wait before the schema of a device that Tuya did not give is read again. */
@@ -91,6 +96,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   private readonly links = new Map<string, LocalLink>();
   private readonly localLatest = new Map<string, Map<string, DeviceStatus>>();
   private readonly localReports = new ReportLog();
+  private protocolStore: ProtocolStore | undefined;
   /** What the Tuya Cloud last said about the reachability of a device. A device with a local connection counts as reachable anyway. */
   private readonly cloudOnline = new Map<string, boolean>();
   /** Live messages that arrive while the status of all devices is being read. They are newer than the answer. */
@@ -338,6 +344,9 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       return undefined;
     }
     this.log.info('Found %d device(s). %d cached accessories.', devices.length, this.cached.size);
+    if (devices.length === 0) {
+      this.log.warn(connectedMessage(0));
+    }
     this.checkDeviceSettings(devices);
     this.sync(cloud, log, devices);
 
@@ -649,7 +658,21 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         this.dpIds.set(device.id, resolved);
         const codes = dpCodes(names, fromTuya);
         log.debug('%s: %d data point(s) known for the local connection', device.name, codes.size);
-        const link = new LocalLink({ deviceId: device.id, name: device.name, ip, key, measure: measureIds(resolved), onEnd: () => this.localEnded(device.id) }, log, dps => {
+        const options = {
+          deviceId: device.id,
+          name: device.name,
+          ip,
+          key,
+          measure: measureIds(resolved),
+          known: this.protocols.get(device.id),
+          onFound: (found: FoundProtocol) => {
+            this.protocols.set(device.id, found);
+          },
+          onEnd: () => {
+            this.localEnded(device.id);
+          },
+        };
+        const link = new LocalLink(options, log, dps => {
           this.applyLocal(device.id, toStatus(dps, codes));
         });
         this.links.set(device.id, link);
@@ -660,6 +683,13 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         this.localPending.delete(device.id);
         this.log.warn('%s: the local connection could not be started: %s', device.name, describe(error));
       });
+  }
+
+  private get protocols(): ProtocolStore {
+    this.protocolStore ??= new ProtocolStore(join(this.api.user.storagePath(), PROTOCOL_FILE), message => {
+      this.log.debug('The protocols of the local devices could not be saved: %s', message);
+    });
+    return this.protocolStore;
   }
 
   /** Waits until the device reports the new value after a local command. */
@@ -780,6 +810,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     for (const [id, link] of [...this.links]) {
       if (!current.has(id)) {
         link.stop();
+        this.protocols.forget(id);
         this.links.delete(id);
         this.localLatest.delete(id);
         this.dpIds.delete(id);

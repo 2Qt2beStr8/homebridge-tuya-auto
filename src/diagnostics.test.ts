@@ -90,3 +90,10 @@ test('the detected part lists unused data points but never a sensitive code', ()
   assert.equal(serialized.includes('unlock_password'), false);
   assert.equal(serialized.includes('local_key_hint'), false);
 });
+
+test('the report says when Tuya did not give the schema, without the text of the answer', () => {
+  const report = buildDeviceDiagnosticReport({ device: { ...device, schema: [], schemaMissing: 'code 2009: no schema for secret-device-id' } });
+  assert.equal(report.device.schemaError, 'code 2009');
+  assert.equal(JSON.stringify(report).includes('secret-device-id'), false);
+  assert.equal(buildDeviceDiagnosticReport({ device }).device.schemaError, undefined);
+});

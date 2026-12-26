@@ -599,3 +599,30 @@ test('the same failure of the status updates is reported once an hour, and the e
   await target.refresh(cloud, log, ['1']);
   assert.deepEqual(infos, ['Status updates work again.']);
 });
+
+test('an app account without devices is explained at the start', async () => {
+  const warnings: string[] = [];
+  const log = { info: () => undefined, warn: (text: string) => { warnings.push(text); }, error: () => undefined, debug: () => undefined } as unknown as Log;
+  const answers: [string, object][] = [
+    ['/authorized-login', { access_token: 'a', refresh_token: 'r', uid: 'u', expire_time: 7200 }],
+    ['/homes', []],
+  ];
+  const original = globalThis.fetch;
+  globalThis.fetch = ((url: URL) => {
+    const result = answers.find(([end]) => url.pathname.endsWith(end))?.[1];
+    return Promise.resolve(new Response(JSON.stringify(result ? { success: true, result } : { success: false, code: 1, msg: 'none' })));
+  }) as unknown as typeof fetch;
+  const listeners = new Map<string, () => void>();
+  const api = { hap: { Service: {}, Characteristic: {}, uuid: { generate: (seed: string) => seed } }, on: (name: string, listener: () => void) => { listeners.set(name, listener); } };
+  try {
+    new TuyaAutoPlatform(log as never, { platform: 'TuyaAuto', accessId: 'x', accessKey: 'x', username: 'x', password: 'x' }, api as never);
+    listeners.get('didFinishLaunching')?.();
+    for (let i = 0; i < 100 && warnings.length === 0; i += 1) {
+      await shortly();
+    }
+  } finally {
+    listeners.get('shutdown')?.();
+    globalThis.fetch = original;
+  }
+  assert.match(warnings[0] ?? '', /lists no devices.*Link App Account/);
+});

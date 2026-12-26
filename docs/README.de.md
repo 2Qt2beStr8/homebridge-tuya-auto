@@ -121,6 +121,7 @@ Ohne eigenes Cloud-Projekt funktioniert Tuya Auto nicht. Einige andere Plugins m
 Schalte **Local connection for all outlets and switches** ein, dann spricht das Plugin direkt mit deinen Steckdosen und Schaltern. Das ist schneller und funktioniert weiter, wenn die Tuya-Cloud ausfällt. Nur beim Start braucht das Plugin immer die Cloud.
 
 - Du musst nichts weiter eintragen. Das Plugin holt den lokalen Schlüssel aus der Cloud und findet die Geräte selbst.
+- Beim ersten Mal kann die Verbindung ein bis zwei Minuten dauern, weil das Plugin das passende Protokoll sucht. Danach merkt es sich das Protokoll.
 - Antwortet ein Gerät nicht, läuft es einfach über die Cloud weiter. Bei Pumpen ist das normal, viele melden sich im Netzwerk nicht.
 - Homebridge und die Geräte müssen im selben Netzwerk sein. Läuft Homebridge in **Docker**, braucht der Container normalerweise den Netzwerkmodus `host`.
 - Trage eine IP-Adresse (**Local IP address**) nur ein, wenn ein Gerät nicht von selbst gefunden wird. Mit fester IP folgt das Plugin keinem Adresswechsel. Reserviere die Adresse dann im Router.

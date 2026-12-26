@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- Local connection: the plugin remembers which protocol a device speaks. After a restart it is tried first, so devices with protocol 3.4 and 3.5 are connected within seconds instead of after 35 to 75 seconds. If the protocol no longer works, for example after a firmware update, the plugin searches again.
+- A device that was only busy for a moment gets a second try with its known protocol before the search starts.
+- The protocols are kept in the file `tuya-auto-protocols.json` in the Homebridge storage folder. It holds device IDs and protocols, no keys.
+- Tested with real network connections to simulated devices. Protocols 3.4 and 3.5 have not been tested on real hardware.
+- If the Tuya Cloud lists no devices at the start, the log says what to check, as the settings page does.
+- The diagnostic report of a device says when Tuya did not give its schema, and why. Before, such a report just looked empty.
+
 ## 1.5.1-beta.1
 
 Beta. Please test it before it becomes 1.5.1. The stable version stays 1.5.0 until then.

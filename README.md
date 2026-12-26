@@ -263,6 +263,7 @@ Reserve a fixed IP address for manually configured devices (DHCP reservation). D
 - A device that answers locally is shown as reachable, even if Tuya Cloud reports it as offline.
 - Garage doors (experimental) are always switched through the cloud.
 - If Tuya does not provide data-point IDs, the plugin falls back to the usual outlet IDs.
+- The first connection to a device with protocol 3.4 or 3.5 can take a minute or two, because the plugin searches for the protocol. It then remembers it in the file `tuya-auto-protocols.json` in the Homebridge storage folder, so the search is not needed after a restart. The file holds device IDs and protocols, no keys. You can delete it at any time; the plugin then searches again.
 - The local key is treated as a password and is never written to the log. It is stored in Homebridge configuration, so protect that file. For manual retrieval, use the Tuya IoT Platform's **Cloud → API Explorer → Device Management → Query Device Details** and copy the device's `local_key`. The key is device-specific and can change after removing and re-adding the device in the app. Never post it in an issue or screenshot.
 
 </details>
