@@ -136,13 +136,33 @@
         "title": "Price per kWh (optional)",
         "type": "number",
         "minimum": 0,
-        "description": "For example 0.35. With it, the plugin also tells what the energy costs. Leave empty to see the energy only."
+        "description": "In euros or dollars, not in cents: 0.35 means 35 cents. With it, the plugin also tells what the energy costs. Leave empty to see the energy only."
       },
       "currency": {
         "title": "Currency (optional)",
         "type": "string",
         "maxLength": 8,
         "description": "The default is EUR."
+      },
+      "sensorLanguage": {
+        "title": "Names of the sensors for watched outlets",
+        "type": "string",
+        "default": "en",
+        "description": "For example \"Finished Washer\" or \"Fertig Waschmaschine\". A name that you have given in the Home app stays.",
+        "oneOf": [
+          {
+            "title": "English: Running, Finished, Left on, Stopped",
+            "enum": [
+              "en"
+            ]
+          },
+          {
+            "title": "Deutsch: Läuft, Fertig, Noch an, Steht",
+            "enum": [
+              "de"
+            ]
+          }
+        ]
       },
       "devices": {
         "title": "Single devices",
@@ -407,7 +427,8 @@
               "placeholder": "16 characters, or leave empty"
             }
           ]
-        }
+        },
+        "sensorLanguage"
       ]
     },
     {

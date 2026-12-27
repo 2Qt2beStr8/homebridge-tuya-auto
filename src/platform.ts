@@ -39,7 +39,7 @@ import { ProtocolStore } from './tuya/protocol-store.js';
 import { EnergyCounter } from './energy-counter.js';
 import { ENERGY_FILE, EnergyStore } from './energy-store.js';
 import { RUN_FILE, RunStore } from './run-store.js';
-import { readPrice } from './run-text.js';
+import { priceHint, readPrice } from './run-text.js';
 import { START_FILE, StartStore } from './start-store.js';
 import type { StartData } from './start-store.js';
 import type { DeviceStatus, TuyaDevice } from './tuya/types.js';
@@ -93,6 +93,8 @@ export interface TuyaAutoConfig extends PlatformConfig {
   /** Price of one kilowatt hour, for the cost of a run. */
   energyPrice?: number;
   currency?: string;
+  /** Language of the sensor names of watched outlets. */
+  sensorLanguage?: 'en' | 'de';
   /** Counts the energy of all outlets that measure their power, by day and month. */
   energyTotals?: boolean;
   devices?: (DeviceSetting & LocalSetting)[];
@@ -138,6 +140,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
   /** Outlets whose energy is counted all the time. */
   private readonly counters = new Map<string, { name: string; counter: EnergyCounter; power: (state: DeviceState) => number | undefined }>();
   private energyStore: EnergyStore | undefined;
+  private priceChecked = false;
   private energyTimer: NodeJS.Timeout | undefined;
   /** What the Tuya Cloud last said about the reachability of a device. A device with a local connection counts as reachable anyway. */
   private readonly cloudOnline = new Map<string, boolean>();
@@ -323,6 +326,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
         }).add(device.id, accessory.displayName, run);
       },
       price: readPrice(this.config.energyPrice, this.config.currency),
+      language: this.config.sensorLanguage === 'de' ? 'de' : 'en',
     });
     appliance.rename(device.name);
     this.appliances.set(device.id, appliance);
@@ -338,6 +342,14 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
     }
     if (tasks.leftOn) {
       this.log.info('%s: after %s minutes the outlet counts as left on%s.', device.name, setting.maxOnMinutes, setting.maxOnAction === 'off' ? ' and is switched off' : '');
+    }
+  }
+
+  private checkPrice(): void {
+    const hint = priceHint(readPrice(this.config.energyPrice, this.config.currency));
+    if (hint !== undefined && !this.priceChecked) {
+      this.priceChecked = true;
+      this.log.warn(hint);
     }
   }
 
@@ -577,6 +589,7 @@ export class TuyaAutoPlatform implements DynamicPlatformPlugin {
       this.log.warn(connectedMessage(0));
     }
     this.checkDeviceSettings(devices);
+    this.checkPrice();
     // Devices that already answered without the Tuya Cloud do not know yet what it says about them, and their own values are newer.
     const early = devices.filter(device => this.states.has(device.id) || this.localLatest.has(device.id));
     this.sync(cloud, log, devices);

@@ -32,7 +32,12 @@ export interface EnergyOverview {
   devices: { name: string; since: number | undefined; lines: string[] }[];
   /** Lines for all outlets together. Empty if there is only one. */
   total: string[];
+  /** One line each for the outlets that used nothing and those that could not be reached. */
+  others: string[];
 }
+
+/** Less than this is shown as 0.0 Wh. */
+const SHOWN_WATT_HOURS = 0.05;
 
 /** The day in the time zone of Homebridge, for example 2026-12-26. */
 export function dayOf(at: number): string {
@@ -168,7 +173,7 @@ export function energyOverview(file: string, price: EnergyPrice | undefined, now
   const today = dayOf(now);
   const thisMonth = new Date(date.getFullYear(), date.getMonth(), 1).getTime();
   const lastMonth = new Date(date.getFullYear(), date.getMonth() - 1, 1).getTime();
-  const rows = [...readTotals(file).values()].map(totals => {
+  const all = [...readTotals(file).values()].map(totals => {
     const month = totals.months.get(monthOf(today));
     const before = totals.months.get(monthOf(dayOf(lastMonth)));
     const lately = lastDays(totals, now);
@@ -178,7 +183,12 @@ export function energyOverview(file: string, price: EnergyPrice | undefined, now
     // Less than a whole day says too little about a year.
     return { totals, month, before, watts, year: time < RATE_MIN_MS ? undefined : watts * YEAR_MS, idle: time === 0 };
   }).filter(row => row.month !== undefined || row.before !== undefined);
-  rows.sort((a, b) => b.watts - a.watts);
+  // Outlets without any use would only make the list long.
+  const used = (part: Part | undefined): boolean => (part?.wattHours ?? 0) >= SHOWN_WATT_HOURS;
+  const rows = all.filter(row => used(row.month) || used(row.before)).sort((a, b) => b.watts - a.watts);
+  const quiet = all.filter(row => !rows.includes(row));
+  const names = (known: boolean): string => quiet.filter(row => ((row.month?.ms ?? 0) + (row.before?.ms ?? 0) > 0) === known).map(row => row.totals.name).sort((a, b) => a.localeCompare(b)).join(', ');
+  const others = [['Nothing used', names(true)], ['Could not be reached', names(false)]].filter(([, list]) => list !== '').map(([title, list]) => `${title}: ${list}`);
   const line = (label: string, part: Part, expectedMs: number): string => withCost(`${label}: ${exactness(part, expectedMs)}${energyText(part.wattHours)}`, part.wattHours, price);
   const devices = rows.map(({ totals, month, before, year }) => ({
     name: totals.name,
@@ -191,17 +201,18 @@ export function energyOverview(file: string, price: EnergyPrice | undefined, now
     ],
   }));
   if (rows.length < 2) {
-    return { devices, total: [] };
+    return { devices, total: [], others };
   }
   // An outlet that is no longer used does not stand in the way of the estimate for the others.
   const years = rows.filter(row => !row.idle).map(row => row.year);
   const known = years.filter(year => year !== undefined);
-  const together = rows.reduce((all, row) => all + (row.month?.wattHours ?? 0), 0);
+  const together = rows.reduce((sumUp, row) => sumUp + (row.month?.wattHours ?? 0), 0);
   return {
     devices,
+    others,
     total: [
       withCost(`This month: ${energyText(together)}`, together, price),
-      ...(known.length > 0 && known.length === years.length ? [yearLine(known.reduce((all, item) => all + item, 0), price)] : []),
+      ...(known.length > 0 && known.length === years.length ? [yearLine(known.reduce((sumUp, item) => sumUp + item, 0), price)] : []),
     ],
   };
 }

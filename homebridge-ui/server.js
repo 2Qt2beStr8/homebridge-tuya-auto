@@ -3,7 +3,7 @@ import { HomebridgePluginUiServer, RequestError } from '@homebridge/plugin-ui-ut
 import { buildDeviceDiagnosticReport } from '../dist/diagnostics.js';
 import { ENERGY_FILE, energyOverview } from '../dist/energy-store.js';
 import { RUN_FILE, runOverview } from '../dist/run-store.js';
-import { readPrice } from '../dist/run-text.js';
+import { priceHint, readPrice } from '../dist/run-text.js';
 import { TuyaApi } from '../dist/tuya/api.js';
 import { TuyaCloudError, fetchDevices } from '../dist/tuya/devices.js';
 import { cloudFailureMessage, connectedMessage } from '../dist/ui-message.js';
@@ -49,7 +49,9 @@ class TuyaAutoUiServer extends HomebridgePluginUiServer {
   /** The energy of the outlets by day and month, from a file of the plugin. */
   async listEnergy(payload) {
     const folder = this.homebridgeStoragePath;
-    return folder ? energyOverview(join(folder, ENERGY_FILE), readPrice(payload?.price, payload?.currency)) : { devices: [], total: [] };
+    const price = readPrice(payload?.price, payload?.currency);
+    const overview = folder ? energyOverview(join(folder, ENERGY_FILE), price) : { devices: [], total: [], others: [] };
+    return { ...overview, hint: priceHint(price) };
   }
 
   async connect(configValue) {

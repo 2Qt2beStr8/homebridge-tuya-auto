@@ -8,6 +8,9 @@ export interface EnergyPrice {
 
 const DEFAULT_CURRENCY = 'EUR';
 const MAX_CURRENCY_LENGTH = 8;
+/** In these currencies a kilowatt hour costs far less than this. In others, such as yen or forint, a high number is normal. */
+const HIGH_PRICE = 2;
+const STRONG_CURRENCIES = new Set(['EUR', 'EURO', '€', 'USD', '$', 'GBP', '£', 'CHF']);
 
 /** The price from the settings. Undefined if none is set or it makes no sense. */
 export function readPrice(price: unknown, currency: unknown): EnergyPrice | undefined {
@@ -16,6 +19,14 @@ export function readPrice(price: unknown, currency: unknown): EnergyPrice | unde
   }
   const own = typeof currency === 'string' ? currency.trim().slice(0, MAX_CURRENCY_LENGTH) : '';
   return { perKwh: price, currency: own === '' ? DEFAULT_CURRENCY : own };
+}
+
+/** Told if the price looks as if it was entered in cents. */
+export function priceHint(price: EnergyPrice | undefined): string | undefined {
+  if (!price || price.perKwh < HIGH_PRICE || !STRONG_CURRENCIES.has(price.currency.toUpperCase())) {
+    return undefined;
+  }
+  return `The price of ${price.perKwh} ${price.currency} per kWh is very high. Was it entered in cents? 30 cents are 0.30.`;
 }
 
 export function energyText(wattHours: number): string {
@@ -27,6 +38,9 @@ export function costText(wattHours: number, price: EnergyPrice | undefined): str
     return undefined;
   }
   const cost = (wattHours / 1000) * price.perKwh;
+  if (cost === 0) {
+    return `0.00 ${price.currency}`;
+  }
   return cost < 0.01 ? `less than 0.01 ${price.currency}` : `${cost.toFixed(2)} ${price.currency}`;
 }
 

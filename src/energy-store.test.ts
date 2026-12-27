@@ -200,3 +200,19 @@ test('nothing is lost if the file cannot be written for a while, and a damaged f
     }
   });
 });
+
+test('outlets without any use share one line, and those that could not be reached another', () => {
+  withFile(file => {
+    const now = at(2026, 12, 27, 10);
+    const store = new EnergyStore(file, () => undefined);
+    store.add('nas', 'NAS', part(8.3, HOUR), now);
+    store.add('b', 'Blanket', part(0, HOUR), now);
+    store.add('a', 'Backup', part(0.01, HOUR), now);
+    store.add('u', 'Unused', part(0, 0, 0, HOUR), now);
+    store.flush();
+    const { devices, others, total } = energyOverview(file, price, now);
+    assert.deepEqual(devices.map(device => device.name), ['NAS']);
+    assert.deepEqual(others, ['Nothing used: Backup, Blanket', 'Could not be reached: Unused']);
+    assert.equal(total.length, 0, 'it would only repeat the one outlet');
+  });
+});

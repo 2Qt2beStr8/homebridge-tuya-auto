@@ -66,10 +66,20 @@ export interface ApplianceHooks {
   /** Keeps a finished run for the settings page. */
   record: (run: Run) => void;
   price: EnergyPrice | undefined;
+  language: SensorLanguage;
 }
 
-const LABELS = { running: 'running', finished: 'finished', leftOn: 'left on', stopped: 'stopped' } as const;
-type Sensor = keyof typeof LABELS;
+/**
+ * The important word comes first, because the Home app cuts off long names at the end.
+ * HomeKit only allows letters, digits, spaces and a few other characters in a name, so there is no colon.
+ */
+const LABELS = {
+  en: { running: 'Running', finished: 'Finished', leftOn: 'Left on', stopped: 'Stopped' },
+  de: { running: 'Läuft', finished: 'Fertig', leftOn: 'Noch an', stopped: 'Steht' },
+} as const;
+export type SensorLanguage = keyof typeof LABELS;
+type Sensor = keyof typeof LABELS['en'];
+const SENSORS = Object.keys(LABELS.en) as Sensor[];
 
 /**
  * Sensors for the appliance behind an outlet: it is running, it has finished, the outlet was left on for too long, and it has stopped although it should always run.
@@ -229,7 +239,7 @@ export class ApplianceAccessory {
       return;
     }
     this.accessory.displayName = name;
-    for (const sensor of Object.keys(LABELS) as Sensor[]) {
+    for (const sensor of SENSORS) {
       const service = this.accessory.getServiceById(this.api.hap.Service.OccupancySensor, sensor);
       if (service) {
         this.label(service, sensor);
@@ -271,20 +281,32 @@ export class ApplianceAccessory {
       return;
     }
     if (!service) {
-      service = this.accessory.addService(S.OccupancySensor, `${this.accessory.displayName} ${LABELS[sensor]}`, sensor);
-      this.label(service, sensor);
+      service = this.accessory.addService(S.OccupancySensor, this.labelOf(sensor), sensor);
     }
+    this.label(service, sensor);
     service.getCharacteristic(C.OccupancyDetected).onGet(() => this.detected(read()));
     service.getCharacteristic(C.StatusActive).onGet(() => this.active(sensor));
   }
 
+  private labelOf(sensor: Sensor): string {
+    return `${LABELS[this.hooks.language][sensor]} ${this.accessory.displayName}`;
+  }
+
+  /** Names a sensor. A name that the user has given in the Home app stays. */
   private label(service: Service, sensor: Sensor): void {
     const C = this.api.hap.Characteristic;
-    const label = `${this.accessory.displayName} ${LABELS[sensor]}`;
+    const label = this.labelOf(sensor);
+    const before: unknown = service.getCharacteristic(C.Name).value;
+    service.addOptionalCharacteristic(C.ConfiguredName);
+    const shown: unknown = service.getCharacteristic(C.ConfiguredName).value;
+    if (before === label && shown) {
+      return;
+    }
     service.displayName = label;
     service.updateCharacteristic(C.Name, label);
-    service.addOptionalCharacteristic(C.ConfiguredName);
-    service.updateCharacteristic(C.ConfiguredName, label);
+    if (!shown || shown === before) {
+      service.updateCharacteristic(C.ConfiguredName, label);
+    }
   }
 
   /** An outlet that cannot be reached is just what the "stopped" sensor is for, so this one is always active. */

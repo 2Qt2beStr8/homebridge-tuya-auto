@@ -181,8 +181,9 @@ The schema requires `name`, `accessId`, `accessKey`, `countryCode`, `username` a
 | `localConnection` | Try LAN connections for all outlets and switches (a pump or valve is searched for too). | `false` |
 | `experimentalDevices` | Enable experimental fans, climate and air-device mappings. | `false` |
 | `energyTotals` | Count the energy of all outlets that measure their power, see [Energy by day and month](#energy-by-day-and-month). | `false` |
-| `energyPrice` | Optional price of one kWh, for example `0.35`. Used for the cost of the energy. | none |
+| `energyPrice` | Optional price of one kWh, for example `0.35`. Not in cents. Used for the cost of the energy. | none |
 | `currency` | Optional currency of this price. | `EUR` |
+| `sensorLanguage` | Language of the sensor names of watched outlets: `en` (Finished Washer) or `de` (Fertig Waschmaschine). | `en` |
 | `devices` | Per-device overrides and optional local settings. | No default is defined |
 | `debug` | Include detected data points and measurement details in logs. | `false` |
 
@@ -219,13 +220,13 @@ Per-device properties:
 | `name` | Device name exactly as shown in the Tuya app (case-insensitive). Not required when `id` is set. |
 | `shownThrough` | `homekit` or `matter`. Matter is supported for outlets only. |
 | `shownAs` | `switch` or `valve`. Use `valve` to give a plain on/off device an irrigation timer. |
-| `appliance` | `true` adds two sensors, "running" and "finished", for the appliance behind an outlet that measures power. See [Outlets that think along](#outlets-that-think-along). |
+| `appliance` | `true` adds two sensors, "Running" and "Finished", for the appliance behind an outlet that measures power. See [Outlets that think along](#outlets-that-think-along). |
 | `applianceWatts` | Optional limit in watts. Without it, the plugin learns the limit. |
 | `applianceMinutes` | Optional, default 5. The power has to stay below the limit for this long before the appliance has finished. |
 | `standbyOffMinutes` | Optional. Switches the outlet off this long after the watched appliance has finished. Needs the local connection. |
-| `maxOnMinutes` | Optional. After this time, an outlet or plain switch that is still on is reported by the sensor "left on". |
+| `maxOnMinutes` | Optional. After this time, an outlet or plain switch that is still on is reported by the sensor "Left on". |
 | `maxOnAction` | `tell` (default) only reports it, `off` switches it off as well. |
-| `alwaysOnMinutes` | Optional. For an appliance that should always run: the longest normal pause. The sensor "stopped" reports a longer one, and an outlet that is off or cannot be reached. |
+| `alwaysOnMinutes` | Optional. For an appliance that should always run: the longest normal pause. The sensor "Stopped" reports a longer one, and an outlet that is off or cannot be reached. |
 | `alwaysOnAction` | `tell` (default) only reports it, `on` also switches an outlet on again that was switched off. |
 | `localIp` | Optional IPv4 address of the device on your LAN. |
 | `localKey` | Optional 16-character local key. If omitted while `localIp` is set, the plugin tries to read it from Tuya Cloud. |
@@ -309,7 +310,7 @@ Turn on **Count the energy of all outlets** under **Energy and cost**. From then
 - what that means for a year, as soon as one whole day has been counted
 - the cost, if you have entered your price
 
-The outlet that uses most comes first. The values are written every 15 minutes and when Homebridge stops.
+The outlet that uses most comes first. Outlets that used nothing or could not be reached are listed at the end. The values are written every 15 minutes and when Homebridge stops.
 
 - The plugin adds up the power readings. This is not a calibrated meter, so do not use it for billing. Loads that the outlet reports as 0 W are not counted.
 - The power is only known while Homebridge is running and the outlet can be reached. **"at least"** means that more than 5 % of the time is missing.
@@ -322,12 +323,14 @@ The outlet that uses most comes first. The values are written every 15 minutes a
 
 All of this is off by default. You turn it on for single outlets under **Single devices**. Without these settings the plugin adds no sensors and never switches an outlet on or off by itself.
 
+The sensors are named after the outlet, with the important word first, for example "Finished Washer". Under **Single devices** you can choose English or German names. A name that you have given in the Home app stays.
+
 #### Appliance running and finished
 
 The plugin can tell from the power of an outlet whether the appliance behind it is running, for example a washing machine or a coffee machine. Add the outlet under **Single devices** and turn on **Tell when the appliance is running and when it has finished**. The Home app then gets two occupancy sensors, "running" and "finished". Turn on their notifications in the Home app, or use them in automations. This works for outlets in HomeKit and in Matter.
 
 - **Running:** the power was above the limit for 10 seconds.
-- **Finished:** the power was below the limit for 5 minutes, so short breaks do not count. The time can be changed. If the outlet itself is switched off, the appliance has finished at once. The "finished" sensor stays on for 10 minutes or until the next start.
+- **Finished:** the power was below the limit for 5 minutes, so short breaks do not count. The time can be changed. If the outlet itself is switched off, the appliance has finished at once. The "Finished" sensor stays on for 10 minutes or until the next start.
 - **Limit:** the plugin learns it. It is a fifth of the highest power that was held for 10 seconds, at least 1 W and at most 10 W. During the very first run it can still be too low. If the appliance needs more than 10 W in standby, enter a limit.
 - To make the plugin learn again, for example for another appliance at the same outlet, turn the setting off, restart, and turn it on again.
 - Outlets often report very small loads as 0 W. Such an appliance cannot be watched, and the log says so.
@@ -350,11 +353,11 @@ With **Switch off the standby after (minutes)**, the plugin switches the outlet 
 
 #### Left on
 
-With **Left on after (minutes)**, the sensor "left on" reports an outlet or plain switch that has been on for too long, for example with an iron or a heated blanket. The time counts from switching on, also over a restart of Homebridge, and it does not matter how much power the appliance uses. If you choose **Tell me and switch it off**, the plugin repeats the command until the outlet confirms that it is off.
+With **Left on after (minutes)**, the sensor "Left on" reports an outlet or plain switch that has been on for too long, for example with an iron or a heated blanket. The time counts from switching on, also over a restart of Homebridge, and it does not matter how much power the appliance uses. If you choose **Tell me and switch it off**, the plugin repeats the command until the outlet confirms that it is off.
 
 #### Should always run
 
-This is the opposite, for an appliance that should never stop, for example a freezer, an aquarium pump or a server. Enter its longest normal pause under **Should always run: longest pause (minutes)**. The Home app then gets the sensor "stopped". Turn on its notifications. It reports when:
+This is the opposite, for an appliance that should never stop, for example a freezer, an aquarium pump or a server. Enter its longest normal pause under **Should always run: longest pause (minutes)**. The Home app then gets the sensor "Stopped". Turn on its notifications. It reports when:
 
 - the appliance has used no power for longer than this pause. The limit is a tenth of the highest power so far, at least 1 W and at most 10 W, or the value under **Running from (watts)**. For another appliance at the same outlet, let the plugin learn again as described above.
 - the outlet is off or cannot be reached for ten minutes, for example because a fuse has blown. If the pause you entered is shorter, that time counts.
