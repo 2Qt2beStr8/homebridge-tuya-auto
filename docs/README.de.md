@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/2Qt2beStr8/homebridge-tuya-auto/main/logo.png" alt="Logo von Tuya Auto" width="112">
+  <img src="https://raw.githubusercontent.com/2Qt2beStr8/homebridge-tuya-auto/main/logo.png" alt="Logo von Tuya Auto" width="160">
 </p>
 
 # Tuya Auto für Homebridge
