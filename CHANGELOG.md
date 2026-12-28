@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- New logo.
+
 ## 1.6.0-beta.4
 
 Beta. Please test it before it becomes 1.6.0. The stable version stays 1.5.0 until then.
