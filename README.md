@@ -30,6 +30,13 @@ Tuya Auto is a dynamic platform plugin for [Homebridge](https://homebridge.io). 
 > [!NOTE]
 > **No cloud project?** Tuya Auto needs your own Tuya IoT cloud project. Some other Homebridge plugins offer a QR-code login with the Smart Life or Tuya Smart app instead, for example [homebridge-tuya-without-developer-account](https://www.npmjs.com/package/homebridge-tuya-without-developer-account) and [homebridge-tuya-ultimate](https://github.com/tharunpkarun/homebridge-tuya-ultimate). Those plugins are independent projects. They are not tested or endorsed by this project, and a QR login may offer fewer functions than a cloud project (for example, homebridge-tuya-ultimate documents that infrared remotes need its developer cloud mode). Use only one Tuya plugin at a time for the same account.
 
+## Screenshots
+
+<p>
+  <img src="docs/images/en/energy.png" alt="Settings page: energy and cost of every outlet and of all outlets together" width="300">
+  <img src="docs/images/home.jpg" alt="Home app (in German): a room with outlets, one showing 23 W" width="300">
+</p>
+
 ## At a glance
 
 - **Automatic discovery:** device types and value scaling are inferred from Tuya data points and schema.
@@ -137,6 +144,8 @@ If you are upgrading from the early unscoped test package `homebridge-tuya-auto`
 > Use only one Tuya Homebridge plugin with the same cloud project and app account. Multiple clients can invalidate each other's cloud access token.
 
 If the log reports **Live updates unavailable**, check the cloud API subscriptions. The plugin continues to work using its two-minute polling fallback.
+
+<img src="docs/images/en/check.png" alt="Settings page: connection check and device diagnostics" width="300">
 
 ## Supported device types
 
@@ -323,9 +332,11 @@ The outlet that uses most comes first. Outlets that used nothing or could not be
 
 All of this is off by default. You turn it on for single outlets under **Single devices**. Without these settings the plugin adds no sensors and never switches an outlet on or off by itself.
 
-The sensors are named after the outlet, with the important word first, for example "Finished Washer". Under **Single devices** you can choose English or German names. A name that you have given in the Home app stays.
+The sensors are named after the outlet, with the important word first, for example "Finished Washer". Under **Single devices** you can choose English or German names; on the German settings page German is preselected and applies after saving. A name that you have given in the Home app stays.
 
 #### Appliance running and finished
+
+<img src="docs/images/en/runs.png" alt="Settings page: start, duration, energy and cost of the last runs" width="300">
 
 The plugin can tell from the power of an outlet whether the appliance behind it is running, for example a washing machine or a coffee machine. Add the outlet under **Single devices** and turn on **Tell when the appliance is running and when it has finished**. The Home app then gets two occupancy sensors, "running" and "finished". Turn on their notifications in the Home app, or use them in automations. This works for outlets in HomeKit and in Matter.
 

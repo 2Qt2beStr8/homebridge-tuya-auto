@@ -14,6 +14,13 @@ Mit diesem Plugin für [Homebridge](https://homebridge.io) steuerst du deine Ger
 
 **Inhalt:** [Bald verfügbar](#bald-verfügbar) · [Funktionen](#das-kann-das-plugin) · [Voraussetzungen](#das-brauchst-du) · [Installation](#installation-schritt-für-schritt) · [Geräte](#welche-geräte-werden-unterstützt) · [Einstellungen](#wichtige-einstellungen-kurz-erklärt) · [Verbrauch](#verbrauch-pro-tag-und-monat) · [Steckdosen, die mitdenken](#steckdosen-die-mitdenken) · [Bewässerung](#pumpe-oder-ventil-mit-timer) · [Sicherheit](#sicherheit) · [Hilfe](#hilfe-bei-problemen)
 
+## So sieht es aus
+
+<p>
+  <img src="images/de/energy.png" alt="Einstellungsseite: Verbrauch und Kosten jeder Steckdose und aller zusammen" width="300">
+  <img src="images/home.jpg" alt="Home-App: ein Raum mit Steckdosen, eine zeigt 23 W" width="300">
+</p>
+
 ## Das kann das Plugin
 
 | Funktion | Was sie macht |
@@ -44,7 +51,7 @@ Die bisherigen Ideen stecken schon in dieser Version. Was als Nächstes kommt, i
 
 ## Installation Schritt für Schritt
 
-Die Seiten von Tuya und die Oberfläche des Plugins sind auf Englisch. Die englischen Begriffe stehen deshalb hier immer dabei.
+Die Seiten von Tuya sind auf Englisch. Die Einstellungsseite des Plugins ist deutsch, wenn Homebridge auf Deutsch ist. Die englischen Begriffe stehen hier immer dabei.
 
 **1. Cloud-Projekt bei Tuya anlegen**
 
@@ -103,6 +110,8 @@ Hast du noch das frühe Testpaket `homebridge-tuya-auto` ohne `@2qt2bestr8/` dav
 Ohne eigenes Cloud-Projekt funktioniert Tuya Auto nicht. Einige andere Plugins melden sich stattdessen per QR-Code mit der App an, zum Beispiel [homebridge-tuya-without-developer-account](https://www.npmjs.com/package/homebridge-tuya-without-developer-account) und [homebridge-tuya-ultimate](https://github.com/tharunpkarun/homebridge-tuya-ultimate). Das sind unabhängige Projekte, die hier nicht getestet wurden. Möglicherweise bieten sie auf diesem Weg weniger Funktionen.
 
 </details>
+
+<img src="images/de/check.png" alt="Einstellungsseite: Verbindungstest und Gerätediagnose" width="300">
 
 ## Welche Geräte werden unterstützt?
 
@@ -200,7 +209,7 @@ Die Steckdose mit dem höchsten Verbrauch steht oben. Steckdosen ohne Verbrauch 
 
 Alles hier ist von Haus aus **ausgeschaltet**. Du aktivierst es für einzelne Steckdosen unter **Single devices**. Ohne diese Einstellungen gibt es keine neuen Sensoren, und das Plugin schaltet nie von sich aus etwas ein oder aus.
 
-**Deutsche Sensornamen:** Wähle unter **Single devices** bei **Names of the sensors for watched outlets** „Deutsch“. Die Sensoren heißen dann zum Beispiel „Fertig Waschmaschine“. Hast du einem Sensor in der Home-App selbst einen Namen gegeben, bleibt der erhalten.
+**Deutsche Sensornamen:** Auf der deutschen Einstellungsseite ist **Deutsch** bereits vorausgewählt (**Names of the sensors for watched outlets**, unter **Single devices**). Nach **Speichern** und Neustart gilt es. Die Sensoren heißen dann zum Beispiel „Fertig Waschmaschine“. Hast du einem Sensor in der Home-App selbst einen Namen gegeben, bleibt der erhalten.
 
 ### Läuft das Gerät, oder ist es fertig?
 
@@ -213,6 +222,8 @@ Bei Steckdosen, die den Verbrauch messen, erkennt das Plugin, ob das angeschloss
 - Am besten funktioniert es mit lokaler Verbindung.
 
 ### Was hat der Lauf verbraucht und gekostet?
+
+<img src="images/de/runs.png" alt="Einstellungsseite: Beginn, Dauer, Verbrauch und Kosten der letzten Läufe" width="300">
 
 Nach jedem Lauf steht im Log, wie lange das Gerät lief und wie viel Strom es gebraucht hat. In den Plugin-Einstellungen findest du unter **Energy of the last runs** die letzten fünf Läufe und den Durchschnitt. Für die Kosten trägst du unter **Energy and cost** deinen Strompreis ein, zum Beispiel 0,35 (in Euro, nicht in Cent). Die Home-App kann diese Werte nicht anzeigen, ihre Mitteilung sagt nur, dass das Gerät fertig ist.
 

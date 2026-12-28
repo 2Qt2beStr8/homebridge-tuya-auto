@@ -4,6 +4,9 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- On the German settings page, German is preselected for the names of the sensors. It applies after saving. A name given in the Home app stays.
+- The README shows screenshots of the settings page and the Home app.
+
 ## 1.6.0-beta.3
 
 Beta. Please test it before it becomes 1.6.0. The stable version stays 1.5.0 until then.
