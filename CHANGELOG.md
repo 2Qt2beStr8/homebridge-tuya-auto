@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## 1.6.0-beta.3
+
+Beta. Please test it before it becomes 1.6.0. The stable version stays 1.5.0 until then.
+
 - The settings page is in German if Homebridge is shown in German, and in English otherwise: the form, the energy lists and the messages. The log and the diagnostic report stay English.
 
 ## 1.6.0-beta.2
