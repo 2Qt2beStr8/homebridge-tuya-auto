@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## 1.6.0-beta.2
+
+Beta. Please test it before it becomes 1.6.0. The stable version stays 1.5.0 until then.
+
 - The names of the sensors start with the important word, for example "Finished Washer" instead of "Washer finished". The Home app cuts off long names at the end. The names are also available in German. A name that you have given in the Home app stays.
 - Energy of the outlets: outlets that used nothing or could not be reached share one line each, so the list stays short.
 - The log and the settings page tell if the price per kWh looks as if it was entered in cents.
