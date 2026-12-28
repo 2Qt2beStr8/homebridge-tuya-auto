@@ -75,8 +75,22 @@
   const showGermanForm = async () => {
     const schema = await homebridge.getPluginConfigSchema();
     const fields = Object.keys(schema.schema.properties);
-    const form = homebridge.createForm(translateForm(schema), pluginConfig ?? { platform: 'TuyaAuto', name: 'Tuya Auto' });
+    const settings = { ...(pluginConfig ?? { platform: 'TuyaAuto', name: 'Tuya Auto' }) };
+    // On the German page German sensor names are preselected. They count once the user saves.
+    const preselect = settings.sensorLanguage === undefined;
+    if (preselect) settings.sensorLanguage = 'de';
+    const form = homebridge.createForm(translateForm(schema), settings);
     let saving = Promise.resolve();
+    if (preselect && pluginConfig) {
+      saving = saving.then(async () => {
+        const blocks = await homebridge.getPluginConfig();
+        const block = blocks.find(item => item.platform === 'TuyaAuto');
+        if (!block) return;
+        block.sensorLanguage = 'de';
+        pluginConfig = block;
+        await homebridge.updatePluginConfig(blocks);
+      }).catch(() => setStatus(t('Could not load plugin settings.'), true));
+    }
     form.onChange(data => {
       saving = saving.then(async () => {
         const blocks = await homebridge.getPluginConfig();
