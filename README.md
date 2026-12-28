@@ -477,6 +477,10 @@ Before posting logs or configuration, remove local keys, Access Secret, password
 
 </details>
 
+## Language
+
+The settings page is in German when the Homebridge UI is set to German, and in English otherwise. The log and the diagnostic report are English.
+
 ## Testing status
 
 The project has been exercised in CI on Node.js 22, 24 and 26, including install, lint, build and automated tests.

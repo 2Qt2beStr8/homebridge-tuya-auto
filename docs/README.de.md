@@ -124,6 +124,8 @@ Ohne eigenes Cloud-Projekt funktioniert Tuya Auto nicht. Einige andere Plugins m
 
 ## Wichtige Einstellungen kurz erklärt
 
+Ist die Homebridge-Oberfläche auf Deutsch gestellt, ist auch die Einstellungsseite deutsch, sonst englisch. Das Log und der Diagnosebericht bleiben englisch.
+
 ### Lokale Verbindung (Local connection)
 
 Schalte **Local connection for all outlets and switches** ein, dann spricht das Plugin direkt mit deinen Steckdosen und Schaltern. Das ist schneller und funktioniert weiter, wenn die Tuya-Cloud ausfällt, sogar wenn Homebridge ohne Internet neu startet, zum Beispiel nach einem Stromausfall. Nur der allererste Start braucht die Cloud.

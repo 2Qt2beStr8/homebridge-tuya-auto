@@ -1,5 +1,6 @@
 import { readEntries, writeEntries } from './json-file.js';
 import type { Run } from './run-meter.js';
+import type { Language } from './language.js';
 import { amountText, costText, durationText, energyText } from './run-text.js';
 import type { EnergyPrice } from './run-text.js';
 
@@ -58,24 +59,24 @@ export class RunStore {
   }
 }
 
-function describeRun(run: Run, price: EnergyPrice | undefined): string {
-  const cost = costText(run.wattHours, price);
-  return [durationText(run.ms), amountText(run), ...(cost === undefined ? [] : [cost])].join(', ');
+function describeRun(run: Run, price: EnergyPrice | undefined, language: Language): string {
+  const cost = costText(run.wattHours, price, language);
+  return [durationText(run.ms), amountText(run, language), ...(cost === undefined ? [] : [cost])].join(', ');
 }
 
 /** The runs for the settings page. The average leaves out runs that were not measured completely. */
-export function runOverview(file: string, price: EnergyPrice | undefined): RunOverview[] {
+export function runOverview(file: string, price: EnergyPrice | undefined, language: Language = 'en'): RunOverview[] {
   return [...readRuns(file).values()]
     .filter(device => device.runs.length > 0)
     .sort((a, b) => (b.runs[0]?.start ?? 0) - (a.runs[0]?.start ?? 0))
     .map(({ name, runs }) => {
       const complete = runs.filter(run => run.complete);
       const mean = complete.reduce((sum, run) => sum + run.wattHours, 0) / complete.length;
-      const cost = complete.length > 1 ? costText(mean, price) : undefined;
+      const cost = complete.length > 1 ? costText(mean, price, language) : undefined;
       return {
         name,
-        average: complete.length > 1 ? `Average of ${complete.length} runs: ${energyText(mean)}${cost === undefined ? '' : `, ${cost}`}` : undefined,
-        runs: runs.map(run => ({ start: run.start, text: describeRun(run, price) })),
+        average: complete.length > 1 ? `${language === 'de' ? `Mittel aus ${complete.length} Läufen` : `Average of ${complete.length} runs`}: ${energyText(mean, language)}${cost === undefined ? '' : `, ${cost}`}` : undefined,
+        runs: runs.map(run => ({ start: run.start, text: describeRun(run, price, language) })),
       };
     });
 }
