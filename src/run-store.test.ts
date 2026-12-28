@@ -20,7 +20,7 @@ function withFile(use: (file: string, folder: string) => void): void {
 }
 
 test('energy, cost and duration are easy to read', () => {
-  assert.deepEqual([0.83, 99.9, 99.96, 840, 1100].map(energyText), ['0.8 Wh', '99.9 Wh', '0.10 kWh', '0.84 kWh', '1.10 kWh']);
+  assert.deepEqual([0.83, 99.9, 99.96, 840, 1100].map(wattHours => energyText(wattHours)), ['0.8 Wh', '99.9 Wh', '0.10 kWh', '0.84 kWh', '1.10 kWh']);
   assert.deepEqual([20_000, 59_700, 42 * 60_000, HOUR, 6_720_000].map(durationText), ['20 s', '1 min', '42 min', '1 h', '1 h 52 min']);
   const price = readPrice(0.35, undefined);
   assert.deepEqual([costText(840, price), costText(1, price), costText(840, undefined)], ['0.29 EUR', 'less than 0.01 EUR', undefined]);

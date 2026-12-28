@@ -1,3 +1,5 @@
+import { digits } from './language.js';
+import type { Language } from './language.js';
 import type { Run } from './run-meter.js';
 
 export interface EnergyPrice {
@@ -22,26 +24,30 @@ export function readPrice(price: unknown, currency: unknown): EnergyPrice | unde
 }
 
 /** Told if the price looks as if it was entered in cents. */
-export function priceHint(price: EnergyPrice | undefined): string | undefined {
+export function priceHint(price: EnergyPrice | undefined, language: Language = 'en'): string | undefined {
   if (!price || price.perKwh < HIGH_PRICE || !STRONG_CURRENCIES.has(price.currency.toUpperCase())) {
     return undefined;
+  }
+  if (language === 'de') {
+    return `Der Preis von ${String(price.perKwh).replace('.', ',')} ${price.currency} je kWh ist sehr hoch. Wurde er in Cent eingetragen? 30 Cent sind 0,30.`;
   }
   return `The price of ${price.perKwh} ${price.currency} per kWh is very high. Was it entered in cents? 30 cents are 0.30.`;
 }
 
-export function energyText(wattHours: number): string {
-  return wattHours < 99.95 ? `${wattHours.toFixed(1)} Wh` : `${(wattHours / 1000).toFixed(2)} kWh`;
+export function energyText(wattHours: number, language: Language = 'en'): string {
+  return wattHours < 99.95 ? `${digits(wattHours, 1, language)} Wh` : `${digits(wattHours / 1000, 2, language)} kWh`;
 }
 
-export function costText(wattHours: number, price: EnergyPrice | undefined): string | undefined {
+export function costText(wattHours: number, price: EnergyPrice | undefined, language: Language = 'en'): string | undefined {
   if (!price) {
     return undefined;
   }
   const cost = (wattHours / 1000) * price.perKwh;
   if (cost === 0) {
-    return `0.00 ${price.currency}`;
+    return `${digits(0, 2, language)} ${price.currency}`;
   }
-  return cost < 0.01 ? `less than 0.01 ${price.currency}` : `${cost.toFixed(2)} ${price.currency}`;
+  const less = language === 'de' ? 'weniger als' : 'less than';
+  return cost < 0.01 ? `${less} ${digits(0.01, 2, language)} ${price.currency}` : `${digits(cost, 2, language)} ${price.currency}`;
 }
 
 export function durationText(ms: number): string {
@@ -55,9 +61,10 @@ export function durationText(ms: number): string {
 }
 
 /** The energy of a run, with a word about how exact it is. */
-export function amountText(run: Run): string {
-  const word = !run.complete ? 'at least ' : run.estimate ? 'about ' : '';
-  return `${word}${energyText(run.wattHours)}`;
+export function amountText(run: Run, language: Language = 'en'): string {
+  const [atLeast, about] = language === 'de' ? ['mindestens ', 'etwa '] : ['at least ', 'about '];
+  const word = !run.complete ? atLeast : run.estimate ? about : '';
+  return `${word}${energyText(run.wattHours, language)}`;
 }
 
 /** The sentence about a run for the log. */

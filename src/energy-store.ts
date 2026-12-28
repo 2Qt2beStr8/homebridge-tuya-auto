@@ -1,3 +1,5 @@
+import { digits } from './language.js';
+import type { Language } from './language.js';
 import { canReplace, readEntries, writeEntries } from './json-file.js';
 import type { Sums } from './run-meter.js';
 import { costText, energyText } from './run-text.js';
@@ -145,15 +147,16 @@ function sum(parts: Iterable<Part>): Part {
 }
 
 /** How exact a sum is, in one word for the user. `expectedMs`: the time that should have been counted. */
-function exactness(part: Part, expectedMs: number): string {
+function exactness(part: Part, expectedMs: number, language: Language): string {
   if (part.ms < expectedMs * COMPLETE_SHARE) {
-    return 'at least ';
+    return language === 'de' ? 'mindestens ' : 'at least ';
   }
-  return part.cloudMs > part.ms * ESTIMATE_SHARE ? 'about ' : '';
+  const about = language === 'de' ? 'etwa ' : 'about ';
+  return part.cloudMs > part.ms * ESTIMATE_SHARE ? about : '';
 }
 
-function withCost(text: string, wattHours: number, price: EnergyPrice | undefined): string {
-  const cost = costText(wattHours, price);
+function withCost(text: string, wattHours: number, price: EnergyPrice | undefined, language: Language): string {
+  const cost = costText(wattHours, price, language);
   return cost === undefined ? text : `${text}, ${cost}`;
 }
 
@@ -163,15 +166,19 @@ function lastDays(totals: Totals, now: number): Part {
 }
 
 /** `ms`: the time the estimate comes from. It is told, so that nobody trusts a single day as much as a month. */
-function yearLine(wattHours: number, price: EnergyPrice | undefined, ms: number): string {
+function yearLine(wattHours: number, price: EnergyPrice | undefined, ms: number, language: Language): string {
   const kilowattHours = wattHours / 1000;
+  const amount = digits(kilowattHours, kilowattHours < 10 ? 1 : 0, language);
   const days = Math.floor(ms / (24 * 3_600_000));
-  const line = withCost(`At this rate about ${kilowattHours < 10 ? kilowattHours.toFixed(1) : kilowattHours.toFixed(0)} kWh a year`, wattHours, price);
-  return `${line} (based on ${days} ${days === 1 ? 'day' : 'days'})`;
+  if (language === 'de') {
+    return `${withCost(`So weiter etwa ${amount} kWh im Jahr`, wattHours, price, language)} (aus ${days} ${days === 1 ? 'Tag' : 'Tagen'})`;
+  }
+  return `${withCost(`At this rate about ${amount} kWh a year`, wattHours, price, language)} (based on ${days} ${days === 1 ? 'day' : 'days'})`;
 }
 
 /** The sums for the settings page, the outlet with the highest use first. */
-export function energyOverview(file: string, price: EnergyPrice | undefined, now = Date.now()): EnergyOverview {
+export function energyOverview(file: string, price: EnergyPrice | undefined, now = Date.now(), language: Language = 'en'): EnergyOverview {
+  const word = (en: string, de: string): string => (language === 'de' ? de : en);
   const date = new Date(now);
   const today = dayOf(now);
   const thisMonth = new Date(date.getFullYear(), date.getMonth(), 1).getTime();
@@ -191,16 +198,16 @@ export function energyOverview(file: string, price: EnergyPrice | undefined, now
   const rows = all.filter(row => used(row.month) || used(row.before)).sort((a, b) => b.watts - a.watts);
   const quiet = all.filter(row => !rows.includes(row));
   const names = (known: boolean): string => quiet.filter(row => ((row.month?.ms ?? 0) + (row.before?.ms ?? 0) > 0) === known).map(row => row.totals.name).sort((a, b) => a.localeCompare(b)).join(', ');
-  const others = [['Nothing used', names(true)], ['Could not be reached', names(false)]].filter(([, list]) => list !== '').map(([title, list]) => `${title}: ${list}`);
-  const line = (label: string, part: Part, expectedMs: number): string => withCost(`${label}: ${exactness(part, expectedMs)}${energyText(part.wattHours)}`, part.wattHours, price);
+  const others = [[word('Nothing used', 'Nichts verbraucht'), names(true)], [word('Could not be reached', 'Nicht erreichbar'), names(false)]].filter(([, list]) => list !== '').map(([title, list]) => `${title}: ${list}`);
+  const line = (label: string, part: Part, expectedMs: number): string => withCost(`${label}: ${exactness(part, expectedMs, language)}${energyText(part.wattHours, language)}`, part.wattHours, price, language);
   const devices = rows.map(({ totals, month, before, year, time }) => ({
     name: totals.name,
     since: totals.since > lastMonth ? totals.since : undefined,
     lines: [
-      line('Today', totals.days.get(today) ?? NOTHING, 0),
-      line('This month', month ?? NOTHING, month ? totals.until - Math.max(thisMonth, totals.since) : 0),
-      ...(before ? [line('Last month', before, thisMonth - Math.max(lastMonth, totals.since))] : []),
-      ...(year === undefined ? [] : [yearLine(year, price, time)]),
+      line(word('Today', 'Heute'), totals.days.get(today) ?? NOTHING, 0),
+      line(word('This month', 'Dieser Monat'), month ?? NOTHING, month ? totals.until - Math.max(thisMonth, totals.since) : 0),
+      ...(before ? [line(word('Last month', 'Letzter Monat'), before, thisMonth - Math.max(lastMonth, totals.since))] : []),
+      ...(year === undefined ? [] : [yearLine(year, price, time, language)]),
     ],
   }));
   if (rows.length < 2) {
@@ -215,8 +222,8 @@ export function energyOverview(file: string, price: EnergyPrice | undefined, now
     devices,
     others,
     total: [
-      withCost(`This month: ${energyText(together)}`, together, price),
-      ...(known.length > 0 && known.length === years.length ? [yearLine(known.reduce((sumUp, item) => sumUp + item, 0), price, Math.min(...counted.map(row => row.time)))] : []),
+      withCost(`${word('This month', 'Dieser Monat')}: ${energyText(together, language)}`, together, price, language),
+      ...(known.length > 0 && known.length === years.length ? [yearLine(known.reduce((sumUp, item) => sumUp + item, 0), price, Math.min(...counted.map(row => row.time)), language)] : []),
     ],
   };
 }
