@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## 1.6.0-beta.2
+
+Beta. Please test it before it becomes 1.6.0. The stable version stays 1.5.0 until then.
+
+- The names of the sensors start with the important word, for example "Finished Washer" instead of "Washer finished". The Home app cuts off long names at the end. The names are also available in German. A name that you have given in the Home app stays.
+- Energy of the outlets: outlets that used nothing or could not be reached share one line each, so the list stays short.
+- The log and the settings page tell if the price per kWh looks as if it was entered in cents.
+- Documentation: the test status of the new functions of 1.6.0-beta.1 says what has been checked on real outlets.
+- Fix: after a failed attempt to switch an outlet on again, switching it on by hand is no longer taken for the plugin. Before, switching it off within 10 minutes then kept it off.
+- Energy of the outlets: the estimate for a year says on how many days it is based.
+
 ## 1.6.0-beta.1
 
 Beta. Please test it before it becomes 1.6.0. The stable version stays 1.5.0 until then. It includes the changes of 1.5.1-beta.1.

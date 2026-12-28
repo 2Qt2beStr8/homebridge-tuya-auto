@@ -18,6 +18,7 @@
 <details class="mb-3" id="energy" hidden>
   <summary><strong>Energy of the outlets</strong></summary>
   <p class="mt-3" id="energy-status" role="status"></p>
+  <p id="price-hint" role="alert" hidden></p>
   <div id="energy-list"></div>
 </details>
 <details class="mb-3" id="runs" hidden>
@@ -62,12 +63,18 @@
       if (since) add(items, 'li', `Counted since ${new Date(since).toLocaleDateString(undefined, { dateStyle: 'medium' })}`);
     };
     try {
-      const { devices, total } = await homebridge.request('/energy', { price: pluginConfig?.energyPrice, currency: pluginConfig?.currency });
-      box.hidden = !counted && devices.length === 0;
-      status.textContent = devices.length === 0 ? 'Nothing has been counted yet. The first values appear here after a quarter of an hour.' : 'The outlet that uses most comes first. The values are calculated from the power readings and written every 15 minutes.';
+      const { devices, total, others, hint } = await homebridge.request('/energy', { price: pluginConfig?.energyPrice, currency: pluginConfig?.currency });
+      const empty = devices.length === 0 && others.length === 0;
+      const priceHint = document.getElementById('price-hint');
+      priceHint.hidden = !hint;
+      priceHint.textContent = hint ? `⚠️ ${hint}` : '';
+      box.hidden = !counted && empty;
+      if (hint && !box.hidden) box.open = true;
+      status.textContent = empty ? 'Nothing has been counted yet. The first values appear here after a quarter of an hour.' : 'The outlet that uses most comes first. The values are calculated from the power readings and written every 15 minutes.';
       list.replaceChildren();
       if (total.length > 0) show('All outlets together', total);
       for (const device of devices) show(device.name, device.lines, device.since);
+      for (const line of others) add(list, 'p', line);
     } catch {
       box.hidden = !counted;
       status.textContent = 'The energy could not be read.';

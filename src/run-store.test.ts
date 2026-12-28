@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { RUNS_KEPT, RunStore, runOverview } from './run-store.js';
 import type { Run } from './run-meter.js';
-import { costText, durationText, energyText, readPrice, runSentence } from './run-text.js';
+import { costText, durationText, energyText, priceHint, readPrice, runSentence } from './run-text.js';
 
 const HOUR = 3_600_000;
 const run = (start: number, wattHours: number, more: Partial<Run> = {}): Run => ({ start, ms: HOUR, wattHours, complete: true, estimate: false, ...more });
@@ -70,4 +70,10 @@ test('a missing or damaged file shows no runs, and a folder that cannot be writt
     new RunStore(file, message => { errors.push(message); }).add('a', 'x', run(1, 1.23456));
     assert.match(readFileSync(file, 'utf8'), /"wattHours": 1\.235/);
   });
+});
+
+test('a price in cents is noticed, but a high number is normal in other currencies', () => {
+  assert.match(priceHint(readPrice(30, undefined)) ?? '', /^The price of 30 EUR per kWh is very high\. Was it entered in cents/);
+  for (const [value, currency] of [[0.35, 'EUR'], [1.2, 'eur'], [31, 'JPY'], [38, 'HUF'], [undefined, 'EUR']] as const) assert.equal(priceHint(readPrice(value, currency)), undefined);
+  assert.equal(costText(0, readPrice(0.35, 'EUR')), '0.00 EUR');
 });

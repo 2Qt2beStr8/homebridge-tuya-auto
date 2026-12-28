@@ -182,21 +182,23 @@ Mit **Experimental device types** zeigt das Plugin auch Ventilatoren, Thermostat
 Schalte unter **Energy and cost** die Option **Count the energy of all outlets** ein. Ab dann zählt das Plugin den Verbrauch aller Steckdosen, die ihre Leistung messen. Einzeln eintragen musst du nichts, und in der Home-App ändert sich nichts. In den Plugin-Einstellungen siehst du unter **Energy of the outlets**:
 
 - den Verbrauch von heute, diesem Monat und letztem Monat
-- was das im Jahr bedeutet, sobald ein ganzer Tag gezählt ist
+- was das im Jahr bedeutet, sobald ein ganzer Tag gezählt ist, und auf wie vielen Tagen das beruht
 - die Kosten, wenn du deinen Strompreis eingetragen hast
 
-Die Steckdose mit dem höchsten Verbrauch steht oben. Neue Werte kommen alle 15 Minuten dazu.
+Die Steckdose mit dem höchsten Verbrauch steht oben. Steckdosen ohne Verbrauch und nicht erreichbare stehen gesammelt am Ende. Neue Werte kommen alle 15 Minuten dazu.
 
 - Das ist kein geeichter Zähler, also nicht zum Abrechnen geeignet. Verbraucher, die deine Steckdose mit 0 Watt anzeigt, werden nicht gezählt.
 - **„at least“ (mindestens):** Mehr als 5 % der Zeit fehlen, zum Beispiel weil Homebridge aus war.
 - **„about“ (ungefähr):** Messwerte kamen aus der Cloud. Mit lokaler Verbindung ist es genauer.
 - Der Jahreswert ist aus den letzten 30 Tagen geschätzt. Bei einer Heizung im Winter stimmt er also nicht. Ist eine Steckdose nicht erreichbar, zum Beispiel weil sie ausgesteckt ist, zählt diese Zeit als kein Verbrauch.
 - Die Summen liegen in der Datei `tuya-auto-energy.json` im Homebridge-Ordner und werden nirgendwohin gesendet. Willst du von vorn beginnen, stoppe Homebridge, lösche die Datei und starte Homebridge wieder.
-- Diese Funktion ist neu und bisher nur mit simulierten Geräten getestet.
+- Diese Funktion ist neu. Die Werte eines Tages sind an echten Steckdosen geprüft, Monate und Hochrechnung aufs Jahr noch nicht über längere Zeit.
 
 ## Steckdosen, die mitdenken
 
 Alles hier ist von Haus aus **ausgeschaltet**. Du aktivierst es für einzelne Steckdosen unter **Single devices**. Ohne diese Einstellungen gibt es keine neuen Sensoren, und das Plugin schaltet nie von sich aus etwas ein oder aus.
+
+**Deutsche Sensornamen:** Wähle unter **Single devices** bei **Names of the sensors for watched outlets** „Deutsch“. Die Sensoren heißen dann zum Beispiel „Fertig Waschmaschine“. Hast du einem Sensor in der Home-App selbst einen Namen gegeben, bleibt der erhalten.
 
 ### Läuft das Gerät, oder ist es fertig?
 
@@ -210,7 +212,7 @@ Bei Steckdosen, die den Verbrauch messen, erkennt das Plugin, ob das angeschloss
 
 ### Was hat der Lauf verbraucht und gekostet?
 
-Nach jedem Lauf steht im Log, wie lange das Gerät lief und wie viel Strom es gebraucht hat. In den Plugin-Einstellungen findest du unter **Energy of the last runs** die letzten fünf Läufe und den Durchschnitt. Für die Kosten trägst du unter **Energy and cost** deinen Strompreis ein, zum Beispiel 0,35. Die Home-App kann diese Werte nicht anzeigen, ihre Mitteilung sagt nur, dass das Gerät fertig ist.
+Nach jedem Lauf steht im Log, wie lange das Gerät lief und wie viel Strom es gebraucht hat. In den Plugin-Einstellungen findest du unter **Energy of the last runs** die letzten fünf Läufe und den Durchschnitt. Für die Kosten trägst du unter **Energy and cost** deinen Strompreis ein, zum Beispiel 0,35 (in Euro, nicht in Cent). Die Home-App kann diese Werte nicht anzeigen, ihre Mitteilung sagt nur, dass das Gerät fertig ist.
 
 - Das Plugin rechnet mit den Messwerten der Steckdose. Das ist kein geeichter Zähler, also nicht zum Abrechnen geeignet.
 - **„about“ (ungefähr):** Messwerte kamen aus der Cloud, und die sind seltener. Mit lokaler Verbindung ist es genauer.
@@ -224,11 +226,11 @@ Ist das überwachte Gerät fertig, schaltet das Plugin die Steckdose nach der ei
 
 ### Vergessen auszuschalten (Left on)
 
-Ist eine Steckdose oder ein einfacher Schalter länger an als eingestellt, meldet das der Sensor „left on“ (noch an), zum Beispiel bei Bügeleisen oder Heizdecke. Die Zeit zählt ab dem Einschalten, auch über einen Neustart von Homebridge hinweg. Wählst du **Tell me and switch it off**, schaltet das Plugin auch aus und wiederholt das, bis die Steckdose es bestätigt.
+Ist eine Steckdose oder ein einfacher Schalter länger an als eingestellt, meldet das der Sensor „Left on“ (auf Deutsch „Noch an“), zum Beispiel bei Bügeleisen oder Heizdecke. Die Zeit zählt ab dem Einschalten, auch über einen Neustart von Homebridge hinweg. Wählst du **Tell me and switch it off**, schaltet das Plugin auch aus und wiederholt das, bis die Steckdose es bestätigt.
 
 ### Muss immer laufen (Should always run)
 
-Das Gegenstück für Geräte, die nie stehen bleiben dürfen, zum Beispiel Gefrierschrank, Aquariumpumpe oder Server. Trage unter **Should always run: longest pause** die längste normale Pause in Minuten ein. In Apple Home erscheint dann der Sensor „stopped“ (steht). Schalte dort seine Mitteilungen ein. Er meldet sich, wenn:
+Das Gegenstück für Geräte, die nie stehen bleiben dürfen, zum Beispiel Gefrierschrank, Aquariumpumpe oder Server. Trage unter **Should always run: longest pause** die längste normale Pause in Minuten ein. In Apple Home erscheint dann der Sensor „Stopped“ (auf Deutsch „Steht“). Schalte dort seine Mitteilungen ein. Er meldet sich, wenn:
 
 - das Gerät länger als diese Pause keinen Strom gebraucht hat,
 - die Steckdose zehn Minuten lang aus oder nicht erreichbar ist, zum Beispiel weil die Sicherung raus ist.
@@ -247,7 +249,7 @@ Gut zu wissen:
 >
 > Das ist eine Hilfe im Alltag und **keine Sicherheitseinrichtung**. Es funktioniert nur, wenn Homebridge läuft und die Steckdose erreichbar ist. Lass Geräte deshalb nicht unbeaufsichtigt.
 
-Diese Funktionen sind neu und bisher nur mit simulierten Geräten getestet.
+Diese Funktionen sind neu. An echten Steckdosen geprüft sind: Läuft und Fertig, „Noch an“ mit Ausschalten, die Meldung „Steht“ nach dem Ausschalten und das Wiedereinschalten. Das Abschalten bei Standby sowie „Steht“ bei fehlendem Strom oder nicht erreichbarer Steckdose sind bisher nur mit simulierten Geräten getestet.
 
 ## Pumpe oder Ventil mit Timer
 

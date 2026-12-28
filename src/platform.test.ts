@@ -697,7 +697,7 @@ function applianceSetup(setting: boolean | object, cached: FakeSensorAccessory[]
         setCharacteristic: (name: string, value: unknown) => { values.set(String(name), value); return service; },
         updateCharacteristic: (name: string, value: unknown) => { values.set(String(name), value); return service; },
         addOptionalCharacteristic: () => undefined,
-        getCharacteristic: () => ({ onGet: () => undefined }),
+        getCharacteristic: (name: string) => ({ onGet: () => undefined, value: values.get(String(name)) }),
       };
       return service;
     }
@@ -757,7 +757,7 @@ test('a watched outlet in Matter gets its own sensors, which follow the power an
   sync(noCloud, log, [lamp()]);
   assert.deepEqual(registered.map(item => item.UUID), ['appliance:lamp-id']);
   const [accessory] = registered;
-  assert.equal(accessory?.services.get('OccupancySensor:running')?.get('ConfiguredName'), 'lamp running');
+  assert.equal(accessory?.services.get('OccupancySensor:running')?.get('ConfiguredName'), 'Running lamp');
   assert.deepEqual([sensor(accessory, 'running'), sensor(accessory, 'finished')], [0, 0]);
 
   live({ deviceId: 'lamp-id', status: [{ code: 'switch_1', value: true }, { code: 'cur_power', value: 32 }] });
@@ -765,7 +765,7 @@ test('a watched outlet in Matter gets its own sensors, which follow the power an
   assert.deepEqual([sensor(accessory, 'running'), sensor(accessory, 'finished')], [1, 0]);
 
   sync(noCloud, log, [lamp('Reading lamp')]);
-  assert.equal(accessory?.services.get('OccupancySensor:finished')?.get('ConfiguredName'), 'Reading lamp finished');
+  assert.equal(accessory?.services.get('OccupancySensor:finished')?.get('ConfiguredName'), 'Finished Reading lamp');
   sync(noCloud, log, [lamp('Reading lamp', 'code 1: later')]);
   assert.equal(unregistered.length, 0, 'the sensors stay while the device exists');
 
@@ -1189,7 +1189,7 @@ test('an appliance that should always run gets a sensor of its own, and the plug
   target.links.set('lamp-id', { connected: true, stop: () => undefined });
   const [accessory] = registered;
   assert.deepEqual([...(accessory?.services.keys() ?? [])].filter(key => key.startsWith('Occupancy')), ['OccupancySensor:running', 'OccupancySensor:finished', 'OccupancySensor:stopped']);
-  assert.equal(accessory?.services.get('OccupancySensor:stopped')?.get('ConfiguredName'), 'lamp stopped');
+  assert.equal(accessory?.services.get('OccupancySensor:stopped')?.get('ConfiguredName'), 'Stopped lamp');
   assert.equal(lines.filter(line => line.includes('are ignored')).length, 1);
   live(turnedOn(900));
   await pass(t, 600, 10);
@@ -1346,10 +1346,10 @@ test('a rename in the Tuya app also reaches the sensors of a watched appliance',
   const { target, saves, sync, live, registered, log, shutdown } = applianceSetup(true);
   sync(noCloud, log, [lamp()]);
   live({ deviceId: 'lamp-id', renamed: true, name: 'Reading lamp' });
-  assert.equal(registered[0]?.services.get('OccupancySensor:finished')?.get('ConfiguredName'), 'Reading lamp finished');
+  assert.equal(registered[0]?.services.get('OccupancySensor:finished')?.get('ConfiguredName'), 'Finished Reading lamp');
   // Without live updates, the new name comes with the regular status.
   (target as unknown as { applyCloudState: (id: string, state: object) => void }).applyCloudState('lamp-id', { online: true, status: [], name: 'Floor lamp' });
-  assert.equal(registered[0]?.services.get('OccupancySensor:running')?.get('ConfiguredName'), 'Floor lamp running');
+  assert.equal(registered[0]?.services.get('OccupancySensor:running')?.get('ConfiguredName'), 'Running Floor lamp');
   const before = saves();
   shutdown();
   assert.equal(saves(), before + 1, 'what was measured up to now is saved when Homebridge stops');
@@ -1419,4 +1419,23 @@ test('what a device said itself before the Tuya Cloud answered is not replaced b
   await settle();
   assert.equal(target.states.get('lamp-id')?.status.find(item => item.code === 'cur_power')?.value, 60);
   shutdown();
+});
+
+test('the sensors get their names in the chosen language, and a name from the Home app stays', () => {
+  const first = applianceSetup({ appliance: true, maxOnMinutes: 60, alwaysOnMinutes: 60 });
+  first.sync(noCloud, first.log, [lamp()]);
+  const values = first.registered[0]?.services;
+  const name = (id: string): unknown => values?.get(`OccupancySensor:${id}`)?.get('ConfiguredName');
+  assert.deepEqual(['running', 'finished', 'stopped'].map(name), ['Running lamp', 'Finished lamp', 'Stopped lamp']);
+  first.shutdown();
+  // As the first beta named it, and one that the user has renamed.
+  for (const key of ['Name', 'ConfiguredName']) values?.get('OccupancySensor:running')?.set(key, 'lamp running');
+  values?.get('OccupancySensor:finished')?.set('ConfiguredName', 'Wäsche');
+
+  const second = applianceSetup({ appliance: true, alwaysOnMinutes: 60 }, first.registered, { sensorLanguage: 'de' });
+  second.sync(noCloud, second.log, [lamp()]);
+  assert.deepEqual(['running', 'finished', 'stopped'].map(name), ['Läuft lamp', 'Wäsche', 'Steht lamp']);
+  second.live({ deviceId: 'lamp-id', renamed: true, name: 'Lampe' });
+  assert.deepEqual(['running', 'finished', 'stopped'].map(name), ['Läuft Lampe', 'Wäsche', 'Steht Lampe']);
+  second.shutdown();
 });

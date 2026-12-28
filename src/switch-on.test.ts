@@ -129,6 +129,18 @@ test('if the outlet does not react, the plugin tries five times and then every q
   assert.equal(sent.length, 9);
 });
 
+test('after a failed attempt, switching it on is not taken for the plugin', async t => {
+  const { again, events, minutes } = setup(t, { fails: true });
+  again.update('on', ['switch_1']);
+  again.update('off', []);
+  minutes(1);
+  await new Promise(done => { setImmediate(done); });
+  again.update('on', ['switch_1']);
+  assert.deepEqual(events, ['waiting', 'failed']);
+  again.update('off', []);
+  assert.equal(events.at(-1), 'waiting', 'it does not count as switched off a second time');
+});
+
 test('with several switches only those are switched on that were on before', t => {
   const codes = ['switch_1', 'switch_2', 'switch_3'];
   const known = setup(t, { codes });

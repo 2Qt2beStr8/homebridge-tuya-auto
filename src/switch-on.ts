@@ -118,7 +118,12 @@ export class SwitchOnAgain {
       this.attempt += 1;
       this.ordered = true;
       const attempt = this.attempt;
-      this.sendAll().catch((error: unknown) => {
+      let sent = 0;
+      this.sendAll(() => { sent += 1; }).catch((error: unknown) => {
+        // Nothing got through: if the outlet reports "on" now, somebody else has switched it on.
+        if (sent === 0 && attempt === this.attempt) {
+          this.ordered = false;
+        }
         if (attempt === 1) {
           this.steps.onEvent('failed', error instanceof Error ? error.message : String(error));
         }
@@ -132,9 +137,10 @@ export class SwitchOnAgain {
     this.timer.unref();
   }
 
-  private async sendAll(): Promise<void> {
+  private async sendAll(onSent: () => void): Promise<void> {
     for (const code of this.wanted()) {
       await this.steps.send(code);
+      onSent();
     }
   }
 }
