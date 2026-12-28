@@ -317,7 +317,7 @@ The outlet that uses most comes first. Outlets that used nothing or could not be
 - **"about"** means that readings came from the cloud. The local connection is more exact.
 - The yearly value is an estimate from the last 30 days. A heater in winter or an air conditioner in summer gives a wrong picture. While an outlet cannot be reached, for example because it is unplugged, it counts as using nothing. Time in which Homebridge was not running is left out.
 - The sums are in the file `tuya-auto-energy.json` in the Homebridge storage folder: the last 62 days and 25 months, with device IDs and names, but no keys. Nothing is sent anywhere. To start again from zero, stop Homebridge, delete the file and start Homebridge again.
-- This is new and has only been tested with simulated devices.
+- This is new. The values of a day have been checked on real outlets; months and the estimate for a year have not been checked over a longer time yet.
 
 ### Outlets that think along
 
@@ -378,7 +378,7 @@ What you should know:
 >
 > These functions are a convenience, not a safety device. They need a running Homebridge and a reachable outlet. Do not leave appliances unattended because of them.
 
-The functions of this section are new and have only been tested with simulated devices.
+The functions of this section are new. On real outlets, running and finished, "left on" with switching off, "stopped" after switching an outlet off and switching it on again have been checked. Switching off the standby, and "stopped" because of missing power or an unreachable outlet, have only been tested with simulated devices.
 
 ### Irrigation valves and pumps
 
@@ -481,7 +481,7 @@ Before posting logs or configuration, remove local keys, Access Secret, password
 
 The project has been exercised in CI on Node.js 22, 24 and 26, including install, lint, build and automated tests.
 
-Real-device checks have covered outlets (including a heated blanket) in HomeKit and through Matter, temperature/humidity sensors, and an irrigation pump with a Wi-Fi timer. Local connections were tested on real outlets using protocol 3.3. On **1.4.0-beta.4**, local Matter on/off commands for outlets succeeded, and the sensor readings were reported correctly. Protocols 3.4 and 3.5 have so far only been tested with simulated devices. Lights, curtains and the other device types have not been tested on real hardware. The pump was tested on **1.4.0-beta.2** and switched off after its configured five-minute run. On **1.4.0-beta.6**, the pump was unplugged during a five-minute run: the plugin kept retrying the off command at 30-second intervals and ended the order once the plugged-in pump reported off and the status confirmed it. On **1.5.0-beta.5**, switching the pump off in the Smart Life app during a run ended the timer in HomeKit, six outlets were found in the network without an IP address in the settings, and an outlet reconnected by itself after a power cut. On **1.5.0-beta.7**, an outlet got a new IP address while Homebridge was running: the plugin found it and connected again by itself within seconds. **1.5.0-beta.10** ran for hours on a real setup with 14 devices, across several renewals of the access to Tuya, without an error in the log. These checks confirm only the tested setups; they are not compatibility guarantees for other models.
+Real-device checks have covered outlets (including a heated blanket) in HomeKit and through Matter, temperature/humidity sensors, and an irrigation pump with a Wi-Fi timer. Local connections were tested on real outlets using protocol 3.3. On **1.4.0-beta.4**, local Matter on/off commands for outlets succeeded, and the sensor readings were reported correctly. Protocols 3.4 and 3.5 have so far only been tested with simulated devices. Lights, curtains and the other device types have not been tested on real hardware. The pump was tested on **1.4.0-beta.2** and switched off after its configured five-minute run. On **1.4.0-beta.6**, the pump was unplugged during a five-minute run: the plugin kept retrying the off command at 30-second intervals and ended the order once the plugged-in pump reported off and the status confirmed it. On **1.5.0-beta.5**, switching the pump off in the Smart Life app during a run ended the timer in HomeKit, six outlets were found in the network without an IP address in the settings, and an outlet reconnected by itself after a power cut. On **1.5.0-beta.7**, an outlet got a new IP address while Homebridge was running: the plugin found it and connected again by itself within seconds. **1.5.0-beta.10** ran for hours on a real setup with 14 devices, across several renewals of the access to Tuya, without an error in the log. On **1.6.0-beta.1**, running and finished, "left on" with switching off, switching on again, "stopped" after switching off and the energy of a day were checked on real outlets. Start without the Tuya Cloud has only been tested with simulated devices. These checks confirm only the tested setups; they are not compatibility guarantees for other models.
 
 ## Disclaimer and license
 

@@ -192,7 +192,7 @@ Die Steckdose mit dem höchsten Verbrauch steht oben. Steckdosen ohne Verbrauch 
 - **„about“ (ungefähr):** Messwerte kamen aus der Cloud. Mit lokaler Verbindung ist es genauer.
 - Der Jahreswert ist aus den letzten 30 Tagen geschätzt. Bei einer Heizung im Winter stimmt er also nicht. Ist eine Steckdose nicht erreichbar, zum Beispiel weil sie ausgesteckt ist, zählt diese Zeit als kein Verbrauch.
 - Die Summen liegen in der Datei `tuya-auto-energy.json` im Homebridge-Ordner und werden nirgendwohin gesendet. Willst du von vorn beginnen, stoppe Homebridge, lösche die Datei und starte Homebridge wieder.
-- Diese Funktion ist neu und bisher nur mit simulierten Geräten getestet.
+- Diese Funktion ist neu. Die Werte eines Tages sind an echten Steckdosen geprüft, Monate und Hochrechnung aufs Jahr noch nicht über längere Zeit.
 
 ## Steckdosen, die mitdenken
 
@@ -249,7 +249,7 @@ Gut zu wissen:
 >
 > Das ist eine Hilfe im Alltag und **keine Sicherheitseinrichtung**. Es funktioniert nur, wenn Homebridge läuft und die Steckdose erreichbar ist. Lass Geräte deshalb nicht unbeaufsichtigt.
 
-Diese Funktionen sind neu und bisher nur mit simulierten Geräten getestet.
+Diese Funktionen sind neu. An echten Steckdosen geprüft sind: Läuft und Fertig, „Noch an“ mit Ausschalten, die Meldung „Steht“ nach dem Ausschalten und das Wiedereinschalten. Das Abschalten bei Standby sowie „Steht“ bei fehlendem Strom oder nicht erreichbarer Steckdose sind bisher nur mit simulierten Geräten getestet.
 
 ## Pumpe oder Ventil mit Timer
 
