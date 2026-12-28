@@ -182,7 +182,7 @@ Mit **Experimental device types** zeigt das Plugin auch Ventilatoren, Thermostat
 Schalte unter **Energy and cost** die Option **Count the energy of all outlets** ein. Ab dann zählt das Plugin den Verbrauch aller Steckdosen, die ihre Leistung messen. Einzeln eintragen musst du nichts, und in der Home-App ändert sich nichts. In den Plugin-Einstellungen siehst du unter **Energy of the outlets**:
 
 - den Verbrauch von heute, diesem Monat und letztem Monat
-- was das im Jahr bedeutet, sobald ein ganzer Tag gezählt ist
+- was das im Jahr bedeutet, sobald ein ganzer Tag gezählt ist, und auf wie vielen Tagen das beruht
 - die Kosten, wenn du deinen Strompreis eingetragen hast
 
 Die Steckdose mit dem höchsten Verbrauch steht oben. Steckdosen ohne Verbrauch und nicht erreichbare stehen gesammelt am Ende. Neue Werte kommen alle 15 Minuten dazu.

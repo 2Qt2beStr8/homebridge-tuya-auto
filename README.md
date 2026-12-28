@@ -307,7 +307,7 @@ Reserve a fixed IP address for manually configured devices (DHCP reservation). D
 Turn on **Count the energy of all outlets** under **Energy and cost**. From then on, the plugin counts every outlet that measures its power. No entry under **Single devices** is needed, and nothing changes in the Home app. The plugin settings show for every outlet, and for all together, under **Energy of the outlets**:
 
 - how much it used today, this month and last month
-- what that means for a year, as soon as one whole day has been counted
+- what that means for a year, as soon as one whole day has been counted, and on how many days this is based
 - the cost, if you have entered your price
 
 The outlet that uses most comes first. Outlets that used nothing or could not be reached are listed at the end. The values are written every 15 minutes and when Homebridge stops.

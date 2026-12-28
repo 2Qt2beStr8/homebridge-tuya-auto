@@ -9,6 +9,7 @@ All notable changes to this project are documented in this file.
 - The log and the settings page tell if the price per kWh looks as if it was entered in cents.
 - Documentation: the test status of the new functions of 1.6.0-beta.1 says what has been checked on real outlets.
 - Fix: after a failed attempt to switch an outlet on again, switching it on by hand is no longer taken for the plugin. Before, switching it off within 10 minutes then kept it off.
+- Energy of the outlets: the estimate for a year says on how many days it is based.
 
 ## 1.6.0-beta.1
 

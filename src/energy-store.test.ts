@@ -58,8 +58,8 @@ test('today, this month, last month and the year are shown, the outlet that uses
     store.flush();
     const { devices, total } = energyOverview(file, price, at(2026, 8, 11, 12));
     assert.deepEqual(devices.map(device => device.name), ['Fridge', 'Router']);
-    assert.deepEqual(devices[0]?.lines, ['Today: 0.48 kWh, 0.17 EUR', 'This month: 10.08 kWh, 3.53 EUR', 'Last month: 29.76 kWh, 10.42 EUR', 'At this rate about 350 kWh a year, 122.64 EUR']);
-    assert.deepEqual(total, ['This month: 12.10 kWh, 4.23 EUR', 'At this rate about 420 kWh a year, 147.17 EUR']);
+    assert.deepEqual(devices[0]?.lines, ['Today: 0.48 kWh, 0.17 EUR', 'This month: 10.08 kWh, 3.53 EUR', 'Last month: 29.76 kWh, 10.42 EUR', 'At this rate about 350 kWh a year, 122.64 EUR (based on 29 days)']);
+    assert.deepEqual(total, ['This month: 12.10 kWh, 4.23 EUR', 'At this rate about 420 kWh a year, 147.17 EUR (based on 29 days)']);
     assert.equal(devices[0]?.since, undefined, 'both months are complete');
     assert.equal(errors.length, 0);
   });
@@ -76,7 +76,7 @@ test('a new outlet says since when it is counted, and gets its yearly estimate a
     assert.equal(early?.since, start - 1);
     fill(store, 'Lamp', 5, start + 23 * HOUR, start + 24 * HOUR);
     store.flush();
-    assert.equal(energyOverview(file, undefined, start + DAY).devices[0]?.lines.at(-1), 'At this rate about 44 kWh a year');
+    assert.equal(energyOverview(file, undefined, start + DAY).devices[0]?.lines.at(-1), 'At this rate about 44 kWh a year (based on 1 day)');
     assert.equal(energyOverview(file, undefined, start + DAY).total.length, 0, 'one outlet needs no total');
   });
 });
@@ -89,7 +89,7 @@ test('a new outlet is sorted by what it uses right now, and an unused one does n
     fill(store, 'Router', 10, at(2026, 12, 1), now);
     fill(store, 'Fridge', 40, at(2026, 12, 1), now);
     store.flush();
-    assert.deepEqual(energyOverview(file, undefined, now).total, ['This month: 36.60 kWh', 'At this rate about 438 kWh a year']);
+    assert.deepEqual(energyOverview(file, undefined, now).total, ['This month: 36.60 kWh', 'At this rate about 438 kWh a year (based on 29 days)']);
     fill(store, 'Heater', 1000, now - 2 * HOUR, now);
     store.flush();
     const { devices, total } = energyOverview(file, undefined, now);
@@ -107,7 +107,7 @@ test('a sum with missing time says "at least", one from the cloud says "about"',
     store.flush();
     const lines = Object.fromEntries(energyOverview(file, undefined, at(2026, 12, 11)).devices.map(device => [device.name, device.lines]));
     assert.equal(lines['gap']?.[1], 'This month: at least 19.20 kWh');
-    assert.equal(lines['gap']?.[2], 'At this rate about 876 kWh a year', 'the missing days do not lower the estimate');
+    assert.equal(lines['gap']?.[2], 'At this rate about 876 kWh a year (based on 8 days)', 'the missing days do not lower the estimate');
     assert.equal(lines['cloud']?.[1], 'This month: about 12.00 kWh');
   });
 });
@@ -150,7 +150,7 @@ test('an outlet that is only plugged in now and then is not taken for one that r
       store.add('heater', 'Heater', part(0, 0, 0, 22 * HOUR), at(2026, 7, 1, 23) + day * DAY);
     }
     store.flush();
-    assert.deepEqual(energyOverview(file, undefined, now).devices[0]?.lines, ['Today: 0.0 Wh', 'This month: at least 60.00 kWh', 'At this rate about 730 kWh a year']);
+    assert.deepEqual(energyOverview(file, undefined, now).devices[0]?.lines, ['Today: 0.0 Wh', 'This month: at least 60.00 kWh', 'At this rate about 730 kWh a year (based on 29 days)']);
   });
 });
 
