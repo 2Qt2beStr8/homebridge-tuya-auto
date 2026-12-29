@@ -14,6 +14,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/homebridge/plugins/wiki/Certified-by-Homebridge"><img alt="Certified by Homebridge" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/homebridge/plugins/latest/assets/badges/@2qt2bestr8/homebridge-tuya-auto.json&style=flat&logo=homebridge&logoColor=white&label="></a>
   <a href="https://www.npmjs.com/package/@2qt2bestr8/homebridge-tuya-auto"><img alt="npm version" src="https://img.shields.io/npm/v/@2qt2bestr8/homebridge-tuya-auto?label=npm"></a>
   <a href="https://www.npmjs.com/package/@2qt2bestr8/homebridge-tuya-auto"><img alt="npm downloads" src="https://img.shields.io/npm/dm/@2qt2bestr8/homebridge-tuya-auto"></a>
   <a href="https://github.com/2Qt2beStr8/homebridge-tuya-auto/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/2Qt2beStr8/homebridge-tuya-auto/actions/workflows/ci.yml/badge.svg"></a>
