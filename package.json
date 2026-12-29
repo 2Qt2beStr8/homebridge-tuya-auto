@@ -15,6 +15,10 @@
     "url": "https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues"
   },
   "homepage": "https://github.com/2Qt2beStr8/homebridge-tuya-auto#readme",
+  "funding": {
+    "type": "paypal",
+    "url": "https://www.paypal.me/2Qt2beStr8"
+  },
   "keywords": [
     "homebridge-plugin",
     "supports-hap",

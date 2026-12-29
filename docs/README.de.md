@@ -4,6 +4,10 @@
 
 # Tuya Auto für Homebridge
 
+<p align="center">
+  <a href="https://github.com/homebridge/plugins/wiki/Certified-by-Homebridge"><img alt="Certified by Homebridge" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/homebridge/plugins/latest/assets/badges/@2qt2bestr8/homebridge-tuya-auto.json&style=flat&logo=homebridge&logoColor=white&label="></a>
+</p>
+
 🇬🇧 [English version](../README.md)
 
 Mit diesem Plugin für [Homebridge](https://homebridge.io) steuerst du deine Geräte aus der App **Smart Life** oder **Tuya Smart** in **Apple Home**: Steckdosen, Schalter, Sensoren, Bewässerungspumpen und mehr. Das Plugin erkennt selbst, was ein Gerät kann. Du musst nichts pro Modell einstellen. Es ist kostenlos und Open Source.
@@ -327,6 +331,10 @@ Die Formulare sind auf Englisch, du kannst sie aber **gerne auf Deutsch ausfüll
 - Benennst du ein Gerät in der Tuya-App um, kann Apple Home den alten Namen behalten.
 
 Alle technischen Einzelheiten stehen in der [englischen Anleitung](../README.md). Was als Nächstes geplant ist, steht in der [Roadmap](de/Roadmap.md), alle Änderungen im [Changelog](../CHANGELOG.md) (Englisch).
+
+## Projekt unterstützen
+
+Das Plugin ist kostenlos und bleibt es auch. Wenn es dir gefällt, kannst du mir [über PayPal einen Kaffee ausgeben](https://www.paypal.me/2Qt2beStr8). Das ist freiwillig und schaltet nichts frei.
 
 ## Rechtliches
 

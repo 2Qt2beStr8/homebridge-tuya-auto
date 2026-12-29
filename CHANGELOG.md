@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- Certified by Homebridge, shown in the README.
+- A donate link. The Homebridge UI shows it as a heart.
 - New logo.
 
 ## 1.6.0-beta.4
