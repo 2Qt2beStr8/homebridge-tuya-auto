@@ -5,7 +5,7 @@
 <br>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/2Qt2beStr8/homebridge-tuya-auto/main/logo.png" alt="Tuya Auto logo" width="112">
+  <img src="https://raw.githubusercontent.com/2Qt2beStr8/homebridge-tuya-auto/main/logo.png" alt="Tuya Auto logo" width="160">
 </p>
 
 <p align="center">
@@ -14,12 +14,17 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@2qt2bestr8/homebridge-tuya-auto"><img alt="npm version" src="https://img.shields.io/npm/v/@2qt2bestr8/homebridge-tuya-auto?label=npm"></a>
-  <a href="https://www.npmjs.com/package/@2qt2bestr8/homebridge-tuya-auto"><img alt="npm downloads" src="https://img.shields.io/npm/dm/@2qt2bestr8/homebridge-tuya-auto"></a>
-  <a href="https://github.com/2Qt2beStr8/homebridge-tuya-auto/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/2Qt2beStr8/homebridge-tuya-auto/actions/workflows/ci.yml/badge.svg"></a>
-  <img alt="Node.js 22, 24 and 26" src="https://img.shields.io/badge/Node.js-22%20%7C%2024%20%7C%2026-339933">
-  <img alt="Homebridge 1.8 and 2.x" src="https://img.shields.io/badge/Homebridge-1.8%20%7C%202.x-0E94D2">
-  <a href="./LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-lightgrey"></a>
+    <a href="https://github.com/homebridge/plugins/wiki/Certified-by-Homebridge"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/homebridge/plugins/latest/assets/badges/@2qt2bestr8/homebridge-tuya-auto.json&amp;style=for-the-badge&amp;logo=homebridge&amp;logoColor=white" alt="Certified by Homebridge"></a>
+</p>
+
+<p align="center">
+    <a href="https://www.npmjs.com/package/@2qt2bestr8/homebridge-tuya-auto"><img src="https://img.shields.io/npm/v/@2qt2bestr8/homebridge-tuya-auto.svg?style=flat-square" alt="npm"></a>
+    <a href="https://www.npmjs.com/package/@2qt2bestr8/homebridge-tuya-auto"><img src="https://img.shields.io/npm/dt/@2qt2bestr8/homebridge-tuya-auto.svg?style=flat-square" alt="npm"></a>
+    <a href="https://github.com/2Qt2beStr8/homebridge-tuya-auto/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/2Qt2beStr8/homebridge-tuya-auto/ci.yml?branch=main&amp;style=flat-square&amp;label=CI" alt="CI"></a>
+    <a href="https://github.com/2Qt2beStr8/homebridge-tuya-auto"><img src="https://img.shields.io/github/last-commit/2Qt2beStr8/homebridge-tuya-auto.svg?style=flat-square" alt="GitHub last commit"></a>
+    <a href="https://www.npmjs.com/package/@2qt2bestr8/homebridge-tuya-auto"><img src="https://img.shields.io/node/v/@2qt2bestr8/homebridge-tuya-auto.svg?style=flat-square" alt="node"></a>
+    <a href="https://github.com/homebridge/homebridge"><img src="https://img.shields.io/badge/homebridge-1.8%20%7C%202.x-0E94D2?style=flat-square" alt="Homebridge 1.8 and 2.x"></a>
+    <a href="https://github.com/2Qt2beStr8/homebridge-tuya-auto/blob/main/LICENSE"><img src="https://img.shields.io/npm/l/@2qt2bestr8/homebridge-tuya-auto.svg?style=flat-square" alt="license"></a>
 </p>
 
 Tuya Auto is a dynamic platform plugin for [Homebridge](https://homebridge.io). It connects to a [Tuya IoT cloud project](https://iot.tuya.com) linked to your Smart Life or Tuya Smart account, discovers supported devices, and maps their capabilities to HomeKit services.
@@ -497,6 +502,10 @@ The settings page is in German when the Homebridge UI is set to German, and in E
 The project has been exercised in CI on Node.js 22, 24 and 26, including install, lint, build and automated tests.
 
 Real-device checks have covered outlets (including a heated blanket) in HomeKit and through Matter, temperature/humidity sensors, and an irrigation pump with a Wi-Fi timer. Local connections were tested on real outlets using protocol 3.3. On **1.4.0-beta.4**, local Matter on/off commands for outlets succeeded, and the sensor readings were reported correctly. Protocols 3.4 and 3.5 have so far only been tested with simulated devices. Lights, curtains and the other device types have not been tested on real hardware. The pump was tested on **1.4.0-beta.2** and switched off after its configured five-minute run. On **1.4.0-beta.6**, the pump was unplugged during a five-minute run: the plugin kept retrying the off command at 30-second intervals and ended the order once the plugged-in pump reported off and the status confirmed it. On **1.5.0-beta.5**, switching the pump off in the Smart Life app during a run ended the timer in HomeKit, six outlets were found in the network without an IP address in the settings, and an outlet reconnected by itself after a power cut. On **1.5.0-beta.7**, an outlet got a new IP address while Homebridge was running: the plugin found it and connected again by itself within seconds. **1.5.0-beta.10** ran for hours on a real setup with 14 devices, across several renewals of the access to Tuya, without an error in the log. On **1.6.0-beta.1**, running and finished, "left on" with switching off, switching on again, "stopped" after switching off and the energy of a day were checked on real outlets. Start without the Tuya Cloud has only been tested with simulated devices. These checks confirm only the tested setups; they are not compatibility guarantees for other models.
+
+## Support the project
+
+The plugin is free and stays free. If you like it, you can [buy me a coffee with PayPal](https://www.paypal.me/2Qt2beStr8). It is voluntary, and it does not unlock anything.
 
 ## Disclaimer and license
 
