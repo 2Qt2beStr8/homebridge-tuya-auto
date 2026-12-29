@@ -24,3 +24,18 @@ export function isSwitchedOff(states: (boolean | undefined)[]): boolean {
 export function isNewReading(old: unknown, current: unknown): boolean {
   return current !== undefined && current !== old;
 }
+
+/** The power of an outlet in watts. Undefined while it is not known. An outlet that is off uses nothing, whatever its last reading says. */
+export function outletPower(
+  state: { online: boolean; status: readonly { code: string; value: unknown }[] },
+  switches: readonly string[],
+  power: { code: string; divisor: number },
+): number | undefined {
+  if (!state.online) {
+    return undefined;
+  }
+  const value = (code: string): unknown => state.status.find(item => item.code === code)?.value;
+  const states = switches.map(value).map(item => (typeof item === 'boolean' ? item : undefined));
+  const raw = value(power.code);
+  return effectiveReading('power', typeof raw === 'number' ? raw / power.divisor : undefined, isSwitchedOff(states));
+}

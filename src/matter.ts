@@ -273,6 +273,16 @@ export class MatterOutlet {
     }
   }
 
+  /** The plugin itself is about to switch this on or off, so the change is not logged as one from outside. Returns the function that ends this. */
+  expect(code: string, value: boolean): () => void {
+    this.own.set(code, value);
+    return () => {
+      if (this.own.get(code) === value) {
+        this.own.delete(code);
+      }
+    };
+  }
+
   private async switchTo(code: string, value: boolean, index: number): Promise<void> {
     const wasOn = this.toggles.some(toggle => this.flag(toggle.code) === true);
     const old = this.snapshot();
@@ -415,13 +425,20 @@ export class MatterBridge {
     return result;
   }
 
+  /** Registers more outlets and removes nothing, for a start without the Tuya Cloud. */
+  add(batch: MatterOutlet[], log: Log): Promise<void> {
+    const result = this.syncQueue.then(() => this.stopped ? undefined : this.register(batch, log));
+    this.syncQueue = result.then(() => undefined, () => undefined);
+    return result;
+  }
+
   private async syncNow(batch: MatterOutlet[], currentIds: Set<string>, log: Log, unknownIds: ReadonlySet<string>): Promise<string[]> {
     if (this.stopped) return [];
     const matter = this.matter;
     if (!matter) {
       return [];
     }
-    const activeBatch = batch.filter(outlet => currentIds.has(outlet.id));
+    const activeBatch = batch.filter(outlet => currentIds.has(outlet.id) && !this.outlets.has(outlet.id));
     const nextOutlets = new Map(this.outlets);
     for (const outlet of activeBatch) {
       nextOutlets.set(outlet.id, outlet);
@@ -456,22 +473,26 @@ export class MatterBridge {
     }
     if (this.stopped) return removed;
 
-    if (activeBatch.length > 0) {
-      await matter.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, activeBatch.flatMap(outlet => outlet.accessories()));
-      for (const outlet of activeBatch) {
-        this.outlets.set(outlet.id, outlet);
-      }
-      for (const outlet of nextOutlets.values()) {
-        for (const uuid of outlet.uuids) {
-          this.cached.set(uuid, outlet.id);
-        }
-      }
-      if (this.stopped) return removed;
-      log.info('%d outlet(s) registered with Matter.', activeBatch.length);
-      for (const outlet of activeBatch) {
-        await outlet.publish();
+    await this.register(activeBatch, log);
+    return removed;
+  }
+
+  private async register(batch: MatterOutlet[], log: Log): Promise<void> {
+    const matter = this.matter;
+    if (!matter || batch.length === 0) {
+      return;
+    }
+    await matter.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, batch.flatMap(outlet => outlet.accessories()));
+    for (const outlet of batch) {
+      this.outlets.set(outlet.id, outlet);
+      for (const uuid of outlet.uuids) {
+        this.cached.set(uuid, outlet.id);
       }
     }
-    return removed;
+    if (this.stopped) return;
+    log.info('%d outlet(s) registered with Matter.', batch.length);
+    for (const outlet of batch) {
+      await outlet.publish();
+    }
   }
 }

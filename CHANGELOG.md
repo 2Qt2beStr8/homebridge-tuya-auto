@@ -4,6 +4,73 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## 1.6.0
+
+This release collects the changes of 1.5.1-beta.1 and 1.6.0-beta.1 to beta.4. They are listed in detail below.
+
+- Outlets that think along (optional, off by default): the plugin tells when the appliance behind an outlet is running and when it has finished, and what the run has cost. It can report an outlet that was left on or an appliance that has stopped, switch off the standby and switch an outlet on again. All of this needs no extra hardware; the measuring functions need an outlet that measures its power.
+- Energy of the outlets (optional): today, this month and last month, and what it means for a year.
+- Devices with a local connection start without the Tuya Cloud. The very first start still needs it.
+- The plugin remembers the protocol of a local device, so it connects sooner after a restart.
+- The settings page is in German if Homebridge is shown in German, and in English otherwise. German is preselected there for the names of the sensors.
+- Fix: a curtain that only knows open and close keeps its position after a restart.
+- Fix: a change that arrived while Matter was registering an outlet after the start is no longer lost.
+- Certified by Homebridge, a new logo, screenshots in the documentation and a donate link.
+- Checked on real outlets: running and finished, left on with switching off, stopped after switching off, switching on again and the energy of a day. Standby switch-off, stopped because of missing power or no connection, start without the cloud, protocols 3.4 and 3.5, lights and curtains have only been tested with simulated devices.
+
+## 1.6.0-beta.4
+
+Beta. Please test it before it becomes 1.6.0. The stable version stays 1.5.0 until then.
+
+- On the German settings page, German is preselected for the names of the sensors. It applies after saving. A name given in the Home app stays.
+- The README shows screenshots of the settings page and the Home app.
+
+## 1.6.0-beta.3
+
+Beta. Please test it before it becomes 1.6.0. The stable version stays 1.5.0 until then.
+
+- The settings page is in German if Homebridge is shown in German, and in English otherwise: the form, the energy lists and the messages. The log and the diagnostic report stay English.
+
+## 1.6.0-beta.2
+
+Beta. Please test it before it becomes 1.6.0. The stable version stays 1.5.0 until then.
+
+- The names of the sensors start with the important word, for example "Finished Washer" instead of "Washer finished". The Home app cuts off long names at the end. The names are also available in German. A name that you have given in the Home app stays.
+- Energy of the outlets: outlets that used nothing or could not be reached share one line each, so the list stays short.
+- The log and the settings page tell if the price per kWh looks as if it was entered in cents.
+- Documentation: the test status of the new functions of 1.6.0-beta.1 says what has been checked on real outlets.
+- Fix: after a failed attempt to switch an outlet on again, switching it on by hand is no longer taken for the plugin. Before, switching it off within 10 minutes then kept it off.
+- Energy of the outlets: the estimate for a year says on how many days it is based.
+
+## 1.6.0-beta.1
+
+Beta. Please test it before it becomes 1.6.0. The stable version stays 1.5.0 until then. It includes the changes of 1.5.1-beta.1.
+
+- New: the plugin tells when the appliance behind an outlet is running and when it has finished. Turn it on for an outlet under Single devices. The Home app gets two sensors for notifications and automations. The limit between standby and running is learned, breaks do not count, and it works for outlets in HomeKit and in Matter. It needs an outlet that measures its power.
+- New: after every run of a watched appliance, the log tells its duration and energy. The settings page shows the last runs and the average. With your price per kWh, both also tell the cost.
+- New: the plugin can switch an outlet off when its watched appliance has finished and only uses standby power. This needs the local connection, so that a run that has just started is not cut off.
+- New: the plugin can report an outlet or plain switch that was left on for too long and, if you want, switch it off. It repeats the command until the outlet confirms it.
+- New: the plugin can report when an appliance that should always run has stopped, for example a freezer. It notices when it uses no power for longer than its usual pause, and when the outlet is off or cannot be reached. Such an outlet is never switched off by the plugin. If you want, it is switched on again when somebody has switched it off, for example with "Turn everything off". Switched off a second time within 10 minutes, it stays off.
+- New: the plugin can count the energy of all outlets that measure their power. The settings page shows today, this month and last month, and what it means for a year. The outlet that uses most comes first.
+- All of these are off by default. No sensor is added and no run is measured until you turn it on for an outlet. So far they have only been tested with simulated devices.
+- New: devices with a local connection start without the Tuya Cloud, for example after a power cut, during an outage or when the monthly quota is used up. The very first start still needs it. A device becomes active when it has answered itself, and nothing is removed meanwhile. When Tuya answers again, the plugin goes on as usual without a restart.
+- For this, the plugin keeps the device list and the local keys in the file `tuya-auto-start.json`. It is encrypted with your Access Secret and app password. Without a local connection nothing is kept.
+- After such a start, a valve whose time ran out meanwhile is switched off at once through the local connection.
+- Fix: a change that arrived just while Matter was registering an outlet after the start is no longer lost.
+- Local connection: the plugin remembers which protocol a device speaks. After a restart it is tried first, so devices with protocol 3.4 and 3.5 are connected within seconds instead of after 35 to 75 seconds. If the protocol no longer works, for example after a firmware update, the plugin searches again.
+- A device that was only busy for a moment gets a second try with its known protocol before the search starts.
+- The protocols are kept in the file `tuya-auto-protocols.json` in the Homebridge storage folder. It holds device IDs and protocols, no keys.
+- Tested with real network connections to simulated devices. Protocols 3.4 and 3.5 have not been tested on real hardware.
+- If the Tuya Cloud lists no devices at the start, the log says what to check, as the settings page does.
+- The diagnostic report of a device says when Tuya did not give its schema, and why. Before, such a report just looked empty.
+- Documentation: a section "Coming soon" with a link to the form for wishes.
+
+## 1.5.1-beta.1
+
+Beta. Please test it before it becomes 1.5.1. The stable version stays 1.5.0 until then.
+
+- Fix: a curtain that only knows open and close keeps its position after a restart of Homebridge. Before, it was always shown as open. It also follows when it is opened or closed in the Tuya app. This has only been tested with simulated devices.
+- Local connection: a device with protocol 3.5 is connected sooner after a start, because the search no longer tries the same handshake twice. In a test with a simulated device it took about 75 seconds instead of about 140.
 ## 1.5.0
 
 This release collects the changes of 1.5.0-beta.1 to beta.10. They are listed in detail below.
