@@ -387,6 +387,10 @@ The project has been exercised in CI on Node.js 22, 24 and 26, including install
 
 Real-device checks have covered outlets (including a heated blanket) in HomeKit and through Matter, temperature/humidity sensors, and an irrigation pump with a Wi-Fi timer. Local connections were tested on real outlets using protocol 3.3. On **1.4.0-beta.4**, local Matter on/off commands for outlets succeeded, and the sensor readings were reported correctly. Protocols 3.4 and 3.5 have so far only been tested with simulated devices. Lights, curtains and the other device types have not been tested on real hardware. The pump was tested on **1.4.0-beta.2** and switched off after its configured five-minute run. On **1.4.0-beta.6**, the pump was unplugged during a five-minute run: the plugin kept retrying the off command at 30-second intervals and ended the order once the plugged-in pump reported off and the status confirmed it. On **1.5.0-beta.5**, switching the pump off in the Smart Life app during a run ended the timer in HomeKit, six outlets were found in the network without an IP address in the settings, and an outlet reconnected by itself after a power cut. On **1.5.0-beta.7**, an outlet got a new IP address while Homebridge was running: the plugin found it and connected again by itself within seconds. **1.5.0-beta.10** ran for hours on a real setup with 14 devices, across several renewals of the access to Tuya, without an error in the log. These checks confirm only the tested setups; they are not compatibility guarantees for other models.
 
+## Support the project
+
+The plugin is free and stays free. If you like it, you can [buy me a coffee with PayPal](https://www.paypal.me/2Qt2beStr8). It is voluntary, and it does not unlock anything.
+
 ## Disclaimer and license
 
 - This is an independent community project. It is not affiliated with, authorized, maintained, sponsored or endorsed by Tuya Inc. (Tuya Smart Inc.), Apple Inc., the Connectivity Standards Alliance or the Homebridge project.

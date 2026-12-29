@@ -238,6 +238,10 @@ Die Formulare sind auf Englisch, du kannst sie aber **gerne auf Deutsch ausfüll
 
 Alle technischen Einzelheiten stehen in der [englischen Anleitung](../README.md). Was als Nächstes geplant ist, steht in der [Roadmap](de/Roadmap.md), alle Änderungen im [Changelog](../CHANGELOG.md) (Englisch).
 
+## Projekt unterstützen
+
+Das Plugin ist kostenlos und bleibt es auch. Wenn es dir gefällt, kannst du mir [über PayPal einen Kaffee ausgeben](https://www.paypal.me/2Qt2beStr8). Das ist freiwillig und schaltet nichts frei.
+
 ## Rechtliches
 
 Lizenz: [MIT](../LICENSE). Hinweise zu Software anderer Projekte: [NOTICE](../NOTICE). Die Software wird ohne jede Gewährleistung bereitgestellt, die Nutzung erfolgt auf eigene Gefahr. Alle Produkt- und Firmennamen sind Marken ihrer jeweiligen Inhaber. Das Plugin ist ein unabhängiges Projekt und steht in keiner Verbindung zu Tuya, Apple, der Connectivity Standards Alliance oder dem Homebridge-Projekt. Für die Tuya-Cloud gelten die Nutzungsbedingungen von Tuya.
