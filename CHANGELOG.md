@@ -4,9 +4,19 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
-- Certified by Homebridge, shown in the README.
-- A donate link. The Homebridge UI shows it as a heart.
-- New logo.
+## 1.6.0
+
+This release collects the changes of 1.5.1-beta.1 and 1.6.0-beta.1 to beta.4. They are listed in detail below.
+
+- Outlets that think along (optional, off by default): the plugin tells when the appliance behind an outlet is running and when it has finished, and what the run has cost. It can report an outlet that was left on or an appliance that has stopped, switch off the standby and switch an outlet on again. All of this needs no extra hardware; the measuring functions need an outlet that measures its power.
+- Energy of the outlets (optional): today, this month and last month, and what it means for a year.
+- Devices with a local connection start without the Tuya Cloud. The very first start still needs it.
+- The plugin remembers the protocol of a local device, so it connects sooner after a restart.
+- The settings page is in German if Homebridge is shown in German, and in English otherwise. German is preselected there for the names of the sensors.
+- Fix: a curtain that only knows open and close keeps its position after a restart.
+- Fix: a change that arrived while Matter was registering an outlet after the start is no longer lost.
+- Certified by Homebridge, a new logo, screenshots in the documentation and a donate link.
+- Checked on real outlets: running and finished, left on with switching off, stopped after switching off, switching on again and the energy of a day. Standby switch-off, stopped because of missing power or no connection, start without the cloud, protocols 3.4 and 3.5, lights and curtains have only been tested with simulated devices.
 
 ## 1.6.0-beta.4
 
