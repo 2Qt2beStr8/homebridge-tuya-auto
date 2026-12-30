@@ -10,13 +10,29 @@
 
 🇬🇧 [English version](../README.md)
 
+<p align="center">
+    <a href="https://www.npmjs.com/package/@2qt2bestr8/homebridge-tuya-auto"><img src="https://img.shields.io/npm/v/@2qt2bestr8/homebridge-tuya-auto.svg?style=flat-square" alt="npm"></a>
+    <a href="https://www.npmjs.com/package/@2qt2bestr8/homebridge-tuya-auto"><img src="https://img.shields.io/npm/dt/@2qt2bestr8/homebridge-tuya-auto.svg?style=flat-square" alt="npm downloads"></a>
+    <a href="https://github.com/2Qt2beStr8/homebridge-tuya-auto/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/2Qt2beStr8/homebridge-tuya-auto/ci.yml?branch=main&amp;style=flat-square&amp;label=CI" alt="CI"></a>
+    <a href="https://github.com/2Qt2beStr8/homebridge-tuya-auto"><img src="https://img.shields.io/github/last-commit/2Qt2beStr8/homebridge-tuya-auto.svg?style=flat-square" alt="GitHub last commit"></a>
+    <a href="https://www.npmjs.com/package/@2qt2bestr8/homebridge-tuya-auto"><img src="https://img.shields.io/node/v/@2qt2bestr8/homebridge-tuya-auto.svg?style=flat-square" alt="node"></a>
+    <a href="https://github.com/homebridge/homebridge"><img src="https://img.shields.io/badge/homebridge-1.8%20%7C%202.x-0E94D2?style=flat-square" alt="Homebridge 1.8 and 2.x"></a>
+    <a href="https://github.com/2Qt2beStr8/homebridge-tuya-auto/blob/main/LICENSE"><img src="https://img.shields.io/npm/l/@2qt2bestr8/homebridge-tuya-auto.svg?style=flat-square" alt="license"></a>
+</p>
+
 Mit diesem Plugin für [Homebridge](https://homebridge.io) steuerst du deine Geräte aus der App **Smart Life** oder **Tuya Smart** in **Apple Home**: Steckdosen, Schalter, Sensoren, Bewässerungspumpen und mehr. Das Plugin erkennt selbst, was ein Gerät kann. Du musst nichts pro Modell einstellen. Es ist kostenlos und Open Source.
+
+> [!IMPORTANT]
+> Du brauchst ein eigenes Cloud-Projekt bei Tuya. Der Entwicklerzugang dafür und dein Zugang zur App sind zwei verschiedene Konten.
+
+> [!NOTE]
+> Unter [Teststand](#teststand) steht, was bisher an echten Geräten getestet ist.
 
 <p align="center">
   <img src="how-it-works.de.svg" alt="Tuya Auto tauscht Daten mit der Tuya-Cloud aus und gibt die Geräte an HomeKit weiter. Optional spricht es auch direkt mit Geräten in deinem Netzwerk und zeigt Steckdosen über Matter." width="640">
 </p>
 
-**Inhalt:** [Bald verfügbar](#bald-verfügbar) · [Funktionen](#das-kann-das-plugin) · [Voraussetzungen](#das-brauchst-du) · [Installation](#installation-schritt-für-schritt) · [Geräte](#welche-geräte-werden-unterstützt) · [Einstellungen](#wichtige-einstellungen-kurz-erklärt) · [Verbrauch](#verbrauch-pro-tag-und-monat) · [Steckdosen, die mitdenken](#steckdosen-die-mitdenken) · [Bewässerung](#pumpe-oder-ventil-mit-timer) · [Sicherheit](#sicherheit) · [Hilfe](#hilfe-bei-problemen)
+**Inhalt:** [Wozu?](#wozu) · [Funktionen](#das-kann-das-plugin) · [Bald verfügbar](#bald-verfügbar) · [Voraussetzungen](#das-brauchst-du) · [Installation](#installation-schritt-für-schritt) · [Geräte](#welche-geräte-werden-unterstützt) · [Verbrauch](#verbrauch-pro-tag-und-monat) · [Steckdosen, die mitdenken](#steckdosen-die-mitdenken) · [Bewässerung](#pumpe-oder-ventil-mit-timer) · [Gut zu wissen](#gut-zu-wissen) · [Einstellungen](#einstellungen) · [Sicherheit](#sicherheit) · [Hilfe](#hilfe-bei-problemen) · [Teststand](#teststand) · [Roadmap](de/Roadmap.md)
 
 ## So sieht es aus
 
@@ -24,6 +40,10 @@ Mit diesem Plugin für [Homebridge](https://homebridge.io) steuerst du deine Ger
   <img src="images/de/energy.png" alt="Einstellungsseite: Verbrauch und Kosten jeder Steckdose und aller zusammen" width="300">
   <img src="images/home.jpg" alt="Home-App: ein Raum mit Steckdosen, eine zeigt 23 W" width="300">
 </p>
+
+## Wozu?
+
+Geräte von Tuya und Smart Life erscheinen nicht von selbst in Apple Home, und viele Plugins brauchen für jedes Modell eine passende Einstellung. Tuya Auto liest stattdessen bei Tuya nach, was ein Gerät kann, und zeigt es passend in der Home-App: mit Automationen, Siri und ohne dass du etwas über dein Modell wissen musst.
 
 ## Das kann das Plugin
 
@@ -51,7 +71,8 @@ Die bisherigen Ideen stecken schon in dieser Version. Was als Nächstes kommt, i
 - ein Konto in der App **Smart Life** oder **Tuya Smart**, in der deine Geräte schon eingerichtet sind
 - ein kostenloses **Cloud-Projekt** bei Tuya, die Einrichtung steht in Schritt 1
 
-> ℹ️ **Wichtig:** Du brauchst **zwei verschiedene Zugänge**: einen für die App (Smart Life oder Tuya Smart) und einen Entwicklerzugang für die Tuya IoT Platform. Beide haben eigene Anmeldedaten. Das wird am häufigsten verwechselt.
+> [!IMPORTANT]
+> Du brauchst **zwei verschiedene Zugänge**: einen für die App (Smart Life oder Tuya Smart) und einen Entwicklerzugang für die Tuya IoT Platform. Beide haben eigene Anmeldedaten. Das wird am häufigsten verwechselt.
 
 ## Installation Schritt für Schritt
 
@@ -93,7 +114,8 @@ Das Testabo von **IoT Core** läuft von Zeit zu Zeit ab und muss dann verlänger
 
 Danach erscheinen die Geräte in Apple Home. Empfohlen ist, das Plugin in einer eigenen [Child Bridge](https://github.com/homebridge/homebridge/wiki/Child-Bridges) laufen zu lassen, also in einem getrennten Prozess. Dann betrifft ein Neustart nur dieses Plugin.
 
-> ⚠️ **Warnung:** Benutze immer nur **ein** Tuya-Plugin mit demselben Cloud-Projekt und App-Konto. Sonst melden sich die Plugins gegenseitig ab.
+> [!WARNING]
+> Benutze immer nur **ein** Tuya-Plugin mit demselben Cloud-Projekt und App-Konto. Sonst melden sich die Plugins gegenseitig ab.
 
 <details>
 <summary>Lieber von Hand? Installation über npm</summary>
@@ -133,64 +155,8 @@ Ohne eigenes Cloud-Projekt funktioniert Tuya Auto nicht. Einige andere Plugins m
 
 „Noch nicht“ heißt: Die Funktion ist nach den Angaben von Tuya eingebaut, aber noch niemand hat sie an einem echten Gerät bestätigt. **Hast du so ein Gerät? Dann freue ich mich sehr über eine [Rückmeldung](#hilfe-bei-problemen), gerne auf Deutsch.**
 
-> ⛔ **Vorsicht:** Verlass dich bei Rauch- und Wassermeldern nicht allein auf Apple Home. Die Meldung hängt von Internet, Tuya-Cloud und Homebridge ab.
-
-## Wichtige Einstellungen kurz erklärt
-
-Ist die Homebridge-Oberfläche auf Deutsch gestellt, ist auch die Einstellungsseite deutsch, sonst englisch. Das Log und der Diagnosebericht bleiben englisch.
-
-### Lokale Verbindung (Local connection)
-
-Schalte **Local connection for all outlets and switches** ein, dann spricht das Plugin direkt mit deinen Steckdosen und Schaltern. Das ist schneller und funktioniert weiter, wenn die Tuya-Cloud ausfällt, sogar wenn Homebridge ohne Internet neu startet, zum Beispiel nach einem Stromausfall. Nur der allererste Start braucht die Cloud.
-
-- Du musst nichts weiter eintragen. Das Plugin holt den lokalen Schlüssel aus der Cloud und findet die Geräte selbst.
-- Beim ersten Mal kann die Verbindung ein bis zwei Minuten dauern, weil das Plugin das passende Protokoll sucht. Danach merkt es sich das Protokoll.
-- Für den Start ohne Internet merkt sich das Plugin die Geräteliste und die lokalen Schlüssel in der Datei `tuya-auto-start.json`. Sie ist mit deinem Access Secret und App-Kennwort verschlüsselt. Die Datei allein nützt niemandem. Wer auch deine Homebridge-Konfiguration hat, kann sie aber lesen.
-- Startet Homebridge ohne Internet, lassen sich Geräte ohne lokale Verbindung erst bedienen, wenn Tuya wieder antwortet.
-- Antwortet ein Gerät nicht, läuft es einfach über die Cloud weiter. Bei Pumpen ist das normal, viele melden sich im Netzwerk nicht.
-- Homebridge und die Geräte müssen im selben Netzwerk sein. Läuft Homebridge in **Docker**, braucht der Container normalerweise den Netzwerkmodus `host`.
-- Trage eine IP-Adresse (**Local IP address**) nur ein, wenn ein Gerät nicht von selbst gefunden wird. Mit fester IP folgt das Plugin keinem Adresswechsel. Reserviere die Adresse dann im Router.
-
-> ⚠️ **Warnung:** Viele Tuya-Geräte erlauben nur eine oder wenige lokale Verbindungen gleichzeitig. Verbinde dasselbe Gerät nicht zusätzlich lokal mit Home Assistant, ioBroker oder einem anderen Plugin.
-
-Getestet ist die lokale Verbindung an echten Steckdosen mit dem Tuya-Protokoll 3.3. Die Protokolle 3.4 und 3.5 sind eingebaut, aber bisher nur mit simulierten Geräten geprüft.
-
-### Matter für Steckdosen (All outlets over Matter)
-
-Damit zeigt Apple Home auch Leistung, Spannung und Strom deiner Steckdosen, laut derzeitigem Stand ab iOS 27. Du brauchst Homebridge 2, und Matter muss für die Bridge eingeschaltet sein. Den Matter-Code der Bridge koppelst du dann in der Home-App.
-
-- **Wichtig:** Die Steckdosen ziehen von HomeKit zu Matter um. **Räume und Automationen musst du danach neu einrichten.**
-- Probiere es am besten zuerst mit einer Steckdose. Lass die Einstellung aus und füge unter **Single devices** einen Eintrag mit **Shown through: Matter** hinzu.
-- Die Werte kommen so oft, wie das Gerät sie meldet. Mit lokaler Verbindung geht es schneller.
-
-Getestet ist das mit Apple Home. Das Plugin ist kein zertifiziertes Matter-Produkt.
-
-### Einzelne Geräte (Single devices)
-
-Hier stellst du ein einzelnes Gerät anders ein als den Rest:
-
-| Feld | Bedeutung |
-| --- | --- |
-| Device ID | Kennung des Geräts. Damit klappt die Zuordnung auch nach dem Umbenennen. |
-| Device name | Name genau wie in der App. Nicht nötig, wenn du die Device ID einträgst. |
-| Shown through | anzeigen über *HomeKit* oder *Matter* (Matter nur für Steckdosen) |
-| Shown as | *Switch* (Schalter) oder *Irrigation valve with timer* (Bewässerungsventil mit Timer) |
-| Tell when the appliance is running and when it has finished | meldet, wenn das Gerät an einer Steckdose läuft und wenn es fertig ist, siehe [unten](#läuft-das-gerät-oder-ist-es-fertig) |
-| Running from (watts) | Grenze in Watt, normalerweise leer lassen |
-| Finished after (minutes) | nach so vielen Minuten ohne Verbrauch gilt das Gerät als fertig, voreingestellt sind 5 |
-| Switch off the standby after (minutes) | schaltet die Steckdose so lange nach dem Ende des Laufs aus |
-| Left on after (minutes) | meldet die Steckdose, wenn sie länger als diese Zeit an ist |
-| When it was left on | nur melden oder auch ausschalten |
-| Should always run: longest pause (minutes) | meldet, wenn das Gerät länger steht oder die Steckdose aus oder nicht erreichbar ist |
-| When it was switched off | nur melden oder die Steckdose auch wieder einschalten |
-| Local IP address | feste IP-Adresse des Geräts, nur falls nötig |
-| Local key | lokaler Schlüssel, normalerweise leer lassen |
-
-### Experimentelle Geräte
-
-Mit **Experimental device types** zeigt das Plugin auch Ventilatoren, Thermostate, Klimageräte, Luftbefeuchter, Luftentfeuchter, Luftreiniger, Garagentore und Luftqualitätssensoren. Sie sind noch nicht an echten Geräten getestet und deshalb ausgeschaltet. Wird ein Gerät dadurch anders angezeigt, musst du seine Räume und Automationen neu einrichten.
-
-> ⛔ **Vorsicht:** Probiere ein Garagentor nur aus, wenn du es dabei **siehst** und niemand darunter steht.
+> [!CAUTION]
+> Verlass dich bei Rauch- und Wassermeldern nicht allein auf Apple Home. Die Meldung hängt von Internet, Tuya-Cloud und Homebridge ab.
 
 ## Verbrauch pro Tag und Monat
 
@@ -262,7 +228,8 @@ Gut zu wissen:
 - Am besten mit lokaler Verbindung: Über die Cloud können alte Messwerte täuschen, und ohne Internet geht es dann gar nicht.
 - Haben Homebridge oder die ganze Wohnung keinen Strom, kann nichts gemeldet werden.
 
-> ⛔ **Vorsicht:** Lass nur Geräte wieder einschalten, die unbeaufsichtigt anlaufen dürfen: niemals Bügeleisen, Heizgerät, Herd oder Werkzeug.
+> [!CAUTION]
+> Lass nur Geräte wieder einschalten, die unbeaufsichtigt anlaufen dürfen: niemals Bügeleisen, Heizgerät, Herd oder Werkzeug.
 >
 > Das ist eine Hilfe im Alltag und **keine Sicherheitseinrichtung**. Es funktioniert nur, wenn Homebridge läuft und die Steckdose erreichbar ist. Lass Geräte deshalb nicht unbeaufsichtigt.
 
@@ -278,7 +245,76 @@ Wasserventile erkennt das Plugin selbst. Eine einfache Pumpe stellst du unter **
 - Schaltest du in der Tuya-App **ein**, startet **kein** Timer. Das Gerät läuft dann, bis es jemand ausschaltet. Starte die Bewässerung deshalb in Apple Home.
 - Feste Zeitpläne legt das Plugin nicht an. Dafür nimmst du eine Automation in Apple Home oder in der Tuya-App.
 
-> ⛔ **Vorsicht:** Läuft Homebridge nicht, zum Beispiel nach einem Stromausfall, kann das Plugin nicht ausschalten. Es holt das nach, sobald Homebridge wieder läuft. Nur Geräte mit eigenem eingebautem Timer schalten sich auch ohne Homebridge ab. Lass eine Bewässerung nicht unbeaufsichtigt laufen, wenn dadurch ein Schaden entstehen könnte.
+> [!CAUTION]
+> Läuft Homebridge nicht, zum Beispiel nach einem Stromausfall, kann das Plugin nicht ausschalten. Es holt das nach, sobald Homebridge wieder läuft. Nur Geräte mit eigenem eingebautem Timer schalten sich auch ohne Homebridge ab. Lass eine Bewässerung nicht unbeaufsichtigt laufen, wenn dadurch ein Schaden entstehen könnte.
+
+## Gut zu wissen
+
+- Tuya begrenzt die Anfragen pro Monat. Im Dezember 2026 nannte Tuya für IoT Core 26.000 im Monat. Rechnerisch braucht das Plugin für ein Zuhause 5.000 bis 6.000, solange die sofortigen Meldungen ankommen, sonst rund 22.000. Andere Programme mit demselben Projekt zählen mit.
+- Werte von Fühlern, die in Fahrenheit messen, rechnet das Plugin um.
+- Batteriesensoren melden sich oft nur, wenn sich ein Wert ändert.
+- Sehr kleine Verbraucher zeigen manche Steckdosen mit 0 Watt an, auch in der Tuya-App.
+- Apple Home rundet Temperaturen auf 0,5 °C.
+- Benennst du ein Gerät in der Tuya-App um, kann Apple Home den alten Namen behalten.
+
+## Einstellungen
+
+Ist die Homebridge-Oberfläche auf Deutsch gestellt, ist auch die Einstellungsseite deutsch, sonst englisch. Das Log und der Diagnosebericht bleiben englisch.
+
+### Lokale Verbindung (Local connection)
+
+Schalte **Local connection for all outlets and switches** ein, dann spricht das Plugin direkt mit deinen Steckdosen und Schaltern. Das ist schneller und funktioniert weiter, wenn die Tuya-Cloud ausfällt, sogar wenn Homebridge ohne Internet neu startet, zum Beispiel nach einem Stromausfall. Nur der allererste Start braucht die Cloud.
+
+- Du musst nichts weiter eintragen. Das Plugin holt den lokalen Schlüssel aus der Cloud und findet die Geräte selbst.
+- Beim ersten Mal kann die Verbindung ein bis zwei Minuten dauern, weil das Plugin das passende Protokoll sucht. Danach merkt es sich das Protokoll.
+- Für den Start ohne Internet merkt sich das Plugin die Geräteliste und die lokalen Schlüssel in der Datei `tuya-auto-start.json`. Sie ist mit deinem Access Secret und App-Kennwort verschlüsselt. Die Datei allein nützt niemandem. Wer auch deine Homebridge-Konfiguration hat, kann sie aber lesen.
+- Startet Homebridge ohne Internet, lassen sich Geräte ohne lokale Verbindung erst bedienen, wenn Tuya wieder antwortet.
+- Antwortet ein Gerät nicht, läuft es einfach über die Cloud weiter. Bei Pumpen ist das normal, viele melden sich im Netzwerk nicht.
+- Homebridge und die Geräte müssen im selben Netzwerk sein. Läuft Homebridge in **Docker**, braucht der Container normalerweise den Netzwerkmodus `host`.
+- Trage eine IP-Adresse (**Local IP address**) nur ein, wenn ein Gerät nicht von selbst gefunden wird. Mit fester IP folgt das Plugin keinem Adresswechsel. Reserviere die Adresse dann im Router.
+
+> [!WARNING]
+> Viele Tuya-Geräte erlauben nur eine oder wenige lokale Verbindungen gleichzeitig. Verbinde dasselbe Gerät nicht zusätzlich lokal mit Home Assistant, ioBroker oder einem anderen Plugin.
+
+Getestet ist die lokale Verbindung an echten Steckdosen mit dem Tuya-Protokoll 3.3. Die Protokolle 3.4 und 3.5 sind eingebaut, aber bisher nur mit simulierten Geräten geprüft.
+
+### Matter für Steckdosen (All outlets over Matter)
+
+Damit zeigt Apple Home auch Leistung, Spannung und Strom deiner Steckdosen, laut derzeitigem Stand ab iOS 27. Du brauchst Homebridge 2, und Matter muss für die Bridge eingeschaltet sein. Den Matter-Code der Bridge koppelst du dann in der Home-App.
+
+- **Wichtig:** Die Steckdosen ziehen von HomeKit zu Matter um. **Räume und Automationen musst du danach neu einrichten.**
+- Probiere es am besten zuerst mit einer Steckdose. Lass die Einstellung aus und füge unter **Single devices** einen Eintrag mit **Shown through: Matter** hinzu.
+- Die Werte kommen so oft, wie das Gerät sie meldet. Mit lokaler Verbindung geht es schneller.
+
+Getestet ist das mit Apple Home. Das Plugin ist kein zertifiziertes Matter-Produkt.
+
+### Einzelne Geräte (Single devices)
+
+Hier stellst du ein einzelnes Gerät anders ein als den Rest:
+
+| Feld | Bedeutung |
+| --- | --- |
+| Device ID | Kennung des Geräts. Damit klappt die Zuordnung auch nach dem Umbenennen. |
+| Device name | Name genau wie in der App. Nicht nötig, wenn du die Device ID einträgst. |
+| Shown through | anzeigen über *HomeKit* oder *Matter* (Matter nur für Steckdosen) |
+| Shown as | *Switch* (Schalter) oder *Irrigation valve with timer* (Bewässerungsventil mit Timer) |
+| Tell when the appliance is running and when it has finished | meldet, wenn das Gerät an einer Steckdose läuft und wenn es fertig ist, siehe [oben](#läuft-das-gerät-oder-ist-es-fertig) |
+| Running from (watts) | Grenze in Watt, normalerweise leer lassen |
+| Finished after (minutes) | nach so vielen Minuten ohne Verbrauch gilt das Gerät als fertig, voreingestellt sind 5 |
+| Switch off the standby after (minutes) | schaltet die Steckdose so lange nach dem Ende des Laufs aus |
+| Left on after (minutes) | meldet die Steckdose, wenn sie länger als diese Zeit an ist |
+| When it was left on | nur melden oder auch ausschalten |
+| Should always run: longest pause (minutes) | meldet, wenn das Gerät länger steht oder die Steckdose aus oder nicht erreichbar ist |
+| When it was switched off | nur melden oder die Steckdose auch wieder einschalten |
+| Local IP address | feste IP-Adresse des Geräts, nur falls nötig |
+| Local key | lokaler Schlüssel, normalerweise leer lassen |
+
+### Experimentelle Geräte
+
+Mit **Experimental device types** zeigt das Plugin auch Ventilatoren, Thermostate, Klimageräte, Luftbefeuchter, Luftentfeuchter, Luftreiniger, Garagentore und Luftqualitätssensoren. Sie sind noch nicht an echten Geräten getestet und deshalb ausgeschaltet. Wird ein Gerät dadurch anders angezeigt, musst du seine Räume und Automationen neu einrichten.
+
+> [!CAUTION]
+> Probiere ein Garagentor nur aus, wenn du es dabei **siehst** und niemand darunter steht.
 
 ## Sicherheit
 
@@ -288,7 +324,7 @@ Wasserventile erkennt das Plugin selbst. Eine einfache Pumpe stellst du unter **
 
 ## Hilfe bei Problemen
 
-| Problem | Was du prüfen kannst |
+| Log | Was tun |
 | --- | --- |
 | Anmeldung schlägt fehl (Code 1106) | Stimmen Landesvorwahl, App-Konto, App-Passwort und App? Ist das App-Konto mit dem Projekt verknüpft (**Devices > Link App Account**)? Wenn ja, trenne es dort und verknüpfe es neu. |
 | Anmeldung schlägt fehl (Code 1004 oder 2406) | Stimmen Rechenzentrum, Access ID und Access Secret? Bei 2406 auch: Ist das App-Konto verknüpft? |
@@ -321,14 +357,22 @@ Wird ein Gerät nicht oder falsch erkannt, hilft ein Diagnosebericht. Er enthäl
 
 Die Formulare sind auf Englisch, du kannst sie aber **gerne auf Deutsch ausfüllen**. Das Plugin ist ein Hobbyprojekt, deshalb gibt es keine feste Antwortzeit.
 
-## Gut zu wissen
+## Teststand
 
-- Tuya begrenzt die Anfragen pro Monat. Im Dezember 2026 nannte Tuya für IoT Core 26.000 im Monat. Rechnerisch braucht das Plugin für ein Zuhause 5.000 bis 6.000, solange die sofortigen Meldungen ankommen, sonst rund 22.000. Andere Programme mit demselben Projekt zählen mit.
-- Werte von Fühlern, die in Fahrenheit messen, rechnet das Plugin um.
-- Batteriesensoren melden sich oft nur, wenn sich ein Wert ändert.
-- Sehr kleine Verbraucher zeigen manche Steckdosen mit 0 Watt an, auch in der Tuya-App.
-- Apple Home rundet Temperaturen auf 0,5 °C.
-- Benennst du ein Gerät in der Tuya-App um, kann Apple Home den alten Namen behalten.
+| | Stand |
+| --- | --- |
+| Automatische Tests mit Node.js 22, 24 und 26 | Ja |
+| Echte Steckdosen, über HomeKit und über Matter | Ja |
+| Echte Temperatur- und Feuchtesensoren | Ja |
+| Echte Bewässerungspumpe mit Timer | Ja, auch mit gezogenem Stecker während des Laufs und beim Ausschalten in der App |
+| Lokale Verbindung mit Protokoll 3.3 | Ja, an echten Steckdosen, auch nach Stromausfall und mit neuer IP-Adresse |
+| Lokale Verbindung mit den Protokollen 3.4 und 3.5 | Nur mit simulierten Geräten |
+| Dauerlauf | Stundenlang mit 14 echten Geräten, ohne Fehler im Log |
+| Steckdosen, die mitdenken | An echten Steckdosen: läuft und fertig, „Noch an“ mit Ausschalten, Wiedereinschalten, „Steht“ nach dem Ausschalten, Verbrauch eines Tages. Der Rest nur mit simulierten Geräten |
+| Start ohne Tuya-Cloud | Nur mit simulierten Geräten |
+| Lampen, Vorhänge und die anderen Gerätetypen | Noch nicht an echten Geräten |
+
+Läuft dein Gerät? [Schreib uns, was funktioniert](https://github.com/2Qt2beStr8/homebridge-tuya-auto/issues/new?template=device-works.yml).
 
 Alle technischen Einzelheiten stehen in der [englischen Anleitung](../README.md). Was als Nächstes geplant ist, steht in der [Roadmap](de/Roadmap.md), alle Änderungen im [Changelog](../CHANGELOG.md) (Englisch).
 
@@ -336,6 +380,11 @@ Alle technischen Einzelheiten stehen in der [englischen Anleitung](../README.md)
 
 Das Plugin ist kostenlos und bleibt es auch. Wenn es dir gefällt, kannst du mir [über PayPal einen Kaffee ausgeben](https://www.paypal.me/2Qt2beStr8). Das ist freiwillig und schaltet nichts frei.
 
-## Rechtliches
+## Hinweise und Lizenz
 
-Lizenz: [MIT](../LICENSE). Hinweise zu Software anderer Projekte: [NOTICE](../NOTICE). Die Software wird ohne jede Gewährleistung bereitgestellt, die Nutzung erfolgt auf eigene Gefahr. Alle Produkt- und Firmennamen sind Marken ihrer jeweiligen Inhaber. Das Plugin ist ein unabhängiges Projekt und steht in keiner Verbindung zu Tuya, Apple, der Connectivity Standards Alliance oder dem Homebridge-Projekt. Für die Tuya-Cloud gelten die Nutzungsbedingungen von Tuya.
+- Dieses Plugin ist ein unabhängiges Hobbyprojekt. Es ist **kein offizielles Produkt von Tuya, Apple, der Connectivity Standards Alliance oder Homebridge**. Keiner von ihnen ist daran beteiligt oder dafür verantwortlich.
+- Alle Produkt- und Firmennamen sind Marken ihrer jeweiligen Inhaber. Sie werden nur genannt, um zu beschreiben, womit das Plugin funktioniert.
+- Für die Tuya-Cloud brauchst du ein eigenes Konto. Es gelten die Nutzungsbedingungen von Tuya.
+- Die Software wird ohne jede Gewährleistung bereitgestellt, die Nutzung erfolgt auf eigene Gefahr.
+
+Lizenz: [MIT](../LICENSE). Hinweise zu Software anderer Projekte: [NOTICE](../NOTICE). Änderungen: [CHANGELOG](../CHANGELOG.md).
