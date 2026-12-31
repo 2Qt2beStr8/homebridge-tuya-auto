@@ -1,3 +1,9 @@
+<details class="mb-3" id="devices" hidden>
+  <summary><strong>Single devices</strong> <span id="devices-count"></span></summary>
+  <p class="mt-3">Settings for single devices. The number of an entry is the one that the Homebridge log names. Tap an entry to open it, and save at the bottom when you are done.</p>
+  <div id="devices-list"></div>
+  <button id="add-device" type="button" class="btn btn-primary">Add device</button>
+</details>
 <details class="mb-3" id="tools">
   <summary><strong>Connection check and device diagnostics</strong></summary>
   <p class="mt-3">The check uses the saved settings. Save your changes first, then check the connection.</p>
@@ -29,6 +35,7 @@
 <div id="schema-form"></div>
 
 <script src="de.js"></script>
+<script src="devices.js"></script>
 <script>
 (() => {
   const loadButton = document.getElementById('load-devices');
@@ -53,7 +60,7 @@
   const dateLocale = () => (language === 'de' ? 'de-DE' : undefined);
 
   const translatePage = () => {
-    for (const element of document.querySelectorAll('summary strong, #tools p, #tools button, #tools option')) {
+    for (const element of document.querySelectorAll('summary strong, #tools p, #tools button, #tools option, #devices p, #devices button')) {
       const text = element.textContent.trim();
       if (text) element.textContent = t(text);
     }
@@ -68,52 +75,50 @@
     return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, texts.includes(key) && typeof item === 'string' ? t(item) : translateForm(item)]));
   };
 
+  // Changes of the form and of the device list are written one after the other.
+  let saving = Promise.resolve();
+  const saveSettings = change => {
+    saving = saving.then(async () => {
+      const blocks = await homebridge.getPluginConfig();
+      const found = blocks.findIndex(block => block.platform === 'TuyaAuto');
+      const index = found < 0 ? blocks.length : found;
+      blocks[index] = { name: 'Tuya Auto', ...blocks[index], ...change, platform: 'TuyaAuto' };
+      pluginConfig = blocks[index];
+      await homebridge.updatePluginConfig(blocks);
+    }).catch(() => setStatus(t('Could not load plugin settings.'), true));
+  };
+
   /**
-   * Homebridge shows config.schema.json only as it is written, so the German form is a form of its own.
+   * Homebridge shows config.schema.json only as it is written, so the page builds a form of its own: in the
+   * language of the page and without the single devices, which have their own list.
    * Homebridge merges an update into the old settings, so a field that was emptied has to be named.
    */
-  const showGermanForm = async () => {
+  const showOwnForm = async () => {
     const schema = await homebridge.getPluginConfigSchema();
-    const fields = Object.keys(schema.schema.properties);
-    const settings = { ...(pluginConfig ?? { platform: 'TuyaAuto', name: 'Tuya Auto' }) };
+    const shown = window.TUYA_AUTO_DEVICES.withoutDevices(schema);
+    const fields = Object.keys(shown.schema.properties);
+    const { devices = [], ...settings } = pluginConfig ?? { platform: 'TuyaAuto', name: 'Tuya Auto' };
     // On the German page German sensor names are preselected. They count once the user saves.
-    const preselect = settings.sensorLanguage === undefined;
+    const preselect = language === 'de' && settings.sensorLanguage === undefined;
     if (preselect) settings.sensorLanguage = 'de';
-    const form = homebridge.createForm(translateForm(schema), settings);
-    let saving = Promise.resolve();
-    if (preselect && pluginConfig) {
-      saving = saving.then(async () => {
-        const blocks = await homebridge.getPluginConfig();
-        const block = blocks.find(item => item.platform === 'TuyaAuto');
-        if (!block) return;
-        block.sensorLanguage = 'de';
-        pluginConfig = block;
-        await homebridge.updatePluginConfig(blocks);
-      }).catch(() => setStatus(t('Could not load plugin settings.'), true));
-    }
+    const form = homebridge.createForm(translateForm(shown), settings);
+    if (preselect && pluginConfig) saveSettings({ sensorLanguage: 'de' });
     form.onChange(data => {
-      saving = saving.then(async () => {
-        const blocks = await homebridge.getPluginConfig();
-        const found = blocks.findIndex(block => block.platform === 'TuyaAuto');
-        const index = found < 0 ? blocks.length : found;
-        const emptied = Object.fromEntries(fields.filter(key => !(key in data)).map(key => [key, undefined]));
-        blocks[index] = { ...blocks[index], ...emptied, ...data, platform: 'TuyaAuto' };
-        pluginConfig = blocks[index];
-        await homebridge.updatePluginConfig(blocks);
-      }).catch(() => setStatus(t('Could not load plugin settings.'), true));
+      const emptied = Object.fromEntries(fields.filter(key => !(key in data)).map(key => [key, undefined]));
+      const { devices: ignored, ...values } = data;
+      saveSettings({ ...emptied, ...values });
     });
+    window.TUYA_AUTO_DEVICES.show(document.getElementById('devices'), schema, devices, t, entries => saveSettings({ devices: entries }));
   };
 
   const showForm = async () => {
-    if (language === 'de' && window.TUYA_AUTO_DE) {
-      try {
-        await showGermanForm();
-        return;
-      } catch {
-        // Better the English form than none.
-      }
+    try {
+      await showOwnForm();
+    } catch {
+      // Better the form of Homebridge, with everything in it, than none.
+      document.getElementById('devices').hidden = true;
+      homebridge.showSchemaForm();
     }
-    homebridge.showSchemaForm();
   };
 
   const add = (parent, tag, text, className) => {
