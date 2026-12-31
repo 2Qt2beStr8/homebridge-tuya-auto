@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## 1.6.1
+
+This release collects the changes of 1.6.1-beta.1 and beta.2.
+
+- Settings page: the single devices are a numbered list of their own. Every entry shows its device and opens on its own, and an empty entry is marked and can be deleted.
+- Security: redirects from the Tuya Cloud are no longer followed.
+
 ## 1.6.1-beta.2
 
 - Settings page: the explanations behind "?" can be read in the dark theme. A part of a device entry is only opened if it is in use. The empty field for the IP address no longer shows an example address, which looked like a value.
