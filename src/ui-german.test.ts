@@ -31,14 +31,17 @@ void test('every text of the form has a German one', () => {
 void test('every text of the settings page has a German one', () => {
   const texts = german();
   const page = read('homebridge-ui/public/index.html');
+  const list = read('homebridge-ui/public/devices.js');
+  // The list of the single devices: texts in t(), titles of the parts and of the part of the form that it changes.
+  const listTexts = [...list.matchAll(/\bt\('((?:[^'\\]|\\.)*)'|(?:title|description): '((?:[^'\\]|\\.)*)'|&& t\('([^']+)'\)/g)].flatMap(match => [match[1], match[2], match[3]]);
   const literals = [...page.matchAll(/\bt\((?:(?:empty|copied|devices\.length === 0) \? )?'((?:[^'\\]|\\.)*)'(?: : '((?:[^'\\]|\\.)*)')?/g)].flatMap(match => [match[1], match[2]]);
   const markup = [...page.slice(0, page.indexOf('<script')).matchAll(/<(?:strong|p|button|option)\b[^>]*>([^<]+)</g)].map(match => match[1]?.trim());
-  const all = [...literals, ...markup].filter((text): text is string => Boolean(text));
+  const all = [...literals, ...listTexts, ...markup].filter((text): text is string => Boolean(text));
   assert.ok(all.length > 25, 'the texts were found');
   assert.deepEqual(all.filter(text => !texts[text]), []);
 });
 
 void test('no German text is left over', () => {
-  const used = read('homebridge-ui/public/index.html') + formTexts(JSON.parse(read('config.schema.json'))).join('\n');
+  const used = read('homebridge-ui/public/index.html') + read('homebridge-ui/public/devices.js') + formTexts(JSON.parse(read('config.schema.json'))).join('\n');
   assert.deepEqual(Object.keys(german()).filter(key => !used.includes(key)), []);
 });
