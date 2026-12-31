@@ -300,8 +300,16 @@ export class TuyaApi {
           method,
           headers,
           ...(bodyText ? { body: bodyText } : {}),
+          // Never follow a redirect: fetch would take the token, the signature and, for 307 and 308,
+          // the login data along to whatever host is named. The Tuya API does not redirect.
+          redirect: 'manual',
           signal: AbortSignal.timeout(this.options.timeoutMs ?? 15_000),
         });
+        if (response.status >= 300 && response.status < 400) {
+          await response.body?.cancel();
+          this.log.warn('Tuya answered with a redirect (HTTP %s). It is not followed.', response.status);
+          return { success: false, code: response.status, msg: 'Tuya Cloud answered with a redirect, which is not followed.' };
+        }
         const text = await response.text();
         try {
           const parsed = JSON.parse(text) as ApiResponse<T>;

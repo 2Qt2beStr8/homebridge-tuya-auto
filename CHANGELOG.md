@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- Security: redirects from the Tuya Cloud are no longer followed. Following one could have sent the access token, the signature and the login data to another server.
+
 ## 1.6.0
 
 This release collects the changes of 1.5.1-beta.1 and 1.6.0-beta.1 to beta.4. They are listed in detail below.
