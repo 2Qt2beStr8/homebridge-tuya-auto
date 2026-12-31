@@ -155,5 +155,5 @@ window.TUYA_AUTO_DE = {
   'Not saved yet: this value is not complete or not valid.': 'Noch nicht gespeichert: der Wert ist unvollständig oder ungültig.',
   'Delete entry': 'Eintrag löschen',
   'Tap again to delete entry {number}': 'Zum Löschen von Eintrag {number} noch einmal tippen',
-  'Leave empty, it is found by itself': 'Leer lassen, wird selbst gefunden',
+  'Optional': 'Optional',
 };

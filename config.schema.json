@@ -420,7 +420,7 @@
             "devices[].alwaysOnAction",
             {
               "key": "devices[].localIp",
-              "placeholder": "Leave empty, it is found by itself"
+              "placeholder": "Optional"
             },
             {
               "key": "devices[].localKey",
