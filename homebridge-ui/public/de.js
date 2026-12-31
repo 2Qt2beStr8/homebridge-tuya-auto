@@ -130,7 +130,6 @@ window.TUYA_AUTO_DE = {
   'Leave empty to keep it on': 'Leer lassen: bleibt an',
   'For example 180': 'Zum Beispiel 180',
   'For example 180 for a freezer': 'Zum Beispiel 180 beim Gefrierschrank',
-  '192.168.178.50': '192.168.178.50',
   '16 characters, or leave empty': '16 Zeichen, oder leer',
   'Energy and cost (optional)': 'Verbrauch und Kosten (optional)',
   'The results are shown at the top of this page. The energy of single runs is measured for outlets whose appliance is watched (see Single devices).': 'Die Ergebnisse stehen oben auf dieser Seite. Den Verbrauch einzelner Läufe misst das Plugin bei Steckdosen, deren Gerät überwacht wird (siehe „Einzelne Geräte“).',
@@ -156,4 +155,5 @@ window.TUYA_AUTO_DE = {
   'Not saved yet: this value is not complete or not valid.': 'Noch nicht gespeichert: der Wert ist unvollständig oder ungültig.',
   'Delete entry': 'Eintrag löschen',
   'Tap again to delete entry {number}': 'Zum Löschen von Eintrag {number} noch einmal tippen',
+  'For example 192.168.178.50': 'Zum Beispiel 192.168.178.50',
 };

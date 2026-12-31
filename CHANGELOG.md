@@ -4,7 +4,7 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
-- Settings page: the explanations behind "?" can be read in the dark theme. A part of a device entry is only opened if it is in use.
+- Settings page: the explanations behind "?" can be read in the dark theme. A part of a device entry is only opened if it is in use. The example IP address is marked as an example.
 
 ## 1.6.1-beta.1
 
