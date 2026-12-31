@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## 1.6.1-beta.2
+
 - Settings page: the explanations behind "?" can be read in the dark theme. A part of a device entry is only opened if it is in use. The empty field for the IP address no longer shows an example address, which looked like a value.
 
 ## 1.6.1-beta.1
