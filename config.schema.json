@@ -420,7 +420,7 @@
             "devices[].alwaysOnAction",
             {
               "key": "devices[].localIp",
-              "placeholder": "192.168.178.50"
+              "placeholder": "Optional"
             },
             {
               "key": "devices[].localKey",
