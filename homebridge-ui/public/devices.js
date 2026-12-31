@@ -59,6 +59,9 @@
     const add = box.querySelector('#add-device');
     let serial = 0;
 
+    // Room for the border on the right, which the settings frame of Homebridge would cut off.
+    list.style.padding = '0 2px';
+
     const changed = () => save(devices.map(entry => ({ ...entry })));
 
     const summaryText = (entry, number) => {
@@ -114,7 +117,9 @@
       input.dataset.field = key;
       const problem = element(row, 'div', '', 'text-danger fw-bold');
       problem.setAttribute('role', 'alert');
-      const description = element(row, 'div', t(property.description ?? ''), 'form-text');
+      // The normal text color: the class "form-text" is not readable in the dark theme of Homebridge.
+      const description = element(row, 'div', t(property.description ?? ''), 'border-start ps-2 mt-2');
+      description.style.fontSize = '0.9em';
       description.hidden = true;
       help.addEventListener('click', () => {
         description.hidden = !description.hidden;
@@ -166,7 +171,8 @@
           let parent = element(details, 'div', '', 'mt-3');
           if (group.title) {
             const part = element(parent, 'details');
-            part.open = keys.some(key => isSet(entry[key]));
+            // Open if the part is in use: its first field says so, a choice alone does nothing.
+            part.open = isSet(entry[keys[0]]) || (position === GROUPS.length - 1 && keys.some(key => isSet(entry[key])));
             element(part, 'summary', t(group.title), 'mb-2');
             parent = part;
           }

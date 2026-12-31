@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+- Settings page: the explanations behind "?" can be read in the dark theme. A part of a device entry is only opened if it is in use.
+
 ## 1.6.1-beta.1
 
 - Settings page: the single devices are a list of their own. Every entry has the number that the log names, shows its device and what is set for it, and opens on its own. The fields are sorted into parts, the explanations open with "?", and an empty entry is marked and can be deleted.
